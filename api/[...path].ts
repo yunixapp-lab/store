@@ -185,7 +185,19 @@ export default async function handler(req: any, res: any): Promise<void> {
         `SELECT id,email,full_name,password_hash,role FROM app_users WHERE lower(email)=lower($1) AND is_active=true LIMIT 1`,
         [email]
       );
-      if (!result.rowCount || !verifyPassword(password, result.rows[0].password_hash)) {
+      if (!result.rowCount) {
+        const ownerEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+        if (email && email === ownerEmail) {
+          const owner = await pool.query(`SELECT id FROM app_users WHERE role='admin' LIMIT 1`);
+          if (!owner.rowCount) {
+            send(res, 409, { code: 'ADMIN_SETUP_REQUIRED', error: 'El acceso de propietario debe activarse con el código privado de configuración.' });
+            return;
+          }
+        }
+        fail(res, 401, 'Credenciales de acceso incorrectas.');
+        return;
+      }
+      if (!verifyPassword(password, result.rows[0].password_hash)) {
         fail(res, 401, 'Credenciales de acceso incorrectas.');
         return;
       }
@@ -254,7 +266,7 @@ export default async function handler(req: any, res: any): Promise<void> {
             `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
           ),
           pool.query(
-            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,sp.business_name AS supplier_name,COALESCE(pr.status,'not_requested') AS part_status FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id LEFT JOIN app_users t ON t.id=r.assigned_technician_id LEFT JOIN part_requests pr ON pr.repair_order_id=r.id LEFT JOIN supplier_profiles sp ON sp.user_id=pr.supplier_user_id ORDER BY r.created_at DESC LIMIT 100`
+            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.technician_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,sp.business_name AS supplier_name,COALESCE(pr.status,'not_requested') AS part_status,COALESCE(pr.assigned_amount,0) AS supplier_amount,(r.total_amount-r.technician_amount-COALESCE(pr.assigned_amount,0)) AS gross_margin FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id LEFT JOIN app_users t ON t.id=r.assigned_technician_id LEFT JOIN part_requests pr ON pr.repair_order_id=r.id LEFT JOIN supplier_profiles sp ON sp.user_id=pr.supplier_user_id ORDER BY r.created_at DESC LIMIT 100`
           ),
           pool.query(
             `SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name,COALESCE(pr.status,'') AS part_status FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN part_requests pr ON pr.id=o.part_request_id ORDER BY o.created_at DESC LIMIT 100`
@@ -266,7 +278,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
       if (user.role === 'technician') {
         const result = await pool.query(
-          `SELECT id,order_number,device_model,reported_issue,service_description,status,labor_amount,created_at FROM repair_orders WHERE assigned_technician_id=$1 ORDER BY created_at DESC LIMIT 100`,
+          `SELECT id,order_number,device_model,reported_issue,service_description,status,technician_amount,created_at FROM repair_orders WHERE assigned_technician_id=$1 ORDER BY created_at DESC LIMIT 100`,
           [user.id]
         );
         send(res, 200, { role: user.role, orders: result.rows });
@@ -353,7 +365,7 @@ export default async function handler(req: any, res: any): Promise<void> {
             [orderNumber, customer.rows[0].id, deviceModel, issue, serviceDescription, quality, partAmount, laborAmount, Number((partAmount + laborAmount).toFixed(2)), user.id]
           );
           const order = inserted.rows[0];
-          await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: Boolean(technicianId), supplierAssigned: Boolean(supplierId) });
+          await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: false, supplierAssigned: false });
           return order;
         });
         send(res, 201, { order: created, message: 'Cotización guardada. El técnico y el proveedor se asignarán después de confirmar el pago.' });
@@ -393,10 +405,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
       const technicianId = cleanString(body.technicianId, 80);
+      const technicianAmount = amount(body.technicianAmount);
       const supplierId = cleanString(body.supplierId, 80) || null;
       const supplierAmount = amount(body.supplierAmount ?? 0);
       const partDescription = cleanString(body.partDescription, 300);
-      if (!technicianId || supplierAmount === null || (supplierId && !partDescription)) {
+      if (!technicianId || technicianAmount === null || supplierAmount === null || (supplierId && !partDescription)) {
         fail(res, 400, 'Selecciona técnico y completa los datos de la pieza y el importe del proveedor.');
         return;
       }
@@ -414,7 +427,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         await client.query(
           `INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)`,
-          [order.id, technicianId, order.labor_amount]
+          [order.id, technicianId, technicianAmount]
         );
         let partRequestId: string | null = null;
         if (supplierId) {
@@ -434,8 +447,8 @@ export default async function handler(req: any, res: any): Promise<void> {
           [order.id, hash(customerCode), technicianId, user.id]
         );
         await client.query(
-          `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,status='assigned',updated_at=now() WHERE id=$1`,
-          [order.id, technicianId, supplierId]
+          `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,status='assigned',updated_at=now() WHERE id=$1`,
+          [order.id, technicianId, supplierId, technicianAmount]
         );
         await event(client, order.id, user, 'repair_order_assigned', { technicianAssigned: true, supplierAssigned: Boolean(supplierId), partRequestId });
         await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
