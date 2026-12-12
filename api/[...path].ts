@@ -228,13 +228,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         [email]
       );
       if (!result.rowCount) {
-        const ownerEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-        if (email && email === ownerEmail) {
-          const owner = await pool.query(`SELECT id FROM app_users WHERE role='admin' LIMIT 1`);
-          if (!owner.rowCount) {
-            send(res, 409, { code: 'ADMIN_SETUP_REQUIRED', error: 'El acceso de propietario debe activarse con el código privado de configuración.' });
-            return;
-          }
+        const owner = await pool.query(`SELECT id FROM app_users WHERE role='admin' LIMIT 1`);
+        if (!owner.rowCount && process.env.OWNER_BOOTSTRAP_TOKEN) {
+          send(res, 409, { code: 'ADMIN_SETUP_REQUIRED', error: 'El acceso de propietario debe activarse con el código privado de configuración.' });
+          return;
         }
         fail(res, 401, 'Credenciales de acceso incorrectas.');
         return;
@@ -253,9 +250,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       const password = typeof body.password === 'string' ? body.password : '';
       const suppliedToken = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
       const expectedToken = process.env.OWNER_BOOTSTRAP_TOKEN || '';
-      const ownerEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-      if (!expectedToken || !ownerEmail || email !== ownerEmail || !safeEqual(suppliedToken, expectedToken)) {
-        fail(res, 403, 'El código privado de activación no es válido.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+          !expectedToken || !safeEqual(suppliedToken, expectedToken)) {
+        fail(res, 403, 'El correo o el código privado de activación no son válidos.');
         return;
       }
       if (password.length < 12 || password.length > 128) {
