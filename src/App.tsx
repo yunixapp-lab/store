@@ -36,6 +36,10 @@ import {
   createInitialStpDetails,
   generateStpTrackingKey,
 } from './utils/stp';
+import {
+  getRepairPickupReturnFeeMxn,
+  isTapachulaServiceCity,
+} from './utils/repairPickupReturn';
 import { applyRouteSeo } from './utils/seo';
 import {
   findProductBySlugOrId,
@@ -611,17 +615,16 @@ export default function App() {
       computedRepairTotal += repairUnitPrice * item.quantity;
     }
 
-    const pickupCity = shipping.city.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-MX');
     const pickupRequested = Boolean(shipping.repairPickupReturn);
     const hasRepairService = orderItems.some((item) => item.withRepair && (item.repairUnitPrice ?? 0) > 0);
-    if (pickupRequested && (!hasRepairService || !pickupCity.startsWith('tapachula'))) {
+    if (pickupRequested && (!hasRepairService || !isTapachulaServiceCity(shipping.city))) {
       return {
         order: null,
         error: 'La recolección y devolución solo está disponible para órdenes con reparación dentro de Tapachula.',
       };
     }
     const safeShippingCost = Math.max(0, shipping.shippingCost || 0);
-    const safeRepairPickupFee = pickupRequested ? (orderTotal > 2000 ? 0 : 100) : 0;
+    const safeRepairPickupFee = pickupRequested ? getRepairPickupReturnFeeMxn(orderTotal) : 0;
     orderTotal += safeShippingCost + safeRepairPickupFee;
 
     const maxNumericId = orders.reduce((maxId, ord) => {
