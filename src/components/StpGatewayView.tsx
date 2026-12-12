@@ -102,7 +102,7 @@ export function StpGatewayView({
   if (!stp) {
     return (
       <div className="max-w-lg mx-auto py-10 text-center flex flex-col items-center gap-4 bg-white rounded-[18px] p-8">
-        <AlertCircle className="w-9 h-9 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+        <AlertCircle className="w-9 h-9 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
         <p className="text-[16px] font-semibold text-[#1D1D1F]">
           No hay datos de transferencia STP para esta orden.
         </p>
@@ -367,7 +367,7 @@ export function StpGatewayView({
           >
             <div className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] pb-4">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   Monto exacto a transferir
                 </span>
                 <span className="font-headline text-[30px] md:text-[32px] font-bold text-[#1D1D1F] tabular-nums">
@@ -548,7 +548,7 @@ export function StpGatewayView({
                     value={trackingInput}
                     onChange={(e) => setTrackingInput(e.target.value)}
                     placeholder={`Ej. STP20261212${order.id.replace('-', '')}`}
-                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] font-mono text-[14px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] font-mono text-[14px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                   />
                 </label>
 
