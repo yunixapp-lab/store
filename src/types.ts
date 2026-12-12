@@ -135,10 +135,20 @@ export interface StoreConfig {
   sellerWhatsappNumber: string;
 }
 
+export interface RepairAssessment {
+  category: Category;
+  outcome: 'preliminary_quote' | 'diagnostic_required';
+  preference: 'budget_daily_use' | 'oled_original_like';
+  summary: string;
+  answers: { question: string; answer: string }[];
+  completedAt: number;
+}
+
 export interface CartItem {
   productId: string;
   quantity: number;
   withRepair?: boolean;
+  repairAssessment?: RepairAssessment;
 }
 
 export interface CardPaymentInput {
