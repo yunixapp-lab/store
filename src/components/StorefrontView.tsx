@@ -128,13 +128,13 @@ export function StorefrontView({
         <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[.18em] text-[#8A1738]">
-              REPARACEL · REFACCIONES PARA IPHONE
+              TIENDA LOCAL · TAPACHULA, CHIAPAS
             </p>
             <h1 className="font-headline text-[48px] font-semibold leading-[.98] tracking-[-.065em] text-[#85153B] sm:text-[68px] lg:text-[82px]">
-              ReparaCel <span className="text-[#66666D]">Store.</span>
+              Tapachula Store <span className="text-[#66666D]">Store.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-[16px] leading-7 text-[#626269] sm:text-[18px]">
-              Todo para reparar tu iPhone. Encuentra pantallas, baterías y componentes por modelo, con la información que necesitas para elegir bien.
+              Refacciones para iPhone, asesoría y atención local en Tapachula. Encuentra la pieza compatible y coordina tu entrega con una tienda cercana.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
@@ -147,7 +147,7 @@ export function StorefrontView({
       <section className="pt-11 sm:pt-14" aria-labelledby="featured-heading">
         <div className="mb-5 flex items-end justify-between gap-4 px-1">
           <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">SELECCIÓN REPARACEL</p>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">SELECCIÓN DE LA TIENDA</p>
             <h2 id="featured-heading" className="mt-2 text-[28px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[36px]">
               Lo que necesitas. <span className="text-[#66666D]">Para cada reparación.</span>
             </h2>
@@ -169,7 +169,7 @@ export function StorefrontView({
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                 <div className="flex items-center justify-between gap-3">
                   <span className="rounded-full bg-white/80 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#60370D]">DESTACADO · PANTALLA OLED</span>
-                  <span className="text-[10px] font-semibold tracking-[.12em] text-[#654016]">REPARACEL</span>
+                  <span className="text-[10px] font-semibold tracking-[.12em] text-[#654016]">TAPACHULA STORE</span>
                 </div>
                 <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#4A2C0A] sm:text-[30px]">
                   Pantalla OLED para iPhone.
@@ -221,7 +221,7 @@ export function StorefrontView({
                 <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                   <div className="flex items-center justify-between gap-3">
                     <span className={"rounded-full px-3 py-1 text-[10px] font-bold tracking-[.1em] " + variant.badge}>{p.series ?? 'IPHONE'} · {p.category.toUpperCase()}</span>
-                    <span className={"text-[10px] font-semibold tracking-[.12em] " + variant.detail}>REPARACEL</span>
+                    <span className={"text-[10px] font-semibold tracking-[.12em] " + variant.detail}>TAPACHULA STORE</span>
                   </div>
                   <h3 className={"mt-5 max-w-[310px] text-[26px] font-semibold leading-[1.06] tracking-[-.045em] " + variant.ink + " sm:text-[29px]"}>{p.name}</h3>
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -282,7 +282,7 @@ export function StorefrontView({
       <section id="productos" className="scroll-mt-24 pt-14" aria-labelledby="catalog-heading">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO REPARACEL</p>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO TAPACHULA STORE</p>
             <h2 id="catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Todas las refacciones.</h2>
             <p className="mt-2 text-sm text-[#66666D]">Filtra por modelo y tipo de pieza para encontrar la compatible.</p>
           </div>
