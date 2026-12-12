@@ -127,6 +127,13 @@ export function AppShell({
               <svg viewBox="0 0 24 24" className="w-7 h-7" fill="currentColor" aria-hidden="true"><path d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.8-.4 6.9 1.1 9.1.7 1.1 1.5 2.3 2.6 2.2 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.5-.1 0-2.4-.9-2.4-3.9ZM14.5 6.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.7 1.3-.6.7-1.1 1.6-1 2.6 1 .1 2.1-.5 2.8-1.2Z"/></svg>
             </button>
           </div>
+          <div className="hidden md:flex items-center justify-between gap-6 px-[5%] py-5">
+            <div className="flex items-center gap-4 min-w-0">
+              <button type="button" onClick={() => onNavigate(backRoute)} aria-label={backLabel} className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white text-[#111111] shrink-0"><ArrowLeft className="w-5 h-5" aria-hidden="true" /></button>
+              <div className="min-w-0"><h1 className="font-headline text-[22px] font-semibold">{headerTitle}</h1>{headerSubtitle && <span className="text-[13px] text-[#55555B]">{headerSubtitle}</span>}</div>
+            </div>
+            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><svg viewBox="0 0 24 24" className="w-9 h-9" fill="currentColor" aria-hidden="true"><path d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.8-.4 6.9 1.1 9.1.7 1.1 1.5 2.3 2.6 2.2 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.5-.1 0-2.4-.9-2.4-3.9ZM14.5 6.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.7 1.3-.6.7-1.1 1.6-1 2.6 1 .1 2.1-.5 2.8-1.2Z"/></svg></button>
+          </div>
         ) : (
           <>
             <div className="flex items-center justify-between gap-6 px-[5%] py-5 md:py-7">
