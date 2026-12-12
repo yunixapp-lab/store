@@ -314,7 +314,7 @@ export function CartView({
 
       {resolvedItems.length === 0 ? (
         <div className="w-full max-w-lg mx-auto bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-4">
-          <ShoppingBag className="w-10 h-10 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+          <ShoppingBag className="w-10 h-10 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
           <div className="flex flex-col gap-1.5">
             <p className="text-[20px] font-semibold text-[#1D1D1F]">
               Tu bolsa está vacía
@@ -602,7 +602,7 @@ export function CartView({
 
               {/* Shipping Mode & Tapachula Distance Calculator */}
               <div className="flex flex-col gap-3 border-b border-[#E5E5EA] pb-4">
-                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   Modalidad de envío
                 </span>
 
