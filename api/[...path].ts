@@ -434,8 +434,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       const supplierId = cleanString(body.supplierId, 80) || null;
       const supplierAmount = amount(body.supplierAmount ?? 0);
       const partDescription = cleanString(body.partDescription, 300);
-      if (!technicianId || technicianAmount === null || supplierAmount === null || (supplierId && !partDescription)) {
-        fail(res, 400, 'Selecciona técnico y completa los datos de la pieza y el importe del proveedor.');
+      if (!technicianId || technicianAmount === null || technicianAmount <= 0 ||
+          supplierAmount === null || (supplierId && (supplierAmount <= 0 || !partDescription))) {
+        fail(res, 400, 'Selecciona técnico, define un pago mayor que cero y completa el importe y la descripción de la pieza cuando asignes proveedor.');
         return;
       }
       const result = await withTransaction(async (client) => {
