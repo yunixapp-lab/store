@@ -17,7 +17,7 @@ type RepairOrder = {
 type Obligation = {
   id: string; repair_order_id: string; order_number: string;
   payee_role: string; amount: string | number; status: string;
-  payee_name: string; business_name?: string;
+  payee_name: string; business_name?: string; part_status?: string;
 };
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
@@ -60,6 +60,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [techCodes, setTechCodes] = useState<Record<string, string>>({});
   const [supplierCodes, setSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
+  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; supplierId: string; supplierAmount: string; partDescription: string }>>({});
 
   const request = useCallback(async (path: string, method = 'GET', payload?: unknown) => {
     const response = await fetch(path, {
@@ -127,13 +128,9 @@ export function OperationsPortalView({ session, onSignOut }: {
         partQuality: form.get('partQuality'),
         partsAmount: Number(form.get('partsAmount')),
         laborAmount: Number(form.get('laborAmount')),
-        supplierAmount: Number(form.get('supplierAmount')),
-        technicianId: form.get('technicianId') || null,
-        supplierId: form.get('supplierId') || null,
-        partDescription: form.get('partDescription'),
       });
       formElement.reset();
-      setNotice('Cotización creada en Neon. El cobro todavía no se ha confirmado.');
+      setNotice('Cotización creada. El técnico y el proveedor se asignarán después de confirmar el pago.');
       await refresh();
     });
   };
@@ -142,11 +139,26 @@ export function OperationsPortalView({ session, onSignOut }: {
     await run(async () => {
       const reference = paymentRefs[order.id]?.trim();
       if (!reference) throw new Error('Registra la referencia del pago del cliente antes de confirmar.');
-      const data = await request('/api/admin/repair-orders/' + order.id + '/confirm-payment', 'POST', {
+      await request('/api/admin/repair-orders/' + order.id + '/confirm-payment', 'POST', {
         paymentReference: reference,
       });
+      setNotice('Pago del cliente confirmado. Ahora asigna al técnico y al proveedor.');
+      await refresh();
+    });
+  };
+
+  const assignOrder = async (order: RepairOrder) => {
+    await run(async () => {
+      const draft = assignments[order.id] || { technicianId: '', supplierId: '', supplierAmount: '0', partDescription: order.service_description };
+      if (!draft.technicianId) throw new Error('Selecciona al técnico que realizará la reparación.');
+      const data = await request('/api/admin/repair-orders/' + order.id + '/assign', 'POST', {
+        technicianId: draft.technicianId,
+        supplierId: draft.supplierId || null,
+        supplierAmount: Number(draft.supplierAmount || 0),
+        partDescription: draft.partDescription,
+      });
       setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
-      setNotice('Pago confirmado por el propietario. Se generó el código A para el cliente.');
+      setNotice('Orden asignada. Comparte el código A con el cliente para que lo presente al técnico.');
       await refresh();
     });
   };
@@ -296,24 +308,9 @@ export function OperationsPortalView({ session, onSignOut }: {
               <label className={label}>Mano de obra al cliente (MXN)
                 <input name="laborAmount" type="number" min="0" step="0.01" className={field} required />
               </label>
-              <label className={label}>Costo interno del proveedor (MXN)
-                <input name="supplierAmount" type="number" min="0" step="0.01" defaultValue="0" className={field} />
-              </label>
-              <label className={label}>Técnico asignado
-                <select name="technicianId" className={field}>
-                  <option value="">Sin asignar</option>
-                  {(workspace?.staff || []).filter(s => s.role === 'technician' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-                </select>
-              </label>
-              <label className={label}>Proveedor asignado
-                <select name="supplierId" className={field}>
-                  <option value="">Sin asignar</option>
-                  {(workspace?.staff || []).filter(s => s.role === 'supplier' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.business_name || s.full_name}</option>)}
-                </select>
-              </label>
-              <label className={label + ' md:col-span-2'}>Descripción de pieza solicitada
-                <input name="partDescription" className={field} placeholder="Pantalla OLED iPhone 15 Pro" />
-              </label>
+              <p className="md:col-span-2 rounded-xl bg-[#F5F5F7] px-3.5 py-3 text-sm text-[#55555D]">
+                La asignación del técnico y la reserva de piezas se realizan después de verificar el pago del cliente.
+              </p>
               <div className="md:col-span-2">
                 <button className={button} type="submit" disabled={busy}>Guardar cotización</button>
               </div>
@@ -359,10 +356,35 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div><p className="text-xs text-[#777780]">Pago cliente</p><p className="font-semibold">{order.payment_status === 'paid' ? 'Confirmado' : 'Pendiente'}</p></div>
                   </div>
                   <p className="mt-2 text-xs text-[#6E6E73]">Técnico: {order.technician_name || 'Sin asignar'} · Proveedor: {order.supplier_name || 'Sin asignar'} · Pieza: {prettyStatus(order.part_status || 'not_requested')}</p>
-                  {order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && order.technician_name && (
+                  {order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && (
                     <div className="mt-3 flex flex-col gap-2 border-t border-[#E5E5EA] pt-3 sm:flex-row">
                       <input className={field} placeholder="Referencia del cobro del cliente verificado" value={paymentRefs[order.id] || ''} onChange={e => setPaymentRefs(p => ({ ...p, [order.id]: e.target.value }))} />
                       <button className={button} type="button" disabled={busy} onClick={() => void confirmCustomerPayment(order)}>Confirmar pago y generar código A</button>
+                    </div>
+                  )}
+                  {order.status === 'paid' && order.payment_status === 'paid' && !order.technician_name && (
+                    <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#E5E5EA] pt-3 md:grid-cols-2">
+                      <label className={label}>Técnico
+                        <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
+                          <option value="">Seleccionar técnico</option>
+                          {(workspace?.staff || []).filter(s => s.role === 'technician' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                        </select>
+                      </label>
+                      <label className={label}>Proveedor
+                        <select className={field} value={assignments[order.id]?.supplierId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', supplierId: e.target.value, supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
+                          <option value="">Sin proveedor (pieza propia)</option>
+                          {(workspace?.staff || []).filter(s => s.role === 'supplier' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.business_name || s.full_name}</option>)}
+                        </select>
+                      </label>
+                      <label className={label}>Costo de compra al proveedor (MXN)
+                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.supplierAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', supplierId: prev[order.id]?.supplierId || '', supplierAmount: e.target.value, partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
+                      </label>
+                      <label className={label}>Pieza solicitada
+                        <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: e.target.value } }))} />
+                      </label>
+                      <div className="md:col-span-2">
+                        <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>Asignar y generar código A</button>
+                      </div>
                     </div>
                   )}
                   {ownerCodes[order.id] && (
@@ -388,11 +410,13 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <strong className="text-lg tabular-nums text-[#1D1D1F]">{mxn(o.amount)}</strong>
                   </div>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                    {o.status === 'pending' ? (
+                    {o.status === 'pending' && (o.payee_role !== 'supplier' || o.part_status === 'payment_pending') ? (
                       <>
                         <input className={field} placeholder="Referencia de tu transferencia" value={paymentRefs[o.id] || ''} onChange={e => setPaymentRefs(p => ({ ...p, [o.id]: e.target.value }))} />
                         <button type="button" className={button} disabled={busy} onClick={() => void markObligationPaid(o)}>Registrar como pagado</button>
                       </>
+                    ) : o.status === 'pending' ? (
+                      <span className="text-sm text-[#6E6E73]">Pendiente de entrega de pieza por el proveedor.</span>
                     ) : <span className="text-sm font-semibold text-[#16733B]">Pago registrado · {prettyStatus(o.status)}</span>}
                   </div>
                 </article>
