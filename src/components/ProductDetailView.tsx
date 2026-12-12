@@ -157,11 +157,11 @@ export function ProductDetailView({
               <span>Tienda</span>
             </a>
           </li>
-          <li aria-hidden="true" className="text-[#86868B]">
+          <li aria-hidden="true" className="text-[#66666D]">
             <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </li>
           <li>{product.series ?? 'Apple'}</li>
-          <li aria-hidden="true" className="text-[#86868B]">
+          <li aria-hidden="true" className="text-[#66666D]">
             <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </li>
           <li
@@ -172,7 +172,7 @@ export function ProductDetailView({
           </li>
         </ol>
 
-        <span className="hidden sm:inline-flex font-mono text-[12px] text-[#86868B]">
+        <span className="hidden sm:inline-flex font-mono text-[12px] text-[#66666D]">
           /repuesto/{getProductSlug(product)}
         </span>
       </nav>
@@ -241,7 +241,7 @@ export function ProductDetailView({
           <section aria-label="Información de precio y compra">
             <article className="w-full bg-white rounded-[24px] p-6 md:p-8 flex flex-col gap-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
               <div className="flex flex-col gap-2">
-                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   {product.series ? `APPLE · ${product.series}` : 'APPLE'} ·{' '}
                   {product.category}
                 </span>
@@ -257,7 +257,7 @@ export function ProductDetailView({
                     const pricing = getProductPricing(product, storeConfig);
                     return pricing.hasDiscount ? (
                       <div className="flex flex-col">
-                        <span className="text-[14px] text-[#86868B] line-through tabular-nums">
+                        <span className="text-[14px] text-[#66666D] line-through tabular-nums">
                           de {formatMxn(pricing.originalPrice)}
                         </span>
                         <div className="flex items-center gap-3">
