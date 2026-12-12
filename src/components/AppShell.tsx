@@ -6,6 +6,7 @@ import {
   Smartphone,
   Store,
   User,
+  Wrench,
 } from 'lucide-react';
 import { AppRoute } from '../types';
 
@@ -51,6 +52,11 @@ export function AppShell({
       icon: <Store className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
     },
     {
+      id: 'repairs',
+      label: 'Reparaciones',
+      icon: <Wrench className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
+    },
+    {
       id: 'cart',
       label: 'Bolsa',
       icon: <ShoppingBag className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
@@ -66,6 +72,8 @@ export function AppShell({
     switch (target) {
       case 'catalog':
         return '/';
+      case 'repairs':
+        return '/reparaciones';
       case 'cart':
         return '/carrito';
       case 'checkout':
@@ -273,7 +281,7 @@ export function AppShell({
       {!hideBottomNav && (
         <nav
           aria-label="Navegación principal móvil"
-          className="md:hidden sticky bottom-0 z-30 bg-white/85 backdrop-blur-[20px] backdrop-saturate-[180%] border-t border-black/[0.08] px-2 py-1 grid grid-cols-3 gap-1"
+          className="md:hidden sticky bottom-0 z-30 bg-white/85 backdrop-blur-[20px] backdrop-saturate-[180%] border-t border-black/[0.08] px-2 py-1 grid grid-cols-4 gap-1"
         >
           {navItems.map((item) => {
             const active = isNavActive(item.id);
