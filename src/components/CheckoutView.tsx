@@ -838,6 +838,11 @@ export function CheckoutView({
             </div>
           </section>
 
+          <p className="px-1 text-[12px] leading-5 text-[#66666D]">
+            Al continuar, utilizaremos tus datos para gestionar el pedido y la entrega. Consulta nuestro{' '}
+            <a href="/aviso-de-privacidad" className="font-semibold text-[#155E9A] underline underline-offset-2">aviso de privacidad</a>.
+          </p>
+
           {/* 2. Two Payment Alternatives: STP Transfer & Online Card */}
           <section
             aria-label="2. Método de pago"
@@ -849,6 +854,9 @@ export function CheckoutView({
               </h2>
               <p className="text-[14px] text-[#6E6E73]">
                 Elige cómo deseas completar tu pedido en pesos mexicanos (MXN).
+              </p>
+              <p role="note" className="mt-3 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-3.5 py-3 text-[12px] leading-5 text-[#704B17]">
+                Entorno de desarrollo: los pagos y fichas SPEI son simulados. No introduzcas tarjetas reales ni realices transferencias.
               </p>
             </div>
 
