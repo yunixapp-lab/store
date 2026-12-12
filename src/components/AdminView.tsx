@@ -2384,6 +2384,17 @@ export function AdminView({
                         {order.deliveryLabel}
                       </span>
                     )}
+                    {order.repairPickupReturn && (
+                      <div className="rounded-[12px] border border-[#E5D7C1] bg-[#FFFCF6] px-3 py-2.5 text-[12px] leading-5 text-[#514333]">
+                        <p className="font-semibold text-[#3F3020]">Recolección y devolución a domicilio</p>
+                        <p>{order.repairPickupReturn.fullName} · {order.repairPickupReturn.phone}</p>
+                        <p>{order.repairPickupReturn.address}, {order.repairPickupReturn.city} · C.P. {order.repairPickupReturn.postalCode}</p>
+                        <p className="mt-1 font-semibold">
+                          {order.repairPickupReturn.feeMxn === 0 ? 'Bono de cortesía aplicado · $0' : `Cargo logístico: ${formatMxn(order.repairPickupReturn.feeMxn)}`}
+                        </p>
+                        <p className="text-[#7B6A55]">Estado logístico: {order.repairPickupReturn.status}</p>
+                      </div>
+                    )}
 
                     {order.paymentMethod === 'stp' && order.stpDetails && (
                       <div className="text-[12px] font-mono text-[#6E6E73] bg-[#F5F5F7] rounded-[12px] px-3 py-2 flex flex-col gap-0.5">
