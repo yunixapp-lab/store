@@ -4,7 +4,8 @@ export type AppRoute =
   | 'cart'
   | 'checkout'
   | 'stp-gateway'
-  | 'account';
+  | 'account'
+  | 'legal';
 
 export type AccountRole = 'customer' | 'admin';
 
