@@ -109,6 +109,7 @@ El modelo laboral de los técnicos, su contratación y las reglas de asignación
 Implementado en código como base de dominio:
 - estados de la orden;
 - regla de ocultar la identidad del técnico hasta confirmar pago y asignación;
+- página inicial de catálogo local de reparaciones con selección de modelo y cálculo de precio estimado (refacción publicada + mano de obra configurada);
 - comprobación de transiciones;
 - cálculo de costos de cancelación documentados;
 - contrato abstracto para adaptar Stripe, Conekta o SPEI.
@@ -116,7 +117,8 @@ Implementado en código como base de dominio:
 Pendiente antes de aceptar órdenes reales:
 - base de datos persistente y migraciones;
 - autenticación y permisos por rol de cliente, técnico, operaciones y proveedor;
-- catálogo de reparaciones, compatibilidad y cotización;
+- matriz completa de compatibilidad y cotización persistida, con disponibilidad confirmada del distribuidor;
+- checkout específico para servicios, con zona de atención y seguimiento de la orden;
 - panel de despacho y portales de técnico y distribuidor;
 - tickets y códigos de un solo uso;
 - integración real de pagos, webhooks, reembolsos y conciliación;
