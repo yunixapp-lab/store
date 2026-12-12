@@ -202,13 +202,20 @@ export function CheckoutView({
   const merchandiseSubtotal = partsSubtotal + repairTotal;
   const hasRepairService = resolvedLines.some((line) => line.withRepair);
   const hasStandardMerchandise = resolvedLines.some((line) => !line.withRepair);
-  const normalizedCity = city.trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es-MX');
+  const normalizedCity = city.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-MX');
   const isTapachulaCity = normalizedCity.startsWith('tapachula');
   const selectedRepairPickupReturn =
     hasRepairService && repairPickupReturnSelected && isTapachulaCity;
   const repairPickupReturnFee = selectedRepairPickupReturn
     ? merchandiseSubtotal > 2000 ? 0 : 100
     : 0;
+
+  useEffect(() => {
+    if ((!hasRepairService || !isTapachulaCity) && repairPickupReturnSelected) {
+      setRepairPickupReturnSelected(false);
+    }
+  }, [hasRepairService, isTapachulaCity, repairPickupReturnSelected]);
+
   const hasScreenItem = resolvedLines.some(
     (l) => l.product.category === 'Pantalla OLED'
   );
@@ -1106,25 +1113,27 @@ export function CheckoutView({
                   {formatMxn(merchandiseSubtotal)}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6E6E73]">{deliveryLabel || 'Entrega del equipo en el punto acordado'}</span>
-                {requiresSellerContact ? (
-                  <span className="font-semibold text-[#B45309]">
-                    Cotizar con vendedor
-                  </span>
-                ) : shippingCost === 0 ? (
-                  <span className="font-medium text-[#15803D]">Gratis</span>
-                ) : (
-                  <span className="font-medium text-[#1D1D1F] tabular-nums">
-                    {formatMxn(shippingCost)}
-                  </span>
-                )}
-              </div>
-              {selectedRepairPickupReturn && (
+              {hasStandardMerchandise && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[#6E6E73]">{standardDeliveryLabel}</span>
+                  {requiresSellerContact ? (
+                    <span className="font-semibold text-[#B45309]">Cotizar con vendedor</span>
+                  ) : shippingCost === 0 ? (
+                    <span className="font-medium text-[#15803D]">Gratis</span>
+                  ) : (
+                    <span className="font-medium text-[#1D1D1F] tabular-nums">{formatMxn(shippingCost)}</span>
+                  )}
+                </div>
+              )}
+              {hasRepairService && (
                 <div className="flex items-start justify-between gap-4">
-                  <span className="text-[14px] leading-5 text-[#6E6E73]">Recolección y devolución del equipo</span>
-                  <span className={`text-[14px] font-semibold ${repairPickupReturnFee === 0 ? 'text-[#16804A]' : 'text-[#1D1D1F]'}`}>
-                    {repairPickupReturnFee === 0 ? 'Bono de cortesía · $0' : formatMxn(repairPickupReturnFee)}
+                  <span className="text-[14px] leading-5 text-[#6E6E73]">
+                    {selectedRepairPickupReturn ? 'Recolección y devolución del equipo' : 'Entrega personal del equipo'}
+                  </span>
+                  <span className={`text-[14px] font-semibold ${selectedRepairPickupReturn && repairPickupReturnFee === 0 ? 'text-[#16804A]' : 'text-[#1D1D1F]'}`}>
+                    {selectedRepairPickupReturn
+                      ? repairPickupReturnFee === 0 ? 'Bono de cortesía · $0' : formatMxn(repairPickupReturnFee)
+                      : 'Sin costo'}
                   </span>
                 </div>
               )}
