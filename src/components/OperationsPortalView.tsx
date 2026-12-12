@@ -99,7 +99,8 @@ export function OperationsPortalView({ session, onSignOut }: {
 
   const createStaff = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     await run(async () => {
       const specialties = String(form.get('specialties') || '').split(',').map(v => v.trim()).filter(Boolean);
       await request('/api/admin/staff', 'POST', {
@@ -107,7 +108,7 @@ export function OperationsPortalView({ session, onSignOut }: {
         phone: form.get('phone'), password: form.get('password'),
         businessName: form.get('businessName'), specialties,
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice('La cuenta del integrante del equipo quedó creada.');
       await refresh();
     });
@@ -115,7 +116,8 @@ export function OperationsPortalView({ session, onSignOut }: {
 
   const createOrder = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     await run(async () => {
       await request('/api/admin/repair-orders', 'POST', {
         customerEmail: form.get('customerEmail'),
@@ -130,7 +132,7 @@ export function OperationsPortalView({ session, onSignOut }: {
         supplierId: form.get('supplierId') || null,
         partDescription: form.get('partDescription'),
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice('Cotización creada en Neon. El cobro todavía no se ha confirmado.');
       await refresh();
     });
@@ -174,7 +176,7 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
-  const updateTechStatus = async (orderId: string, status: 'repairing' | 'ready') => {
+  const updateTechStatus = async (orderId: string, status: 'ready') => {
     await run(async () => {
       await request('/api/technician/orders/' + orderId + '/status', 'POST', { status });
       setNotice(status === 'ready' ? 'El equipo quedó marcado como listo para entrega.' : 'El trabajo se marcó en reparación.');
@@ -184,12 +186,13 @@ export function OperationsPortalView({ session, onSignOut }: {
 
   const confirmSupplierDelivery = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     await run(async () => {
       const data = await request('/api/supplier/confirm-delivery', 'POST', {
         code: form.get('code'), deliveryReference: form.get('deliveryReference'),
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice(data.message || 'Entrega confirmada. El pago permanece pendiente.');
       await refresh();
     });
@@ -425,7 +428,6 @@ export function OperationsPortalView({ session, onSignOut }: {
                   </div>
                 )}
                 {order.status === 'repairing' && <button type="button" className={button + ' mt-3'} disabled={busy} onClick={() => void updateTechStatus(order.id, 'ready')}>Marcar equipo listo para entrega</button>}
-                {order.status === 'assigned' && <button type="button" className={secondary + ' mt-3'} disabled={busy} onClick={() => void updateTechStatus(order.id, 'repairing')}>Iniciar trabajo (sin validar código)</button>}
               </article>
             ))}
             {(workspace?.orders || []).length === 0 && <p className="text-sm text-[#6E6E73]">No tienes órdenes asignadas.</p>}
