@@ -235,6 +235,7 @@ export default function App() {
     return {
       ...INITIAL_STORE_CONFIG,
       ...loaded,
+      sellerName: 'Tapachula Store',
       distanceTiers:
         Array.isArray(loaded.distanceTiers) && loaded.distanceTiers.length > 0
           ? loaded.distanceTiers
