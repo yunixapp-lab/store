@@ -169,13 +169,13 @@ export function StorefrontView({
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                 <div className="flex items-center justify-between gap-3">
                   <span className="rounded-full bg-white/80 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#60370D]">DESTACADO · PANTALLA OLED</span>
-                  <span className="text-[10px] font-semibold tracking-[.12em] text-[#75465C]">REPARACEL</span>
+                  <span className="text-[10px] font-semibold tracking-[.12em] text-[#654016]">REPARACEL</span>
                 </div>
-                <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#4C2437] sm:text-[30px]">
+                <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#4A2C0A] sm:text-[30px]">
                   Pantalla OLED para iPhone.
                 </h3>
-                <p className="mt-2 text-[13px] font-medium text-[#75465C]">{spotlight.name}</p>
-                <p className="mt-3 text-[19px] font-semibold tabular-nums text-[#4C2437]">{formatMxn(spotlight.price)}</p>
+                <p className="mt-2 text-[13px] font-medium text-[#654016]">{spotlight.name}</p>
+                <p className="mt-3 text-[19px] font-semibold tabular-nums text-[#4A2C0A]">{formatMxn(spotlight.price)}</p>
               </div>
               <a
                 href={getProductPath(spotlight)}
@@ -197,11 +197,11 @@ export function StorefrontView({
                 <span className="absolute bottom-5 left-6 rounded-full bg-white/85 px-3 py-1 text-[10px] font-semibold text-[#60370D]">
                   {spotlight.stock > 0 ? 'Disponible' : 'Consultar disponibilidad'}
                 </span>
-                <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#4C2437] shadow-sm transition group-hover:scale-105 group-hover:bg-white">
+                <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#4A2C0A] shadow-sm transition group-hover:scale-105 group-hover:bg-white">
                   <ArrowRight className="h-5 w-5" />
                 </span>
               </a>
-              <div className="h-3 w-full bg-[#D96F9D]" />
+              <div className="h-3 w-full bg-[#D97706]" />
             </motion.article>
           )}
 
