@@ -293,7 +293,7 @@ export function applyRouteSeo({
       ? `${cleanQuery} – Repuestos Apple iPhone | Tapachula Store`
       : 'Tapachula Store – Pantallas OLED, Baterías y Refacciones iPhone';
     const description = clampDescription(
-      'Compra refacciones Apple iPhone en MXN con servicio de reparación, envío en 24 horas y entrega en 1 hora en Tapachula. Pago SPEI STP o tarjeta.'
+      'Encuentra pantallas, baterías y refacciones para iPhone con atención local en Tapachula, Chiapas. Consulta compatibilidad, disponibilidad y opciones de entrega.'
     );
     const defaultOgImage = toAbsoluteUrl(origin, IMAGE_URLS.iphoneProOled);
 
