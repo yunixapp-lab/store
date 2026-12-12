@@ -8,7 +8,7 @@ export type AppRoute =
   | 'account'
   | 'legal';
 
-export type AccountRole = 'customer' | 'admin';
+export type AccountRole = 'customer' | 'admin' | 'technician' | 'supplier';
 
 export interface AuthSession {
   token: string;
