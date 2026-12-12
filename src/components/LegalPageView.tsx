@@ -45,7 +45,7 @@ const PAGE_META: Record<LegalPageKey, { eyebrow: string; title: string; intro: s
 };
 
 export function getLegalPageFromPath(pathname: string): LegalPageKey | null {
-  const normalized = pathname.replace(/\\/+$/, '') || '/';
+  const normalized = '/' + pathname.split('/').filter(Boolean).join('/');
   return (
     (Object.keys(LEGAL_PATHS) as LegalPageKey[]).find(
       (key) => LEGAL_PATHS[key] === normalized
@@ -174,7 +174,10 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
               </p>
               <p>
                 No se solicitan intencionalmente datos personales sensibles
-                para comprar las refacciones ofrecidas.
+                para comprar las refacciones ofrecidas. El formulario de tarjeta
+                de esta versión solo es una simulación de desarrollo: no se debe
+                ingresar información bancaria real. Antes de integrar un
+                procesador, se informarán sus datos, condiciones y tratamiento.
               </p>
             </LegalSection>
 
@@ -252,7 +255,25 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
               </p>
             </LegalSection>
 
-            <LegalSection title="7. Conservación y seguridad">
+            <LegalSection title="7. Opciones para limitar el uso o divulgación">
+              <p>
+                Actualmente no se realizan campañas promocionales desde esta
+                versión. Cuando se habiliten comunicaciones comerciales, podrás
+                solicitar que tu información no se utilice para esos fines
+                secundarios mediante el teléfono de atención o el canal de
+                WhatsApp que se muestran en esta página. La solicitud se
+                registrará para evitar nuevos envíos promocionales.
+              </p>
+              <p>
+                También podrás solicitar orientación sobre las opciones para
+                limitar el uso o divulgación de tus datos. El responsable debe
+                establecer y mantener un procedimiento de atención permanente,
+                identificar a la persona encargada de privacidad y confirmar
+                los canales oficiales antes de abrir la tienda al público.
+              </p>
+            </LegalSection>
+
+            <LegalSection title="8. Conservación y seguridad">
               <p>
                 Los datos deben conservarse únicamente durante el tiempo
                 necesario para cumplir las finalidades informadas y las
@@ -263,7 +284,7 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
               </p>
             </LegalSection>
 
-            <LegalSection title="8. Cambios al aviso">
+            <LegalSection title="9. Cambios al aviso">
               <p>
                 Cualquier modificación sustancial se publicará en esta misma
                 página, indicando la fecha de actualización. Si el cambio
