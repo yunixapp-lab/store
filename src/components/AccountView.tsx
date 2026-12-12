@@ -49,6 +49,7 @@ export function AccountView({
   const [nameInput, setNameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [bootstrapTokenInput, setBootstrapTokenInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -164,8 +165,12 @@ export function AccountView({
     if (isSubmitting) return;
     setAuthError(null);
 
-    if (passwordInput.length < 8) {
-      setAuthError('La contraseña debe tener al menos 8 caracteres.');
+    if (passwordInput.length < 12) {
+      setAuthError('La contraseña debe tener al menos 12 caracteres.');
+      return;
+    }
+    if (bootstrapTokenInput.trim().length < 20) {
+      setAuthError('Ingresa el código privado de activación entregado al propietario.');
       return;
     }
     if (passwordInput !== confirmPasswordInput) {
@@ -181,6 +186,7 @@ export function AccountView({
         body: JSON.stringify({
           email: emailInput.trim().toLowerCase(),
           password: passwordInput,
+          bootstrapToken: bootstrapTokenInput.trim(),
         }),
       });
       const data = (await response.json()) as Partial<AuthSession> & {
@@ -201,6 +207,7 @@ export function AccountView({
       });
       setPasswordInput('');
       setConfirmPasswordInput('');
+      setBootstrapTokenInput('');
       setAuthMode('login');
     } catch {
       setAuthError('Error de conexión al configurar la cuenta.');
@@ -432,6 +439,7 @@ export function AccountView({
                 <input
                   type="password"
                   required
+                  minLength={12}
                   autoComplete="new-password"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
@@ -478,7 +486,22 @@ export function AccountView({
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
-                  Nueva contraseña (mínimo 8 caracteres)
+                  Código privado de activación del propietario
+                </span>
+                <input
+                  type="password"
+                  required
+                  autoComplete="off"
+                  value={bootstrapTokenInput}
+                  onChange={(e) => setBootstrapTokenInput(e.target.value)}
+                  placeholder="Pega el código privado"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-[#6E6E73]">
+                  Nueva contraseña (mínimo 12 caracteres)
                 </span>
                 <input
                   type="password"
@@ -550,7 +573,7 @@ export function AccountView({
             </form>
           )}
 
-          {authMode === 'login' && (
+          {authMode === 'login' && !import.meta.env.PROD && (
             <div className="pt-4 border-t border-[#E5E5EA] flex flex-col gap-2">
               <button
                 type="button"
