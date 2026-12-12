@@ -283,6 +283,13 @@ export function AccountView({
             </p>
           </div>
 
+          {authMode === 'register' && (
+            <p className="rounded-xl bg-[#F5F5F7] px-3.5 py-3 text-[12px] leading-5 text-[#55555D]">
+              Usaremos tus datos para administrar tu cuenta, atender pedidos y coordinar entregas. Consulta el{' '}
+              <a href="/aviso-de-privacidad" className="font-semibold text-[#155E9A] underline underline-offset-2">aviso de privacidad integral</a>.
+            </p>
+          )}
+
           {authMode !== 'admin-claim' && (
             <div
               role="tablist"
