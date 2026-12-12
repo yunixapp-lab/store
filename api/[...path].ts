@@ -257,7 +257,7 @@ export default async function handler(req: any, res: any): Promise<void> {
             `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,sp.business_name AS supplier_name,COALESCE(pr.status,'not_requested') AS part_status FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id LEFT JOIN app_users t ON t.id=r.assigned_technician_id LEFT JOIN part_requests pr ON pr.repair_order_id=r.id LEFT JOIN supplier_profiles sp ON sp.user_id=pr.supplier_user_id ORDER BY r.created_at DESC LIMIT 100`
           ),
           pool.query(
-            `SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id ORDER BY o.created_at DESC LIMIT 100`
+            `SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN part_requests pr ON pr.id=o.part_request_id ORDER BY o.created_at DESC LIMIT 100`
           ),
         ]);
         send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows });
@@ -427,7 +427,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const result = await withTransaction(async (client) => {
         if (!(await checkCodeRateLimit(client, user.id, 'customer_authorization'))) return { error: 'Demasiados intentos. Intenta más tarde.' };
         const verified = await client.query(
-          `SELECT ac.id,ac.repair_order_id FROM authorization_codes ac JOIN repair_orders r ON r.id=ac.repair_order_id WHERE ac.repair_order_id=$1 AND ac.code_type='customer_authorization' AND ac.code_hash=$2 AND ac.intended_user_id=$3 AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now() AND r.assigned_technician_id=$3 AND r.payment_status='paid' FOR UPDATE`,
+          `SELECT ac.id,ac.repair_order_id FROM authorization_codes ac JOIN repair_orders r ON r.id=ac.repair_order_id WHERE ac.repair_order_id=$1 AND ac.code_type='customer_authorization' AND ac.code_hash=$2 AND ac.intended_user_id=$3 AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now() AND r.assigned_technician_id=$3 AND r.payment_status='paid' AND r.status='assigned' FOR UPDATE`,
           [verifyACodeMatch[1], hash(suppliedCode), user.id]
         );
         if (!verified.rowCount) return { error: 'Código incorrecto, vencido o no asignado a tu orden.' };
@@ -491,11 +491,12 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['technician']);
       if (!user) return;
       const nextStatus = body.status;
-      if (nextStatus !== 'repairing' && nextStatus !== 'ready') { fail(res, 400, 'Estado de trabajo no permitido.'); return; }
+      if (nextStatus !== 'ready') { fail(res, 400, 'El técnico solo puede marcar el equipo como listo después de validar el código A.'); return; }
       const result = await withTransaction(async (client) => {
         const locked = await client.query(`SELECT status FROM repair_orders WHERE id=$1 AND assigned_technician_id=$2 FOR UPDATE`, [techStatusMatch[1], user.id]);
         if (!locked.rowCount) return { error: 'Orden no asignada a tu cuenta.' };
         if (nextStatus === 'ready') {
+          if (locked.rows[0].status !== 'repairing') return { error: 'Primero valida el código A del cliente para iniciar la reparación.' };
           const pending = await client.query(`SELECT id FROM part_requests WHERE repair_order_id=$1 AND status NOT IN ('delivered','payment_pending','paid') LIMIT 1`, [techStatusMatch[1]]);
           if (pending.rowCount) return { error: 'La pieza aún no está confirmada como entregada.' };
         }
@@ -540,6 +541,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         const obligation = item.rows[0];
         if (obligation.status !== 'pending') return { error: 'Esta obligación ya fue liquidada o cancelada.' };
         if (Number(obligation.amount) !== paidAmount) return { error: 'El importe debe coincidir exactamente con la obligación registrada.' };
+        if (obligation.payee_role === 'supplier') {
+          if (!obligation.part_request_id) return { error: 'La obligación del proveedor no tiene una solicitud de pieza vinculada.' };
+          const delivery = await client.query(
+            `SELECT status FROM part_requests WHERE id=$1 AND supplier_user_id=$2 FOR UPDATE`,
+            [obligation.part_request_id, obligation.payee_user_id]
+          );
+          if (!delivery.rowCount || delivery.rows[0].status !== 'payment_pending') {
+            return { error: 'El proveedor todavía no ha confirmado la entrega de la pieza.' };
+          }
+        }
         const entry = await client.query(
           `INSERT INTO payment_entries(obligation_id,amount,paid_at,payment_reference,receipt_object_key,recorded_by,notes) VALUES($1,$2,COALESCE($3::timestamptz,now()),$4,$5,$6,$7) RETURNING id`,
           [obligation.id, paidAmount, body.paidAt || null, reference, receiptKey || null, user.id, notes || null]
