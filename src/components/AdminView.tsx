@@ -44,6 +44,7 @@ import {
   OrderRecord,
   OrderStatus,
   Product,
+  RepairPickupReturnStatus,
   SiteAnalyticsSnapshot,
   StoreConfig,
 } from '../types';
@@ -70,6 +71,7 @@ interface AdminViewProps {
   ) => void;
   onDeleteProduct: (productId: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onUpdateRepairPickupStatus: (orderId: string, status: RepairPickupReturnStatus) => void;
   onVerifyStpPayment: (orderId: string) => void;
   onViewProduct: (productId: string) => void;
   onResetDemoData: () => void;
@@ -197,6 +199,7 @@ export function AdminView({
   onUpdateProduct,
   onDeleteProduct,
   onUpdateOrderStatus,
+  onUpdateRepairPickupStatus,
   onVerifyStpPayment,
   onViewProduct,
   onResetDemoData,
@@ -2392,15 +2395,22 @@ export function AdminView({
                         <p className="mt-1 font-semibold">
                           {order.repairPickupReturn.feeMxn === 0 ? 'Bono de cortesía aplicado · $0' : `Cargo logístico: ${formatMxn(order.repairPickupReturn.feeMxn)}`}
                         </p>
-                        <p className="text-[#7B6A55]">Estado logístico: {{
-                          requested: 'Solicitud recibida',
-                          scheduled: 'Recolección programada',
-                          picked_up: 'Equipo recogido',
-                          received: 'Equipo recibido',
-                          repairing: 'En reparación',
-                          returning: 'En devolución',
-                          delivered: 'Entregado al cliente',
-                        }[order.repairPickupReturn.status]}</p>
+                        <label className="mt-2 flex flex-col gap-1 text-[11px] font-semibold text-[#6B5943]">
+                          ESTADO DE RECOLECCIÓN Y DEVOLUCIÓN
+                          <select
+                            value={order.repairPickupReturn.status}
+                            onChange={(event) => onUpdateRepairPickupStatus(order.id, event.target.value as RepairPickupReturnStatus)}
+                            className="min-h-10 rounded-lg border border-[#D8C9B3] bg-white px-3 text-[12px] font-medium text-[#3F3020] outline-none focus:border-[#8A673A]"
+                          >
+                            <option value="requested">Solicitud recibida</option>
+                            <option value="scheduled">Recolección programada</option>
+                            <option value="picked_up">Equipo recogido</option>
+                            <option value="received">Equipo recibido en tienda</option>
+                            <option value="repairing">En reparación</option>
+                            <option value="returning">En camino de regreso</option>
+                            <option value="delivered">Entregado al cliente</option>
+                          </select>
+                        </label>
                       </div>
                     )}
 
