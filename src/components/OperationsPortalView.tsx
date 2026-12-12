@@ -60,7 +60,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [techCodes, setTechCodes] = useState<Record<string, string>>({});
   const [supplierCodes, setSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
-  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; supplierId: string; supplierAmount: string; partDescription: string }>>({});
+  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; partDescription: string }>>({});
 
   const request = useCallback(async (path: string, method = 'GET', payload?: unknown) => {
     const response = await fetch(path, {
@@ -149,10 +149,11 @@ export function OperationsPortalView({ session, onSignOut }: {
 
   const assignOrder = async (order: RepairOrder) => {
     await run(async () => {
-      const draft = assignments[order.id] || { technicianId: '', supplierId: '', supplierAmount: '0', partDescription: order.service_description };
+      const draft = assignments[order.id] || { technicianId: '', technicianAmount: '0', supplierId: '', supplierAmount: '0', partDescription: order.service_description };
       if (!draft.technicianId) throw new Error('Selecciona al técnico que realizará la reparación.');
       const data = await request('/api/admin/repair-orders/' + order.id + '/assign', 'POST', {
         technicianId: draft.technicianId,
+        technicianAmount: Number(draft.technicianAmount || 0),
         supplierId: draft.supplierId || null,
         supplierAmount: Number(draft.supplierAmount || 0),
         partDescription: draft.partDescription,
@@ -365,22 +366,25 @@ export function OperationsPortalView({ session, onSignOut }: {
                   {order.status === 'paid' && order.payment_status === 'paid' && !order.technician_name && (
                     <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#E5E5EA] pt-3 md:grid-cols-2">
                       <label className={label}>Técnico
-                        <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
+                        <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
                           <option value="">Seleccionar técnico</option>
                           {(workspace?.staff || []).filter(s => s.role === 'technician' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                         </select>
                       </label>
                       <label className={label}>Proveedor
-                        <select className={field} value={assignments[order.id]?.supplierId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', supplierId: e.target.value, supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
+                        <select className={field} value={assignments[order.id]?.supplierId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: e.target.value, supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
                           <option value="">Sin proveedor (pieza propia)</option>
                           {(workspace?.staff || []).filter(s => s.role === 'supplier' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.business_name || s.full_name}</option>)}
                         </select>
                       </label>
+                      <label className={label}>Pago al técnico (MXN)
+                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.technicianAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: e.target.value, supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
+                      </label>
                       <label className={label}>Costo de compra al proveedor (MXN)
-                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.supplierAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', supplierId: prev[order.id]?.supplierId || '', supplierAmount: e.target.value, partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
+                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.supplierAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: e.target.value, partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
                       </label>
                       <label className={label}>Pieza solicitada
-                        <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: e.target.value } }))} />
+                        <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: e.target.value } }))} />
                       </label>
                       <div className="md:col-span-2">
                         <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>Asignar y generar código A</button>
@@ -437,7 +441,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                 <h3 className="mt-2 font-semibold text-[#1D1D1F]">{order.device_model}</h3>
                 <p className="mt-1 text-sm text-[#55555D]">{order.reported_issue}</p>
                 <p className="mt-1 text-sm text-[#6E6E73]">{order.service_description}</p>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5EA] pt-3"><span className="text-sm text-[#6E6E73]">Tu mano de obra: {mxn(order.labor_amount)}</span><span className="text-xs text-[#6E6E73]">El proveedor y sus costos permanecen ocultos</span></div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5EA] pt-3"><span className="text-sm text-[#6E6E73]">Tu pago acordado: {mxn(order.technician_amount || 0)}</span><span className="text-xs text-[#6E6E73]">El proveedor y sus costos permanecen ocultos</span></div>
                 {order.status === 'assigned' && (
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <input className={field} inputMode="numeric" maxLength={6} placeholder="Código A del cliente" value={techCodes[order.id] || ''} onChange={e => setTechCodes(p => ({ ...p, [order.id]: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
