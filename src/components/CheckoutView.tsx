@@ -421,7 +421,7 @@ export function CheckoutView({
         aria-label="Bolsa no lista para pago"
         className="max-w-lg mx-auto bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-4 my-4"
       >
-        <ShoppingBag className="w-10 h-10 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+        <ShoppingBag className="w-10 h-10 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
         <div className="flex flex-col gap-1">
           <h1 className="font-headline text-[20px] font-semibold text-[#1D1D1F]">
             {items.length === 0
@@ -502,7 +502,7 @@ export function CheckoutView({
           <li aria-hidden="true" className="text-[#D2D2D7]">
             /
           </li>
-          <li className="inline-flex items-center gap-2 text-[#86868B]">
+          <li className="inline-flex items-center gap-2 text-[#66666D]">
             <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#E8E8ED] text-[#6E6E73] text-[12px] font-semibold tabular-nums">
               3
             </span>
@@ -774,7 +774,7 @@ export function CheckoutView({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Tu nombre y apellido"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                 />
               </label>
 
@@ -788,7 +788,7 @@ export function CheckoutView({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="Número para coordinar entrega"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                 />
               </label>
 
@@ -802,7 +802,7 @@ export function CheckoutView({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Calle, colonia, número y referencia"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                 />
               </label>
 
@@ -817,7 +817,7 @@ export function CheckoutView({
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Ej. Tapachula"
-                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                   />
                 </label>
 
@@ -831,7 +831,7 @@ export function CheckoutView({
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value)}
                     placeholder="Ej. 30700"
-                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] tabular-nums placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] tabular-nums placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                   />
                 </label>
               </div>
@@ -887,7 +887,7 @@ export function CheckoutView({
                     className={`w-5 h-5 shrink-0 ${
                       paymentMethod === 'stp'
                         ? 'text-[#0071E3]'
-                        : 'text-[#86868B]'
+                        : 'text-[#66666D]'
                     }`}
                     strokeWidth={1.75}
                     aria-hidden="true"
@@ -936,7 +936,7 @@ export function CheckoutView({
                     className={`w-5 h-5 shrink-0 ${
                       paymentMethod === 'card'
                         ? 'text-[#0071E3]'
-                        : 'text-[#86868B]'
+                        : 'text-[#66666D]'
                     }`}
                     strokeWidth={1.75}
                     aria-hidden="true"
