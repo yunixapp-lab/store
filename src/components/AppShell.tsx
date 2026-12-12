@@ -111,14 +111,14 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col">
       {/* Desktop Frosted Minimalist Bar */}
-      <header className="hidden md:block sticky top-0 z-30 border-b border-white/10 bg-[#17212B]/95 text-white shadow-[0_8px_28px_rgba(10,18,28,.12)] backdrop-blur-[20px]">
-        <div className="mx-auto max-w-7xl px-6 h-[72px] flex items-center justify-between gap-8">
+      <header className="hidden md:block sticky top-0 z-30 w-full border-b border-black/[0.06] bg-[#F0F0F2] text-[#111111] shadow-[0_5px_20px_rgba(0,0,0,.06)]">
+        <div className="w-full px-6 lg:px-10 h-[82px] flex items-center justify-between gap-8">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, 'catalog')}
-            className="inline-flex items-center gap-3 text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+            className="inline-flex items-center gap-3 text-[#111111] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
           >
-            <span className="flex flex-col leading-none"><span className="font-headline text-[22px] font-semibold tracking-[-.045em] text-white">Tapachula<span className="text-[#F0C98D]">.</span></span><span className="mt-1 text-[9px] font-semibold tracking-[.27em] text-white/60">STORE · CHIAPAS</span></span>
+            <span className="flex flex-col leading-none"><span className="font-headline text-[27px] font-semibold tracking-[-.05em] text-[#111111]">Tapachula<span className="text-[#111111]">.</span></span><span className="mt-1 text-[9px] font-semibold tracking-[.27em] text-[#55555B]">STORE · CHIAPAS</span></span>
           </a>
 
           <nav
@@ -136,8 +136,8 @@ export function AppShell({
                   aria-current={active ? 'page' : undefined}
                   className={`relative py-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-xs ${
                     active
-                      ? 'text-white font-semibold'
-                      : 'text-white/70 hover:text-white'
+                      ? 'text-[#111111] font-semibold'
+                      : 'text-[#55555B] hover:text-[#111111]'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -145,7 +145,7 @@ export function AppShell({
                     <motion.span
                       layoutId="desktop-nav-underline"
                       transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
-                      className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#F0C98D] rounded-full"
+                      className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#111111] rounded-full"
                     />
                   )}
                 </a>
@@ -153,13 +153,14 @@ export function AppShell({
             })}
           </nav>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-5">
+            <a href="/" onClick={(e) => handleLinkClick(e, "catalog")} aria-label="Tapachula Store, inicio" className="inline-flex items-center justify-center w-10 h-10 text-[#111111]"><svg viewBox="0 0 24 24" className="w-[30px] h-[30px]" fill="currentColor" aria-hidden="true"><path d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.8-.4 6.9 1.1 9.1.7 1.1 1.5 2.3 2.6 2.2 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.5-.1 0-2.4-.9-2.4-3.9ZM14.5 6.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.7 1.3-.6.7-1.1 1.6-1 2.6 1 .1 2.1-.5 2.8-1.2Z"/></svg></a>
             <a
               href="/carrito"
               rel="nofollow"
               onClick={(e) => handleLinkClick(e, 'cart')}
               aria-label={`Bolsa de compras, ${cartCount} artículos`}
-              className="inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 rounded-full bg-[#F0C98D] hover:bg-white text-[#17212B] text-[13px] font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 rounded-full bg-[#111111] hover:bg-[#333333] text-white text-[13px] font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
             >
               <ShoppingBag className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Bolsa</span>
@@ -180,7 +181,7 @@ export function AppShell({
       </header>
 
       {/* Mobile Frosted Sticky Header */}
-      <header className="md:hidden sticky top-0 z-30 border-b border-white/10 bg-[#17212B]/95 text-white shadow-[0_6px_20px_rgba(10,18,28,.1)] backdrop-blur-[20px] px-4 py-2.5">
+      <header className="md:hidden sticky top-0 z-30 w-full border-b border-black/[0.06] bg-[#F0F0F2] text-[#111111] shadow-[0_4px_16px_rgba(0,0,0,.05)] px-4 py-3">
         {isFlowHeader ? (
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -218,16 +219,18 @@ export function AppShell({
             <button
               type="button"
               onClick={() => onNavigate('catalog')}
-              className="inline-flex items-center gap-2.5 min-h-[44px] text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+              className="inline-flex items-center gap-2.5 min-h-[44px] text-[#111111] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
             >
-              <span className="flex flex-col leading-none"><span className="font-headline text-[20px] font-semibold tracking-[-.045em] text-white">Tapachula<span className="text-[#F0C98D]">.</span></span><span className="mt-1 text-[8px] font-semibold tracking-[.25em] text-white/60">STORE · CHIAPAS</span></span>
+              <span className="flex flex-col leading-none"><span className="font-headline text-[23px] font-semibold tracking-[-.05em] text-[#111111]">Tapachula<span className="text-[#111111]">.</span></span><span className="mt-1 text-[8px] font-semibold tracking-[.25em] text-[#55555B]">STORE · CHIAPAS</span></span>
             </button>
 
-            <button
+            <div className="flex items-center gap-2">
+              <a href="/" onClick={(e) => handleLinkClick(e, "catalog")} aria-label="Tapachula Store, inicio" className="inline-flex items-center justify-center w-10 h-10 text-[#111111]"><svg viewBox="0 0 24 24" className="w-[30px] h-[30px]" fill="currentColor" aria-hidden="true"><path d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.8-.4 6.9 1.1 9.1.7 1.1 1.5 2.3 2.6 2.2 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.5-.1 0-2.4-.9-2.4-3.9ZM14.5 6.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.7 1.3-.6.7-1.1 1.6-1 2.6 1 .1 2.1-.5 2.8-1.2Z"/></svg></a>
+              <button
               type="button"
               onClick={() => onNavigate('cart')}
               aria-label={`Bolsa de compras, ${cartCount} artículos`}
-              className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-white text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
             >
               <ShoppingBag className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
               {cartCount > 0 && (
@@ -242,6 +245,7 @@ export function AppShell({
                 </motion.span>
               )}
             </button>
+            </div>
           </div>
         )}
       </header>
