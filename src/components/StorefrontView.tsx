@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import {
-  ArrowRight, BatteryCharging, Cable, Check, ChevronRight, Clock3,
-  Headphones, Monitor, PackageCheck, Search, ShieldCheck, Smartphone,
-  Sparkles, Wrench, X,
-} from 'lucide-react';
+import { ArrowRight, ChevronRight, Search, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import type { LucideIcon } from 'lucide-react';
 import type { AppleSeries, CartItem, Category, OrderRecord, Product, StoreConfig } from '../types';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
@@ -26,11 +21,11 @@ interface StorefrontViewProps {
   onAddToCart: (productId: string, quantity?: number, withRepair?: boolean) => boolean;
 }
 
-const CATEGORIES: { category: Category; label: string; detail: string; icon: LucideIcon }[] = [
-  { category: 'Pantalla OLED', label: 'Pantallas', detail: 'Displays y módulos de imagen', icon: Monitor },
-  { category: 'Batería', label: 'Baterías', detail: 'Energía y autonomía', icon: BatteryCharging },
-  { category: 'Tapa trasera', label: 'Tapas traseras', detail: 'Cristal y acabado exterior', icon: Smartphone },
-  { category: 'Flex de carga', label: 'Flex y conectores', detail: 'Puertos y componentes', icon: Cable },
+const CATEGORIES: { category: Category; label: string; detail: string }[] = [
+  { category: 'Pantalla OLED', label: 'Pantallas', detail: 'Displays y módulos de imagen' },
+  { category: 'Batería', label: 'Baterías', detail: 'Energía y autonomía' },
+  { category: 'Tapa trasera', label: 'Tapas traseras', detail: 'Cristal y acabado exterior' },
+  { category: 'Flex de carga', label: 'Flex y conectores', detail: 'Puertos y componentes' },
 ];
 
 const SERIES: AppleSeries[] = ['iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12'];
@@ -131,8 +126,8 @@ export function StorefrontView({
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 left-[42%] h-64 w-64 rounded-full bg-[#F5DCE5] blur-3xl" />
         <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.18em] text-[#8A1738]">
-              <Sparkles className="h-4 w-4" /> ReparaCel · Refacciones para iPhone
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[.18em] text-[#8A1738]">
+              REPARACEL · REFACCIONES PARA IPHONE
             </p>
             <h1 className="font-headline text-[48px] font-semibold leading-[.98] tracking-[-.065em] text-[#85153B] sm:text-[68px] lg:text-[82px]">
               ReparaCel <span className="text-[#77777D]">Store.</span>
@@ -142,12 +137,8 @@ export function StorefrontView({
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/85 px-4 py-2.5 text-xs font-semibold text-[#34343A] shadow-sm">
-              <ShieldCheck className="h-4 w-4 text-[#13856B]" /> Compra con confianza
-            </span>
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/85 px-4 py-2.5 text-xs font-semibold text-[#34343A] shadow-sm">
-              <Wrench className="h-4 w-4 text-[#1269D3]" /> Asesoría técnica
-            </span>
+            <span className="rounded-full bg-white/85 px-4 py-2.5 text-xs font-semibold text-[#34343A] shadow-sm">Compra con confianza</span>
+            <span className="rounded-full bg-white/85 px-4 py-2.5 text-xs font-semibold text-[#34343A] shadow-sm">Asesoría técnica</span>
           </div>
         </div>
       </section>
@@ -176,12 +167,7 @@ export function StorefrontView({
             ) : (
               <button type="button" onClick={goCatalog} className="mt-5 inline-flex min-h-10 w-fit items-center gap-2 rounded-full bg-white px-4 text-xs font-semibold text-[#9E2028] hover:bg-white/90">Ver refacciones <ArrowRight className="h-4 w-4" /></button>
             )}
-            <div className="pointer-events-none absolute -bottom-12 -right-10 grid h-56 w-56 grid-cols-2 gap-2 opacity-90">
-              <div className="rounded-[28px] border-[8px] border-white/80 bg-white/20" />
-              <div className="rounded-[28px] border-[8px] border-white/60 bg-white/15" />
-              <div className="rounded-[28px] border-[8px] border-white/55 bg-white/15" />
-              <div className="rounded-[28px] border-[8px] border-white/75 bg-white/20" />
-            </div>
+            <div aria-hidden="true" className="pointer-events-none absolute -bottom-12 -right-5 select-none text-[190px] font-semibold leading-none tracking-[-.1em] text-white/10">01</div>
             <span className="relative mt-auto pt-8 text-[10px] font-semibold tracking-[.14em] text-white/70">REPARACEL · TAPACHULA</span>
           </article>
 
@@ -242,13 +228,12 @@ export function StorefrontView({
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {CATEGORIES.map((item, index) => {
-            const Icon = item.icon;
             const count = live.filter(p => p.category === item.category).length;
             return (
               <button key={item.category} type="button" onClick={() => chooseCategory(item.category)} className="group flex min-h-[145px] flex-col justify-between rounded-[20px] bg-white p-4 text-left shadow-[0_6px_22px_rgba(28,28,35,.045)] transition hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(28,28,35,.08)] sm:min-h-[165px] sm:p-5">
                 <div className="flex items-start justify-between">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#F1F3F7] text-[#8A1738] group-hover:bg-[#8A1738] group-hover:text-white"><Icon className="h-5 w-5" /></span>
-                  <span className="font-mono text-[10px] text-[#A6A6AD]">0{index + 1}</span>
+                  <span className="text-[30px] font-semibold leading-none tracking-[-.06em] text-[#E6D4DB] transition group-hover:text-[#8A1738]">0{index + 1}</span>
+                  <span className="h-px w-10 bg-[#E8E3E5] transition group-hover:w-14 group-hover:bg-[#8A1738]" />
                 </div>
                 <div className="mt-5">
                   <h3 className="text-sm font-semibold text-[#27272D] sm:text-base">{item.label}</h3>
@@ -325,7 +310,7 @@ export function StorefrontView({
                       </div>
                       <div className="mt-4 flex gap-2">
                         <button type="button" disabled={!canAdd} onClick={() => add(p.id)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-4 text-xs font-semibold text-white transition hover:bg-[#6F102D] disabled:bg-[#B9B9C0]">
-                          {addedId === p.id ? <Check className="h-4 w-4" /> : null}{addedId === p.id ? 'Agregado' : canAdd ? 'Agregar a la bolsa' : 'No disponible'}
+                          {addedId === p.id ? 'Agregado' : canAdd ? 'Agregar a la bolsa' : 'No disponible'}
                         </button>
                         <button type="button" onClick={() => onSelectProduct(p.id)} aria-label={"Ver detalles de " + p.name} className="grid h-11 w-11 place-items-center rounded-full bg-[#EEEEF1] text-[#55555D] hover:bg-[#DEDEE3]"><ArrowRight className="h-4 w-4" /></button>
                       </div>
@@ -363,10 +348,10 @@ export function StorefrontView({
       </div>
 
       <div className="mt-10 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-[#E5E5EA] pt-7 text-[11px] font-medium text-[#898991]">
-        <span><ShieldCheck className="mr-1 inline h-4 w-4" />Condiciones de garantía</span>
-        <span><Clock3 className="mr-1 inline h-4 w-4" />Opciones de entrega</span>
-        <span><Wrench className="mr-1 inline h-4 w-4" />Servicio de instalación</span>
-        <span><Headphones className="mr-1 inline h-4 w-4" />Atención personalizada</span>
+        <span>Condiciones de garantía</span>
+        <span>Opciones de entrega</span>
+        <span>Servicio de instalación</span>
+        <span>Atención personalizada</span>
       </div>
     </div>
   );
