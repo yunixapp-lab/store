@@ -264,8 +264,8 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
                 vigente, la respuesta deberá comunicarse en un máximo de veinte
                 días; si la solicitud procede, el derecho deberá hacerse
                 efectivo dentro de los quince días siguientes a la respuesta.
-                El plazo de respuesta puede ampliarse una vez hasta por diez
-                días, cuando se justifique y se informe oportunamente.
+                Los plazos pueden ampliarse una sola vez por un periodo igual,
+                siempre que las circunstancias del caso lo justifiquen.
               </p>
             </LegalSection>
 
