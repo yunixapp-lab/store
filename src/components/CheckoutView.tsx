@@ -28,6 +28,11 @@ import {
   UserProfile,
 } from '../types';
 import { buildCardPaymentDetails, validateCardInput } from '../utils/card';
+import {
+  getRepairPickupReturnFeeMxn,
+  isTapachulaServiceCity,
+  REPAIR_PICKUP_RETURN_FREE_THRESHOLD_MXN,
+} from '../utils/repairPickupReturn';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
 import {
@@ -202,12 +207,11 @@ export function CheckoutView({
   const merchandiseSubtotal = partsSubtotal + repairTotal;
   const hasRepairService = resolvedLines.some((line) => line.withRepair);
   const hasStandardMerchandise = resolvedLines.some((line) => !line.withRepair);
-  const normalizedCity = city.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-MX');
-  const isTapachulaCity = normalizedCity.startsWith('tapachula');
+  const isTapachulaCity = isTapachulaServiceCity(city);
   const selectedRepairPickupReturn =
     hasRepairService && repairPickupReturnSelected && isTapachulaCity;
   const repairPickupReturnFee = selectedRepairPickupReturn
-    ? merchandiseSubtotal > 2000 ? 0 : 100
+    ? getRepairPickupReturnFeeMxn(merchandiseSubtotal)
     : 0;
 
   useEffect(() => {
@@ -828,14 +832,14 @@ export function CheckoutView({
                       <span className="min-w-0">
                         <span className="block text-[14px] font-semibold text-[#24242A]">Sí, quiero recolección y devolución</span>
                         <span className="mt-1 block text-[12px] leading-5 text-[#66666D]">
-                          {merchandiseSubtotal > 2000
+                          {merchandiseSubtotal > REPAIR_PICKUP_RETURN_FREE_THRESHOLD_MXN
                             ? 'Tu orden supera $2,000. Tapachula Store cubre los $100 como bono de cortesía.'
                             : 'Recogemos tu celular y lo devolvemos a tu domicilio por una tarifa única de $100.'}
                         </span>
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      {merchandiseSubtotal > 2000 ? (
+                      {merchandiseSubtotal > REPAIR_PICKUP_RETURN_FREE_THRESHOLD_MXN ? (
                         <>
                           <span className="block text-[11px] text-[#8A8A91] line-through">$100</span>
                           <span className="block text-[13px] font-bold text-[#16804A]">GRATIS</span>
