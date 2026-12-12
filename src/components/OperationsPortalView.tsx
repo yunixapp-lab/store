@@ -59,6 +59,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [ownerCodes, setOwnerCodes] = useState<Record<string, string>>({});
   const [techCodes, setTechCodes] = useState<Record<string, string>>({});
   const [supplierCodes, setSupplierCodes] = useState<Record<string, string>>({});
+  const [ownerSupplierCodes, setOwnerSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
   const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; partDescription: string }>>({});
 
@@ -172,13 +173,24 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
+  const loadSupplierCode = async (obligation: Obligation) => {
+    await run(async () => {
+      const data = await request('/api/admin/payment-obligations/' + obligation.id + '/supplier-code');
+      setOwnerSupplierCodes(prev => ({ ...prev, [obligation.id]: data.supplierCodeB }));
+      setNotice('Código B consultado para ' + obligation.order_number + '. Usa este mismo código al registrar el pago del proveedor.');
+    });
+  };
+
   const markObligationPaid = async (obligation: Obligation) => {
     await run(async () => {
       const reference = paymentRefs[obligation.id]?.trim();
+      const supplierCodeB = ownerSupplierCodes[obligation.id] || '';
       if (!reference) throw new Error('Registra la referencia de la transferencia al proveedor o técnico.');
+      if (obligation.payee_role === 'supplier' && !supplierCodeB) throw new Error('Primero consulta el código B correspondiente a esta entrega.');
       await request('/api/admin/payment-obligations/' + obligation.id + '/mark-paid', 'POST', {
         amount: Number(obligation.amount),
         paymentReference: reference,
+        supplierCodeB: supplierCodeB || undefined,
         paidAt: new Date().toISOString(),
       });
       setNotice('Pago interno registrado manualmente. La obligación quedó liquidada.');
@@ -428,6 +440,18 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div><p className="font-semibold text-[#1D1D1F]">{o.business_name || o.payee_name}</p><p className="text-xs text-[#6E6E73]">{o.payee_role === 'supplier' ? 'Proveedor' : 'Técnico'} · {o.order_number}</p></div>
                     <strong className="text-lg tabular-nums text-[#1D1D1F]">{mxn(o.amount)}</strong>
                   </div>
+                  {o.payee_role === 'supplier' && ['code_issued','payment_pending','paid'].includes(o.part_status || '') && (
+                    <div className="mt-3 rounded-xl border border-[#E5E5EA] bg-[#F8F8FA] p-3">
+                      {ownerSupplierCodes[o.id] ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div><p className="text-xs text-[#6E6E73]">Código B de seguimiento</p><strong className="font-mono text-xl tracking-[0.18em] text-[#1D1D1F]">{ownerSupplierCodes[o.id]}</strong></div>
+                          <button type="button" className={secondary} onClick={() => void clipboard(ownerSupplierCodes[o.id])}>Copiar</button>
+                        </div>
+                      ) : (
+                        <button type="button" className={secondary} disabled={busy} onClick={() => void loadSupplierCode(o)}>Consultar código B de esta pieza</button>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                     {o.status === 'pending' && (o.payee_role !== 'supplier' || o.part_status === 'payment_pending') ? (
                       <>
