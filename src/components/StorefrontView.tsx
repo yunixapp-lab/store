@@ -168,7 +168,7 @@ export function StorefrontView({
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: .15 }}
-              className="group relative flex min-h-[540px] w-full max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F6C16B] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] sm:min-h-[560px] sm:w-[420px]"
+              className="group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F6C16B] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] "
             >
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -220,7 +220,7 @@ export function StorefrontView({
                 whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: .15 }}
                 transition={{ duration: .3, delay: Math.min(index * .035, .18) }}
-                className={"group relative flex min-h-[540px] w-full max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + variant.surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)] sm:min-h-[560px] sm:w-[420px]"}
+                className={"group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + variant.surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)] "}
               >
                 <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                   <div className="flex flex-wrap items-center justify-between gap-2">
