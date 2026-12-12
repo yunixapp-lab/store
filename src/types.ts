@@ -156,6 +156,15 @@ export interface CardPaymentDetails {
   paidAt: number;
 }
 
+export type RepairPickupReturnStatus =
+  | 'requested'
+  | 'scheduled'
+  | 'picked_up'
+  | 'received'
+  | 'repairing'
+  | 'returning'
+  | 'delivered';
+
 export interface RepairPickupReturnDetails {
   fullName: string;
   phone: string;
@@ -163,7 +172,7 @@ export interface RepairPickupReturnDetails {
   city: string;
   postalCode: string;
   feeMxn: number;
-  status: 'requested' | 'scheduled' | 'picked_up' | 'received' | 'repairing' | 'returning' | 'delivered';
+  status: RepairPickupReturnStatus;
 }
 
 export interface ShippingInfo {
