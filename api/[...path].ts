@@ -337,12 +337,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       const quality = cleanString(body.partQuality || 'Por definir', 80);
       const partAmount = amount(body.partsAmount);
       const laborAmount = amount(body.laborAmount);
-      const supplierAmount = amount(body.supplierAmount ?? 0);
-      const technicianId = cleanString(body.technicianId, 80) || null;
-      const supplierId = cleanString(body.supplierId, 80) || null;
-      const partDescription = cleanString(body.partDescription || serviceDescription, 300);
+
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail) || !deviceModel || !issue || !serviceDescription ||
-          partAmount === null || laborAmount === null || supplierAmount === null) {
+          partAmount === null || laborAmount === null) {
         fail(res, 400, 'Completa el cliente, dispositivo, falla, servicio e importes válidos.');
         return;
       }
@@ -350,40 +347,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         const created = await withTransaction(async (client) => {
           const customer = await client.query(`SELECT id FROM app_users WHERE lower(email)=lower($1) AND role='customer' AND is_active=true LIMIT 1`, [customerEmail]);
           if (!customer.rowCount) throw Object.assign(new Error('No existe una cuenta de cliente con ese correo.'), { publicStatus: 404 });
-          if (technicianId) {
-            const t = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true`, [technicianId]);
-            if (!t.rowCount) throw Object.assign(new Error('El técnico seleccionado no es válido.'), { publicStatus: 400 });
-          }
-          if (supplierId) {
-            const s = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true`, [supplierId]);
-            if (!s.rowCount) throw Object.assign(new Error('El proveedor seleccionado no es válido.'), { publicStatus: 400 });
-          }
           const orderNumber = makeOrderNumber();
           const inserted = await client.query(
-            `INSERT INTO repair_orders(order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,parts_amount,labor_amount,total_amount,status,payment_status,assigned_technician_id,assigned_supplier_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'awaiting_payment','unpaid',$10,$11,$12) RETURNING id,order_number,status,payment_status,total_amount`,
-            [orderNumber, customer.rows[0].id, deviceModel, issue, serviceDescription, quality, partAmount, laborAmount, Number((partAmount + laborAmount).toFixed(2)), technicianId, supplierId, user.id]
+            `INSERT INTO repair_orders(order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,parts_amount,labor_amount,total_amount,status,payment_status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'awaiting_payment','unpaid',$10) RETURNING id,order_number,status,payment_status,total_amount`,
+            [orderNumber, customer.rows[0].id, deviceModel, issue, serviceDescription, quality, partAmount, laborAmount, Number((partAmount + laborAmount).toFixed(2)), user.id]
           );
           const order = inserted.rows[0];
-          if (technicianId) {
-            await client.query(
-              `INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)`,
-              [order.id, technicianId, laborAmount]
-            );
-          }
-          if (supplierId) {
-            const part = await client.query(
-              `INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id`,
-              [order.id, supplierId, partDescription, quality, supplierAmount]
-            );
-            await client.query(
-              `INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)`,
-              [order.id, part.rows[0].id, supplierId, supplierAmount]
-            );
-          }
           await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: Boolean(technicianId), supplierAssigned: Boolean(supplierId) });
           return order;
         });
-        send(res, 201, { order: created, message: 'Cotización guardada. Confirma el pago solo después de verificarlo.' });
+        send(res, 201, { order: created, message: 'Cotización guardada. El técnico y el proveedor se asignarán después de confirmar el pago.' });
       } catch (error: any) {
         if (error?.publicStatus) { fail(res, error.publicStatus, error.message); return; }
         if (error?.code === '23503') { fail(res, 400, 'Una de las cuentas seleccionadas ya no está disponible.'); return; }
@@ -396,25 +369,80 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (confirmPayMatch && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
+      const reference = cleanString(body.paymentReference, 120);
+      if (!reference) { fail(res, 400, 'Registra la referencia del cobro del cliente.'); return; }
       const result = await withTransaction(async (client) => {
-        const locked = await client.query(`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE`, [confirmPayMatch[1]]);
+        const locked = await client.query('SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE', [confirmPayMatch[1]]);
         if (!locked.rowCount) return { error: 'Orden no encontrada.' };
         const order = locked.rows[0];
         if (order.payment_status !== 'unpaid' || order.status !== 'awaiting_payment') return { error: 'La orden no está pendiente de pago.' };
-        if (!order.assigned_technician_id) return { error: 'Asigna un técnico antes de confirmar el pago.' };
-        const code = makeCode();
-        await client.query(`UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type='customer_authorization' AND used_at IS NULL AND revoked_at IS NULL`, [order.id]);
         await client.query(
-          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [order.id, hash(code), order.assigned_technician_id, user.id]
+          \`UPDATE repair_orders SET payment_status='paid',status='paid',payment_reference=$2,paid_at=now(),updated_at=now() WHERE id=$1\`,
+          [order.id, reference]
         );
-        await client.query(`UPDATE repair_orders SET payment_status='paid',status='assigned',paid_at=now(),updated_at=now() WHERE id=$1`, [order.id]);
-        await event(client, order.id, user, 'payment_confirmed_by_owner', { paymentReference: cleanString(body.paymentReference, 100) });
-        await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
-        return { code, orderNumber: order.order_number };
+        await event(client, order.id, user, 'customer_payment_confirmed_by_owner', { paymentReference: reference });
+        return { paid: true, orderNumber: order.order_number };
       });
       if ('error' in result) { fail(res, 409, result.error); return; }
-      send(res, 200, { customerCodeA: result.code, orderNumber: result.orderNumber, message: 'Código A generado. Entrégalo al cliente; caduca en 24 horas.' });
+      send(res, 200, { ...result, message: 'Cobro confirmado. Ahora asigna el técnico y el proveedor para emitir el código A.' });
+      return;
+    }
+
+    const assignOrderMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]+)\/assign$/i);
+    if (assignOrderMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const technicianId = cleanString(body.technicianId, 80);
+      const supplierId = cleanString(body.supplierId, 80) || null;
+      const supplierAmount = amount(body.supplierAmount ?? 0);
+      const partDescription = cleanString(body.partDescription, 300);
+      if (!technicianId || supplierAmount === null || (supplierId && !partDescription)) {
+        fail(res, 400, 'Selecciona técnico y completa los datos de la pieza y el importe del proveedor.');
+        return;
+      }
+      const result = await withTransaction(async (client) => {
+        const locked = await client.query(\`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE\`, [assignOrderMatch[1]]);
+        if (!locked.rowCount) return { error: 'Orden no encontrada.' };
+        const order = locked.rows[0];
+        if (order.payment_status !== 'paid' || order.status !== 'paid') return { error: 'Primero confirma el pago del cliente.' };
+        if (order.assigned_technician_id) return { error: 'Esta orden ya tiene un técnico asignado.' };
+        const tech = await client.query(\`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true\`, [technicianId]);
+        if (!tech.rowCount) return { error: 'El técnico seleccionado no es válido.' };
+        if (supplierId) {
+          const supplier = await client.query(\`SELECT id FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true\`, [supplierId]);
+          if (!supplier.rowCount) return { error: 'El proveedor seleccionado no es válido.' };
+        }
+        await client.query(
+          \`INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)\`,
+          [order.id, technicianId, order.labor_amount]
+        );
+        let partRequestId: string | null = null;
+        if (supplierId) {
+          const part = await client.query(
+            \`INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id\`,
+            [order.id, supplierId, partDescription, order.part_quality, supplierAmount]
+          );
+          partRequestId = part.rows[0].id;
+          await client.query(
+            \`INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)\`,
+            [order.id, partRequestId, supplierId, supplierAmount]
+          );
+        }
+        const customerCode = makeCode();
+        await client.query(
+          \`INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')\`,
+          [order.id, hash(customerCode), technicianId, user.id]
+        );
+        await client.query(
+          \`UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,status='assigned',updated_at=now() WHERE id=$1\`,
+          [order.id, technicianId, supplierId]
+        );
+        await event(client, order.id, user, 'repair_order_assigned', { technicianAssigned: true, supplierAssigned: Boolean(supplierId), partRequestId });
+        await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
+        return { customerCode, orderNumber: order.order_number };
+      });
+      if ('error' in result) { fail(res, 409, result.error); return; }
+      send(res, 200, { customerCodeA: result.customerCode, orderNumber: result.orderNumber, message: 'Orden asignada. Entrega el código A al cliente; caduca en 24 horas.' });
       return;
     }
 
