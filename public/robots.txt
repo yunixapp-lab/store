@@ -2,6 +2,11 @@ User-agent: *
 Allow: /
 Allow: /catalogo
 Allow: /repuesto/
+Allow: /aviso-de-privacidad
+Allow: /terminos-y-condiciones
+Allow: /envios-y-entregas
+Allow: /cambios-y-devoluciones
+Allow: /garantias
 Disallow: /carrito
 Disallow: /envio
 Disallow: /pago-stp/
