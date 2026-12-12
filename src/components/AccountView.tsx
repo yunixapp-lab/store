@@ -502,9 +502,20 @@ export function AccountView({
 
           {authMode === 'admin-claim' && (
             <form onSubmit={handleAdminClaimSubmit} noValidate className="flex flex-col gap-4">
-              <div className="px-3.5 py-2.5 rounded-[12px] bg-[#F5F5F7] text-[13px] text-[#1D1D1F] font-medium">
-                Cuenta: <span className="font-mono">{emailInput.trim().toLowerCase()}</span>
-              </div>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-[#6E6E73]">
+                  Correo electrónico del propietario
+                </span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="tu-correo@dominio.com"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                />
+              </label>
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
