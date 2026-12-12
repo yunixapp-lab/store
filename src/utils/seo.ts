@@ -252,10 +252,38 @@ export function applyRouteSeo({
     return;
   }
 
-  if (route === 'legal') {
-    const legalPath = window.location.pathname.replace(new RegExp('/+
+  removeMetaByProperty('product:price:amount');
   removeMetaByProperty('product:price:currency');
 
+  if (route === 'legal') {
+    const legalPath = '/' + window.location.pathname.split('/').filter(Boolean).join('/');
+    const legalPages: Record<string, { title: string; description: string }> = {
+      '/aviso-de-privacidad': { title: 'Aviso de privacidad | Tapachula Store', description: 'Conoce cómo Tapachula Store trata tus datos personales y cómo ejercer tus derechos ARCO.' },
+      '/terminos-y-condiciones': { title: 'Términos y condiciones | Tapachula Store', description: 'Condiciones de compra, productos, pedidos, precios y atención de Tapachula Store.' },
+      '/envios-y-entregas': { title: 'Envíos y entregas | Tapachula Store', description: 'Modalidades de entrega local en Tapachula, cobertura, tarifas y tiempos estimados.' },
+      '/cambios-y-devoluciones': { title: 'Cambios y devoluciones | Tapachula Store', description: 'Cómo solicitar cambios, devoluciones, cancelaciones y atención postventa.' },
+      '/garantias': { title: 'Garantías | Tapachula Store', description: 'Información de garantías de refacciones y servicios de Tapachula Store.' },
+    };
+    const page = legalPages[legalPath] ?? legalPages['/terminos-y-condiciones'];
+    document.title = page.title;
+    upsertMetaByName('description', page.description);
+    upsertMetaByName('robots', 'index, follow');
+    upsertCanonical(`${origin}${legalPath}`);
+    upsertMetaByProperty('og:type', 'website');
+    upsertMetaByProperty('og:url', `${origin}${legalPath}`);
+    upsertMetaByProperty('og:title', page.title);
+    upsertMetaByProperty('og:description', page.description);
+    upsertJsonLd('repumovil-dynamic-schema', {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: page.title,
+      description: page.description,
+      url: `${origin}${legalPath}`,
+      inLanguage: 'es-MX',
+      publisher: { '@type': 'Organization', name: 'Tapachula Store' },
+    });
+    return;
+  }
   if (route === 'catalog' || route === 'detail') {
     const cleanQuery = searchTerm?.trim();
     const canonicalUrl = `${origin}/`;
