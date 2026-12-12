@@ -131,7 +131,7 @@ export function StorefrontView({
               TIENDA LOCAL · TAPACHULA, CHIAPAS
             </p>
             <h1 className="font-headline text-[48px] font-semibold leading-[.98] tracking-[-.065em] text-[#85153B] sm:text-[68px] lg:text-[82px]">
-              Tapachula Store <span className="text-[#66666D]">Store.</span>
+              Tapachula <span className="text-[#66666D]">Store.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-[16px] leading-7 text-[#626269] sm:text-[18px]">
               Refacciones para iPhone, asesoría y atención local en Tapachula. Encuentra la pieza compatible y coordina tu entrega con una tienda cercana.
