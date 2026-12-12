@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /catalogo
+Allow: /repuesto/
+Disallow: /carrito
+Disallow: /envio
+Disallow: /pago-stp/
+Disallow: /cuenta
+
+Sitemap: /sitemap.xml

@@ -1,0 +1,6 @@
+{
+  "name": "RepuMóvil",
+  "description": "Tienda de repuestos para celulares con catálogo, detalle de producto, carrito de compras, envío y panel de administración.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
