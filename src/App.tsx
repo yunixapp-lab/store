@@ -10,6 +10,7 @@ import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
 import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
 import { RepairServicesView } from './components/RepairServicesView';
+import { OperationsPortalView } from './components/OperationsPortalView';
 import {
   INITIAL_CART,
   INITIAL_ORDERS,
@@ -898,6 +899,17 @@ export default function App() {
     setSearchTerm('');
   };
 
+  const handleSignOut = () => {
+    const token = authSession?.token;
+    if (token) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => undefined);
+    }
+    setAuthSession(null);
+  };
+
   const handleAuthenticated = (nextSession: AuthSession) => {
     setAuthSession(nextSession);
     if (nextSession.role === 'customer') {
@@ -1139,7 +1151,7 @@ export default function App() {
                 orders={orders}
                 storeConfig={storeConfig}
                 onAuthenticated={handleAuthenticated}
-                onSignOut={() => setAuthSession(null)}
+                onSignOut={handleSignOut}
                 onUpdateAddress={handleUpdateAddress}
                 onQuickSearch={handleQuickSearchFromAccount}
                 onOpenStpGateway={handleOpenStpGateway}
@@ -1147,33 +1159,42 @@ export default function App() {
             )}
 
             {route === 'account' && authSession?.role === 'admin' && (
-              <AdminView
-                session={authSession}
-                products={products}
-                orders={orders}
-                cartItems={cart}
-                storeConfig={storeConfig}
-                onUpdateStoreConfig={setStoreConfig}
-                onPublishProduct={handlePublishProduct}
-                onTogglePublish={handleTogglePublish}
-                onUpdateProduct={handleUpdateProduct}
-                onDeleteProduct={handleDeleteProduct}
-                onUpdateOrderStatus={handleUpdateOrderStatus}
-                onVerifyStpPayment={(orderId) => handleVerifyStpPayment(orderId)}
-                onViewProduct={handleSelectProduct}
-                onResetDemoData={handleResetDemoData}
-                onSignOut={() => setAuthSession(null)}
-              />
+              <>
+                <AdminView
+                  session={authSession}
+                  products={products}
+                  orders={orders}
+                  cartItems={cart}
+                  storeConfig={storeConfig}
+                  onUpdateStoreConfig={setStoreConfig}
+                  onPublishProduct={handlePublishProduct}
+                  onTogglePublish={handleTogglePublish}
+                  onUpdateProduct={handleUpdateProduct}
+                  onDeleteProduct={handleDeleteProduct}
+                  onUpdateOrderStatus={handleUpdateOrderStatus}
+                  onVerifyStpPayment={(orderId) => handleVerifyStpPayment(orderId)}
+                  onViewProduct={handleSelectProduct}
+                  onResetDemoData={handleResetDemoData}
+                  onSignOut={handleSignOut}
+                />
+                <div className="mt-10 border-t border-[#E5E5EA] pt-8">
+                  <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
+                </div>
+              </>
             )}
 
-            {route === 'account' && authSession?.role !== 'admin' && (
+            {route === 'account' && (authSession?.role === 'technician' || authSession?.role === 'supplier') && (
+              <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
+            )}
+
+            {route === 'account' && (authSession?.role === 'customer' || !authSession) && (
               <AccountView
                 session={authSession}
                 user={user}
                 orders={orders}
                 storeConfig={storeConfig}
                 onAuthenticated={handleAuthenticated}
-                onSignOut={() => setAuthSession(null)}
+                onSignOut={handleSignOut}
                 onUpdateAddress={handleUpdateAddress}
                 onQuickSearch={handleQuickSearchFromAccount}
                 onOpenStpGateway={handleOpenStpGateway}
