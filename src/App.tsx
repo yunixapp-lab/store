@@ -4,7 +4,7 @@ import { AccountView } from './components/AccountView';
 import { AdminView } from './components/AdminView';
 import { AppShell } from './components/AppShell';
 import { CartView } from './components/CartView';
-import { CatalogView } from './components/CatalogView';
+import { StorefrontView } from './components/StorefrontView';
 import { CheckoutView } from './components/CheckoutView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
@@ -1011,7 +1011,7 @@ export default function App() {
             transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
           >
             {route === 'catalog' && (
-              <CatalogView
+              <StorefrontView
                 products={products}
                 cartItems={cart}
                 orders={orders}
