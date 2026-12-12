@@ -1,4 +1,5 @@
-import { StoreConfig } from '../types';
+import type { ReactNode } from 'react';
+import type { StoreConfig } from '../types';
 
 export type LegalPageKey =
   | 'privacy'
@@ -57,7 +58,7 @@ function LegalSection({
   children,
 }: {
   title: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <section className="border-t border-[#E8E8ED] pt-6">
@@ -113,6 +114,9 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
         </span>
       </div>
 
+      <aside role="note" className="mb-4 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-4 py-3 text-[12px] leading-5 text-[#704B17]">
+        Documento en desarrollo: contenido preliminar para revisión. Se completará y validará antes de publicar la tienda y aceptar pedidos reales.
+      </aside>
       <header className="rounded-[28px] bg-[#17212B] px-6 py-8 text-white sm:px-9 sm:py-10">
         <p className="text-[10px] font-bold tracking-[.2em] text-[#F0C98D]">
           {meta.eyebrow}
@@ -244,8 +248,7 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
                   </>
                 ) : null}
                 . El responsable deberá completar y publicar un medio de
-                contacto permanente para estas solicitudes. Los plazos legales
-                de respuesta son los previstos por la legislación aplicable.
+                contacto permanente para estas solicitudes. El responsable deberá responder dentro de los veinte días siguientes a la recepción y, si la solicitud resulta procedente, hacer efectivo el derecho dentro de los quince días siguientes a la respuesta, conforme a la ley. Estos plazos pueden ampliarse una sola vez cuando exista justificación legal.
               </p>
             </LegalSection>
 
