@@ -9,6 +9,7 @@ import { CheckoutView } from './components/CheckoutView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
 import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
+import { RepairServicesView } from './components/RepairServicesView';
 import {
   INITIAL_CART,
   INITIAL_ORDERS,
@@ -104,6 +105,14 @@ function parseLocation(
       initialQuery,
     };
   }
+  if (segment === 'reparaciones') {
+    return {
+      route: 'repairs',
+      productId: fallbackProductId,
+      orderId: fallbackOrderId,
+      initialQuery: '',
+    };
+  }
   if (segment === 'carrito') {
     return {
       route: 'cart',
@@ -177,6 +186,8 @@ function buildPath(
   switch (route) {
     case 'catalog':
       return '/';
+    case 'repairs':
+      return '/reparaciones';
     case 'detail': {
       const target = products.find((p) => p.id === productId);
       if (target) return getProductPath(target);
@@ -1024,6 +1035,15 @@ export default function App() {
             transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
           >
             {route === 'legal' && <LegalPageView storeConfig={storeConfig} />}
+
+            {route === 'repairs' && (
+              <RepairServicesView
+                products={products}
+                storeConfig={storeConfig}
+                onAddToCart={handleAddToCart}
+                onGoToCart={() => navigate('cart')}
+              />
+            )}
 
             {route === 'catalog' && (
               <StorefrontView
