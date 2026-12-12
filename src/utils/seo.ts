@@ -72,7 +72,7 @@ export function buildSitemapXml(origin: string, products: Product[]): string {
   const today = new Date().toISOString().slice(0, 10);
   const published = products.filter((p) => p.published && p.brand === 'Apple');
 
-  const staticLegalEntries = [
+  const repairServicesEntry = `  <url>\n    <loc>${cleanOrigin}/reparaciones</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`;\n\n  const staticLegalEntries = [
     'aviso-de-privacidad',
     'terminos-y-condiciones',
     'envios-y-entregas',
@@ -110,6 +110,7 @@ export function buildSitemapXml(origin: string, products: Product[]): string {
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
+${repairServicesEntry}
 ${staticLegalEntries}
 ${productEntries}
 </urlset>`;
@@ -286,6 +287,36 @@ export function applyRouteSeo({
     return;
   }
 
+  if (route === 'repairs') {
+    const canonicalUrl = `${origin}/reparaciones`;
+    const title = 'Reparación de celulares en Tapachula | Tapachula Store';
+    const description = clampDescription(
+      'Solicita cambio de pantalla, batería, centro de carga o tapa trasera para iPhone en Tapachula. Cotización de refacción y mano de obra en un solo servicio; el técnico se asigna después de confirmar el pago.'
+    );
+
+    document.title = title;
+    upsertMetaByName('description', description);
+    upsertMetaByName('robots', 'index, follow, max-image-preview:large');
+    upsertCanonical(canonicalUrl);
+    upsertMetaByProperty('og:type', 'website');
+    upsertMetaByProperty('og:url', canonicalUrl);
+    upsertMetaByProperty('og:title', title);
+    upsertMetaByProperty('og:description', description);
+    upsertMetaByName('twitter:title', title);
+    upsertMetaByName('twitter:description', description);
+    upsertJsonLd('repumovil-dynamic-schema', {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      name: 'Servicio de reparación de celulares',
+      serviceType: 'Reparación de teléfonos móviles',
+      provider: { '@type': 'Organization', name: 'Tapachula Store' },
+      areaServed: { '@type': 'City', name: 'Tapachula', containedInPlace: { '@type': 'State', name: 'Chiapas' } },
+      url: canonicalUrl,
+      description,
+    });
+    return;
+  }
+
   if (route === 'catalog' || route === 'detail') {
     const cleanQuery = searchTerm?.trim();
     const canonicalUrl = `${origin}/`;
@@ -387,7 +418,7 @@ export function applyRouteSeo({
 
   // Private / transactional routes: mark noindex, nofollow so crawl budget stays on catalog & product slugs
   const privateTitles: Record<
-    Exclude<AppRoute, 'catalog' | 'detail' | 'legal'>,
+    Exclude<AppRoute, 'catalog' | 'repairs' | 'detail' | 'legal'>,
     string
   > = {
     cart: 'Tu bolsa de compras | Tapachula Store',
