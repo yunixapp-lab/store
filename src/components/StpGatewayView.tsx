@@ -402,6 +402,9 @@ export function StpGatewayView({
                 </dd>
               </div>
 
+              <div role="note" className="mb-4 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-3.5 py-3 text-[12px] leading-5 text-[#704B17]">
+                Ficha SPEI simulada para desarrollo. No realizar transferencias: no existe una cuenta bancaria STP conectada.
+              </div>
               <div className="py-3.5 flex items-center justify-between gap-4">
                 <dt className="text-[14px] text-[#6E6E73]">Beneficiario</dt>
                 <dd className="text-[15px] font-medium text-[#1D1D1F] text-right">
