@@ -114,8 +114,10 @@ export function StorefrontView({
     }, 1700);
   };
   const scrollFeatured = (direction: number) => {
-    featuredRailRef.current?.scrollBy({
-      left: direction * 360,
+    const rail = featuredRailRef.current;
+    if (!rail) return;
+    rail.scrollBy({
+      left: direction * Math.min(420, rail.clientWidth),
       behavior: reduceMotion ? 'auto' : 'smooth',
     });
   };
@@ -145,29 +147,31 @@ export function StorefrontView({
       </section>
 
       <section className="pt-11 sm:pt-14" aria-labelledby="featured-heading">
-        <div className="mb-5 flex items-end justify-between gap-4 px-1">
-          <div>
+        <div className="mb-5 flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
             <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">SELECCIÓN DE LA TIENDA</p>
-            <h2 id="featured-heading" className="mt-2 text-[28px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[36px]">
+            <h2 id="featured-heading" className="mt-2 max-w-3xl text-[27px] font-semibold leading-[1.12] tracking-[-.045em] text-[#24242A] sm:text-[36px]">
               Lo que necesitas. <span className="text-[#66666D]">Para cada reparación.</span>
             </h2>
           </div>
-          <div className="hidden items-center gap-2 sm:flex">
-            <button type="button" onClick={() => scrollFeatured(-1)} aria-label="Ver productos anteriores" className="grid h-10 w-10 place-items-center rounded-full bg-[#E8E8ED] text-[#55555B] transition hover:bg-[#D8D8DE]"><ChevronRight className="h-5 w-5 rotate-180" /></button>
-            <button type="button" onClick={() => scrollFeatured(1)} aria-label="Ver más productos" className="grid h-10 w-10 place-items-center rounded-full bg-[#E8E8ED] text-[#55555B] transition hover:bg-[#D8D8DE]"><ChevronRight className="h-5 w-5" /></button>
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            <button type="button" onClick={() => scrollFeatured(-1)} aria-label="Ver productos anteriores" className="grid h-11 w-11 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5 rotate-180" /></button>
+            <button type="button" onClick={() => scrollFeatured(1)} aria-label="Ver más productos" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-[12px] font-semibold text-white shadow-[0_6px_18px_rgba(138,23,56,.22)] transition hover:bg-[#6F102D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738] focus-visible:ring-offset-2">
+              <span>Ver más</span><ChevronRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
-        <div ref={featuredRailRef} className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div id="featured-products-rail" ref={featuredRailRef} aria-label="Productos destacados de la tienda" className="flex snap-x snap-mandatory touch-pan-x gap-4 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {spotlight && (
             <motion.article
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: .15 }}
-              className="group relative flex min-h-[485px] w-[86vw] max-w-[390px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F6C16B] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] sm:min-h-[510px] sm:w-[390px]"
+              className="group relative flex min-h-[540px] w-full max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F6C16B] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] sm:min-h-[560px] sm:w-[420px]"
             >
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="rounded-full bg-white/80 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#60370D]">DESTACADO · PANTALLA OLED</span>
                   <span className="text-[10px] font-semibold tracking-[.12em] text-[#654016]">TAPACHULA STORE</span>
                 </div>
@@ -186,19 +190,19 @@ export function StorefrontView({
                   }
                 }}
                 aria-label={"Ver " + spotlight.name}
-                className="relative mt-auto flex min-h-[280px] flex-1 items-center justify-center overflow-hidden px-5 pb-7 pt-1"
+                className="relative mt-auto flex min-h-[320px] flex-1 items-center justify-center overflow-hidden px-5 pb-12 pt-3"
               >
                 <ProductImage
                   src={spotlight.gallery[0]?.src ?? ''}
                   alt={spotlight.gallery[0]?.alt ?? spotlight.name}
                   fallbackLabel={spotlight.name}
-                  className="h-full max-h-[285px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.045]"
+                  className="h-full max-h-[330px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.035]"
                 />
                 <span className="absolute bottom-5 left-6 rounded-full bg-white/85 px-3 py-1 text-[10px] font-semibold text-[#60370D]">
                   {spotlight.stock > 0 ? 'Disponible' : 'Consultar disponibilidad'}
                 </span>
-                <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#4A2C0A] shadow-sm transition group-hover:scale-105 group-hover:bg-white">
-                  <ArrowRight className="h-5 w-5" />
+                <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#4A2C0A] px-4 text-[11px] font-semibold text-white shadow-lg transition group-hover:bg-[#2D1907]">
+                  Ver pieza <ArrowRight className="h-4 w-4" />
                 </span>
               </a>
               <div className="h-3 w-full bg-[#D97706]" />
@@ -216,10 +220,10 @@ export function StorefrontView({
                 whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: .15 }}
                 transition={{ duration: .3, delay: Math.min(index * .035, .18) }}
-                className={"group relative flex min-h-[485px] w-[86vw] max-w-[390px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + variant.surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)] sm:min-h-[510px] sm:w-[390px]"}
+                className={"group relative flex min-h-[540px] w-full max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + variant.surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)] sm:min-h-[560px] sm:w-[420px]"}
               >
                 <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={"rounded-full px-3 py-1 text-[10px] font-bold tracking-[.1em] " + variant.badge}>{p.series ?? 'IPHONE'} · {p.category.toUpperCase()}</span>
                     <span className={"text-[10px] font-semibold tracking-[.12em] " + variant.detail}>TAPACHULA STORE</span>
                   </div>
@@ -237,13 +241,13 @@ export function StorefrontView({
                       onSelectProduct(p.id);
                     }
                   }}
-                  className="relative mt-auto flex min-h-[275px] flex-1 items-center justify-center overflow-hidden px-7 pb-8 pt-2"
+                  className="relative mt-auto flex min-h-[315px] flex-1 items-center justify-center overflow-hidden px-6 pb-12 pt-3"
                   aria-label={"Ver " + p.name}
                 >
                   <div aria-hidden="true" className="pointer-events-none absolute inset-x-6 bottom-7 h-36 rounded-full bg-white/25 blur-3xl" />
-                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="relative z-10 h-full max-h-[265px] w-full object-contain transition duration-500 group-hover:scale-[1.06]" />
+                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="relative z-10 h-full max-h-[320px] w-full object-contain transition duration-500 group-hover:scale-[1.035]" />
                   <span className={"absolute bottom-5 left-6 rounded-full px-3 py-1 text-[10px] font-semibold " + variant.badge}>{p.stock > 0 ? 'Disponible para envío' : 'Consultar disponibilidad'}</span>
-                  <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#3F3F46] shadow-sm transition group-hover:scale-105 group-hover:bg-white"><ArrowRight className="h-5 w-5" /></span>
+                  <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#25252B] px-4 text-[11px] font-semibold text-white shadow-lg transition group-hover:bg-black">Ver pieza <ArrowRight className="h-4 w-4" /></span>
                 </a>
                 <div className={"h-3 w-full " + variant.band} />
               </motion.article>
