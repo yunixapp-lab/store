@@ -412,32 +412,9 @@ export function StpGatewayView({
                 </dd>
               </div>
 
-              <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-[14px] text-[#6E6E73]">
-                    CLABE interbancaria (18 dígitos)
-                  </dt>
-                  <dd className="font-mono text-[17px] font-semibold text-[#1D1D1F] tabular-nums tracking-tight">
-                    {formatClabeGroups(stp.clabe)}
-                  </dd>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('clabe', stp.clabe)}
-                  className="self-start sm:self-center inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] font-medium cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  {copiedField === 'clabe' ? (
-                    <>
-                      <Check className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                      <span>CLABE copiada</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Copiar CLABE</span>
-                    </>
-                  )}
-                </button>
+              <div className="py-4 flex flex-col gap-1">
+                <dt className="text-[14px] text-[#6E6E73]">CLABE interbancaria</dt>
+                <dd className="text-[14px] font-medium text-[#704B17]">No disponible en el entorno de desarrollo.</dd>
               </div>
 
               <div className="py-3.5 flex items-center justify-between gap-4">
@@ -446,26 +423,10 @@ export function StpGatewayView({
                     Referencia numérica
                   </dt>
                   <dd className="font-mono text-[15px] font-semibold text-[#1D1D1F] tabular-nums">
-                    {stp.reference}
+                    No operativa en desarrollo
                   </dd>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('ref', stp.reference)}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-[#F5F5F7] hover:bg-[#E8E8ED] text-[#1D1D1F] text-[13px] font-medium cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  {copiedField === 'ref' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#008009]" strokeWidth={1.75} aria-hidden="true" />
-                      <span className="text-[#15803D]">Copiado</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Copiar</span>
-                    </>
-                  )}
-                </button>
+
               </div>
 
               <div className="py-3.5 flex items-center justify-between gap-4">
