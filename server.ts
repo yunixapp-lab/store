@@ -407,7 +407,7 @@ async function startServer() {
       }
 
       res.json(
-        createSessionResponse(ADMIN_EMAIL, 'Administrador ReparaCel', 'admin')
+        createSessionResponse(ADMIN_EMAIL, 'Administrador Tapachula Store', 'admin')
       );
       return;
     }
@@ -547,7 +547,7 @@ async function startServer() {
     claimedAdminHash = hashPassword(rawPassword);
 
     res.status(201).json(
-      createSessionResponse(ADMIN_EMAIL, 'Administrador ReparaCel', 'admin')
+      createSessionResponse(ADMIN_EMAIL, 'Administrador Tapachula Store', 'admin')
     );
   });
 
