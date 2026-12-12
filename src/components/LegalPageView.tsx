@@ -95,7 +95,7 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
   const page = getLegalPageFromPath(window.location.pathname) ?? 'terms';
   const meta = PAGE_META[page];
   const phone = storeConfig.sellerPhone || 'Pendiente de confirmar';
-  const waNumber = (storeConfig.sellerWhatsappNumber || '').replace(/\\D/g, '');
+  const waNumber = (storeConfig.sellerWhatsappNumber || '').replaceAll('+', '').replaceAll(' ', '').replaceAll('-', '').replaceAll('(', '').replaceAll(')', '');
   const waHref = waNumber
     ? `https://wa.me/${waNumber}?text=${encodeURIComponent('Hola, necesito atención sobre una compra o una solicitud de privacidad en Tapachula Store.')}`
     : null;
