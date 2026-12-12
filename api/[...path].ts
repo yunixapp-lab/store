@@ -459,6 +459,34 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    const rotateCustomerCodeMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]+)\/rotate-code-a$/i);
+    if (rotateCustomerCodeMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const result = await withTransaction(async (client) => {
+        const order = await client.query(`SELECT status,payment_status,assigned_technician_id,order_number FROM repair_orders WHERE id=$1 FOR UPDATE`, [rotateCustomerCodeMatch[1]]);
+        if (!order.rowCount) return { error: 'Orden no encontrada.' };
+        const row = order.rows[0];
+        if (row.payment_status !== 'paid' || row.status !== 'assigned' || !row.assigned_technician_id) {
+          return { error: 'La orden debe estar pagada y asignada para emitir el código A.' };
+        }
+        await client.query(
+          `UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type='customer_authorization' AND used_at IS NULL AND revoked_at IS NULL`,
+          [rotateCustomerCodeMatch[1]]
+        );
+        const code = makeCode();
+        await client.query(
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
+          [rotateCustomerCodeMatch[1], hash(code), row.assigned_technician_id, user.id]
+        );
+        await event(client, rotateCustomerCodeMatch[1], user, 'customer_authorization_reissued', { expiresInHours: 24 });
+        return { code, orderNumber: row.order_number };
+      });
+      if ('error' in result) { fail(res, 409, result.error); return; }
+      send(res, 200, { customerCodeA: result.code, orderNumber: result.orderNumber, message: 'Se generó un nuevo código A. El código anterior quedó invalidado.' });
+      return;
+    }
+
     const verifyACodeMatch = pathname.match(/^\/api\/technician\/orders\/([a-f0-9-]+)\/verify-customer-code$/i);
     if (verifyACodeMatch && req.method === 'POST') {
       const user = await requireRole(req, res, ['technician']);
