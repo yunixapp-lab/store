@@ -8,6 +8,7 @@ import { StorefrontView } from './components/StorefrontView';
 import { CheckoutView } from './components/CheckoutView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
+import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
 import {
   INITIAL_CART,
   INITIAL_ORDERS,
@@ -141,6 +142,14 @@ function parseLocation(
       initialQuery: '',
     };
   }
+  if (getLegalPageFromPath('/' + segment)) {
+    return {
+      route: 'legal',
+      productId: fallbackProductId,
+      orderId: fallbackOrderId,
+      initialQuery: '',
+    };
+  }
   if (segment.startsWith('pago-stp/')) {
     const orderId = decodeURIComponent(segment.slice('pago-stp/'.length));
     const exists = orders.some((o) => o.id === orderId && o.stpDetails);
@@ -181,6 +190,8 @@ function buildPath(
       return `/pago-stp/${encodeURIComponent(orderId ?? '')}`;
     case 'account':
       return '/cuenta';
+    case 'legal':
+      return window.location.pathname;
   }
 }
 
@@ -985,6 +996,7 @@ export default function App() {
         route={route}
         onNavigate={(r) => navigate(r)}
         cartCount={cartSummary.count}
+        storePhone={storeConfig.sellerPhone}
         headerTitle={headerTitle}
         headerSubtitle={headerSubtitle}
         backRoute={
@@ -1010,6 +1022,8 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
           >
+            {route === 'legal' && <LegalPageView storeConfig={storeConfig} />}
+
             {route === 'catalog' && (
               <StorefrontView
                 products={products}
