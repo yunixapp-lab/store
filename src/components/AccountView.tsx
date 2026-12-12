@@ -45,7 +45,7 @@ export function AccountView({
   onQuickSearch,
   onOpenStpGateway,
 }: AccountViewProps) {
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'admin-claim'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'staff-login' | 'register' | 'admin-claim'>('login');
   const [emailInput, setEmailInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -277,17 +277,21 @@ export function AccountView({
             </div>
             <h1 className="font-headline text-[24px] font-bold text-[#1D1D1F] tracking-[-0.022em]">
               {authMode === 'register'
-                ? 'Crear cuenta'
+                ? 'Crear cuenta de cliente'
                 : authMode === 'admin-claim'
-                  ? 'Activar contraseña inicial'
-                  : 'Inicia sesión en tu cuenta'}
+                  ? 'Activar acceso del propietario'
+                  : authMode === 'staff-login'
+                    ? 'Acceso de equipo'
+                    : 'Inicia sesión en tu cuenta'}
             </h1>
             <p className="text-[14px] text-[#6E6E73] text-pretty">
               {authMode === 'register'
-                ? 'Regístrate para guardar tus direcciones y seguir tus pedidos Apple.'
+                ? 'Regístrate para guardar tus direcciones y seguir tus pedidos.'
                 : authMode === 'admin-claim'
-                  ? 'Define una contraseña privada por primera vez para proteger el acceso de esta cuenta.'
-                  : 'Accede con tu correo y contraseña. Cada cuenta abre su espacio según sus permisos.'}
+                  ? 'Usa el correo de propietario y el código privado de configuración para activar tu panel.'
+                  : authMode === 'staff-login'
+                    ? 'Propietario, técnicos y proveedores: entra con el correo y contraseña que te asignaron. El sistema abrirá tu panel automáticamente.'
+                    : 'Accede con tu correo y contraseña para consultar tus pedidos y reparaciones.'}
             </p>
           </div>
 
@@ -302,7 +306,7 @@ export function AccountView({
             <div
               role="tablist"
               aria-label="Modo de acceso"
-              className="grid grid-cols-2 gap-1 p-1 bg-[#F5F5F7] rounded-full"
+              className="grid grid-cols-3 gap-1 p-1 bg-[#F5F5F7] rounded-full"
             >
               <button
                 type="button"
@@ -323,6 +327,23 @@ export function AccountView({
               <button
                 type="button"
                 role="tab"
+                aria-selected={authMode === 'staff-login'}
+                onClick={() => {
+                  setAuthMode('staff-login');
+                  setAuthError(null);
+                  setPasswordInput('');
+                }}
+                className={`min-h-[44px] px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                  authMode === 'staff-login'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                Acceso de equipo
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={authMode === 'register'}
                 onClick={() => {
                   setAuthMode('register');
@@ -339,7 +360,7 @@ export function AccountView({
             </div>
           )}
 
-          {authMode === 'login' && (
+          {(authMode === 'login' || authMode === 'staff-login') && (
             <form onSubmit={handleLoginSubmit} noValidate className="flex flex-col gap-4">
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
@@ -394,7 +415,7 @@ export function AccountView({
                 ) : (
                   <>
                     <LogIn className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Continuar</span>
+                    <span>{authMode === 'staff-login' ? 'Acceder al panel de equipo' : 'Continuar'}</span>
                   </>
                 )}
               </button>
@@ -573,6 +594,21 @@ export function AccountView({
                 </button>
               </div>
             </form>
+          )}
+
+          {(authMode === 'login' || authMode === 'staff-login') && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('admin-claim');
+                setAuthError(null);
+                setPasswordInput('');
+                setConfirmPasswordInput('');
+              }}
+              className="w-full min-h-[44px] rounded-[12px] border border-[#D2D2D7] px-4 py-2 text-[13px] font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors"
+            >
+              Configurar acceso inicial del propietario
+            </button>
           )}
 
           {authMode === 'login' && !import.meta.env.PROD && (
