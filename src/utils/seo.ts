@@ -72,6 +72,19 @@ export function buildSitemapXml(origin: string, products: Product[]): string {
   const today = new Date().toISOString().slice(0, 10);
   const published = products.filter((p) => p.published && p.brand === 'Apple');
 
+  const staticLegalEntries = [
+    'aviso-de-privacidad',
+    'terminos-y-condiciones',
+    'envios-y-entregas',
+    'cambios-y-devoluciones',
+    'garantias',
+  ].map((slug) => `  <url>
+    <loc>${cleanOrigin}/${slug}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>`).join('\\n');
+
   const productEntries = published
     .map(
       (p) => `  <url>
@@ -123,7 +136,7 @@ export function applyRouteSeo({
       origin,
       activeProduct.gallery[0]?.src || ''
     );
-    const title = `${activeProduct.name} | ReparaCel`;
+    const title = `${activeProduct.name} | Tapachula Store`;
     const description = clampDescription(
       `${activeProduct.name} (Apple) por $${activeProduct.price.toFixed(2)} MXN. ${activeProduct.shortNote}. Envío 24 h o en 1 hora en Tapachula.`
     );
@@ -208,7 +221,7 @@ export function applyRouteSeo({
             itemCondition: 'https://schema.org/NewCondition',
             seller: {
               '@type': 'Organization',
-              name: 'ReparaCel',
+              name: 'Tapachula Store',
             },
           },
         },
@@ -238,15 +251,16 @@ export function applyRouteSeo({
     return;
   }
 
-  removeMetaByProperty('product:price:amount');
+  if (route === 'legal') {
+    const legalPath = window.location.pathname.replace(new RegExp('/+
   removeMetaByProperty('product:price:currency');
 
   if (route === 'catalog' || route === 'detail') {
     const cleanQuery = searchTerm?.trim();
     const canonicalUrl = `${origin}/`;
     const title = cleanQuery
-      ? `${cleanQuery} – Repuestos Apple iPhone | ReparaCel`
-      : 'ReparaCel – Pantallas OLED, Baterías y Refacciones iPhone';
+      ? `${cleanQuery} – Repuestos Apple iPhone | Tapachula Store`
+      : 'Tapachula Store – Pantallas OLED, Baterías y Refacciones iPhone';
     const description = clampDescription(
       'Compra refacciones Apple iPhone en MXN con servicio de reparación, envío en 24 horas y entrega en 1 hora en Tapachula. Pago SPEI STP o tarjeta.'
     );
@@ -276,7 +290,7 @@ export function applyRouteSeo({
         {
           '@type': 'Store',
           '@id': `${origin}/#store`,
-          name: 'ReparaCel',
+          name: 'Tapachula Store',
           url: canonicalUrl,
           description,
           priceRange: '$$',
@@ -288,7 +302,7 @@ export function applyRouteSeo({
           '@type': 'WebSite',
           '@id': `${origin}/#website`,
           url: canonicalUrl,
-          name: 'ReparaCel',
+          name: 'Tapachula Store',
           inLanguage: 'es-MX',
           potentialAction: {
             '@type': 'SearchAction',
@@ -346,10 +360,176 @@ export function applyRouteSeo({
     Exclude<AppRoute, 'catalog' | 'detail'>,
     string
   > = {
-    cart: 'Tu bolsa de compras | ReparaCel',
-    checkout: 'Envío y confirmación de pago | ReparaCel',
-    'stp-gateway': 'Pasarela de pago STP (SPEI) | ReparaCel',
-    account: 'Mi cuenta y pedidos | ReparaCel',
+    cart: 'Tu bolsa de compras | Tapachula Store',
+    checkout: 'Envío y confirmación de pago | Tapachula Store',
+    'stp-gateway': 'Pasarela de pago STP (SPEI) | Tapachula Store',
+    account: 'Mi cuenta y pedidos | Tapachula Store',
+  };
+
+  const privateTitle = privateTitles[route];
+  const privatePath =
+    route === 'cart'
+      ? '/carrito'
+      : route === 'checkout'
+        ? '/envio'
+        : route === 'stp-gateway'
+          ? '/pago-stp'
+          : '/cuenta';
+
+  document.title = privateTitle;
+  upsertMetaByName('robots', 'noindex, nofollow');
+  upsertCanonical(`${origin}${privatePath}`);
+  upsertMetaByProperty('og:type', 'website');
+  upsertMetaByProperty('og:url', `${origin}${privatePath}`);
+  upsertMetaByProperty('og:title', privateTitle);
+  upsertJsonLd('repumovil-dynamic-schema', {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: privateTitle,
+    url: `${origin}${privatePath}`,
+  });
+}
+), '') || '/';
+    const legalPages: Record<string, { title: string; description: string }> = {
+      '/aviso-de-privacidad': { title: 'Aviso de privacidad | Tapachula Store', description: 'Conoce cómo Tapachula Store trata tus datos personales y cómo ejercer tus derechos ARCO.' },
+      '/terminos-y-condiciones': { title: 'Términos y condiciones | Tapachula Store', description: 'Condiciones de compra, productos, pedidos, precios y atención de Tapachula Store.' },
+      '/envios-y-entregas': { title: 'Envíos y entregas | Tapachula Store', description: 'Modalidades de entrega local en Tapachula, cobertura, tarifas y tiempos estimados.' },
+      '/cambios-y-devoluciones': { title: 'Cambios y devoluciones | Tapachula Store', description: 'Cómo solicitar cambios, devoluciones, cancelaciones y atención postventa.' },
+      '/garantias': { title: 'Garantías | Tapachula Store', description: 'Información de garantías de refacciones y servicios de Tapachula Store.' },
+    };
+    const page = legalPages[legalPath] ?? legalPages['/terminos-y-condiciones'];
+    document.title = page.title;
+    upsertMetaByName('description', page.description);
+    upsertMetaByName('robots', 'index, follow');
+    upsertCanonical(`${origin}${legalPath}`);
+    upsertMetaByProperty('og:type', 'website');
+    upsertMetaByProperty('og:url', `${origin}${legalPath}`);
+    upsertMetaByProperty('og:title', page.title);
+    upsertMetaByProperty('og:description', page.description);
+    upsertJsonLd('repumovil-dynamic-schema', {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: page.title,
+      description: page.description,
+      url: `${origin}${legalPath}`,
+      inLanguage: 'es-MX',
+      publisher: { '@type': 'Organization', name: 'Tapachula Store' },
+    });
+    return;
+  }
+
+  removeMetaByProperty('product:price:amount');
+  removeMetaByProperty('product:price:currency');
+
+  if (route === 'catalog' || route === 'detail') {
+    const cleanQuery = searchTerm?.trim();
+    const canonicalUrl = `${origin}/`;
+    const title = cleanQuery
+      ? `${cleanQuery} – Repuestos Apple iPhone | Tapachula Store`
+      : 'Tapachula Store – Pantallas OLED, Baterías y Refacciones iPhone';
+    const description = clampDescription(
+      'Compra refacciones Apple iPhone en MXN con servicio de reparación, envío en 24 horas y entrega en 1 hora en Tapachula. Pago SPEI STP o tarjeta.'
+    );
+    const defaultOgImage = toAbsoluteUrl(origin, IMAGE_URLS.iphoneProOled);
+
+    document.title = title;
+    upsertMetaByName('description', description);
+    upsertMetaByName(
+      'robots',
+      'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    );
+    upsertCanonical(canonicalUrl);
+
+    upsertMetaByProperty('og:type', 'website');
+    upsertMetaByProperty('og:url', canonicalUrl);
+    upsertMetaByProperty('og:title', title);
+    upsertMetaByProperty('og:description', description);
+    upsertMetaByProperty('og:image', defaultOgImage);
+
+    upsertMetaByName('twitter:title', title);
+    upsertMetaByName('twitter:description', description);
+    upsertMetaByName('twitter:image', defaultOgImage);
+
+    upsertJsonLd('repumovil-dynamic-schema', {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Store',
+          '@id': `${origin}/#store`,
+          name: 'Tapachula Store',
+          url: canonicalUrl,
+          description,
+          priceRange: '$$',
+          paymentAccepted: 'SPEI STP, Tarjeta de crédito, Tarjeta de débito',
+          currenciesAccepted: 'MXN',
+          areaServed: 'Tapachula, Chiapas, MX',
+        },
+        {
+          '@type': 'WebSite',
+          '@id': `${origin}/#website`,
+          url: canonicalUrl,
+          name: 'Tapachula Store',
+          inLanguage: 'es-MX',
+          potentialAction: {
+            '@type': 'SearchAction',
+            target: `${origin}/catalogo?q={search_term_string}`,
+            'query-input': 'required name=search_term_string',
+          },
+        },
+        {
+          '@type': 'CollectionPage',
+          '@id': `${origin}/#catalog`,
+          url: canonicalUrl,
+          name: 'Catálogo exclusivo de repuestos Apple iPhone',
+          description,
+          mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: publishedProducts.length,
+            itemListElement: publishedProducts.map((product, index) => {
+              const productUrl = `${origin}${getProductPath(product)}`;
+              return {
+                '@type': 'ListItem',
+                position: index + 1,
+                url: productUrl,
+                item: {
+                  '@type': 'Product',
+                  name: product.name,
+                  sku: product.id,
+                  url: productUrl,
+                  image: toAbsoluteUrl(origin, product.gallery[0]?.src || ''),
+                  brand: {
+                    '@type': 'Brand',
+                    name: 'Apple',
+                  },
+                  offers: {
+                    '@type': 'Offer',
+                    url: productUrl,
+                    priceCurrency: 'MXN',
+                    price: product.price.toFixed(2),
+                    availability:
+                      product.stock > 0
+                        ? 'https://schema.org/InStock'
+                        : 'https://schema.org/OutOfStock',
+                  },
+                },
+              };
+            }),
+          },
+        },
+      ],
+    });
+    return;
+  }
+
+  // Private / transactional routes: mark noindex, nofollow so crawl budget stays on catalog & product slugs
+  const privateTitles: Record<
+    Exclude<AppRoute, 'catalog' | 'detail'>,
+    string
+  > = {
+    cart: 'Tu bolsa de compras | Tapachula Store',
+    checkout: 'Envío y confirmación de pago | Tapachula Store',
+    'stp-gateway': 'Pasarela de pago STP (SPEI) | Tapachula Store',
+    account: 'Mi cuenta y pedidos | Tapachula Store',
   };
 
   const privateTitle = privateTitles[route];
