@@ -91,20 +91,20 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col">
+    <div className="min-h-screen bg-[#F7F4ED] text-[#304237] flex flex-col">
       {/* Desktop Frosted Minimalist Bar */}
-      <header className="hidden md:block sticky top-0 z-30 bg-white/80 backdrop-blur-[20px] backdrop-saturate-[180%] border-b border-black/[0.08]">
-        <div className="max-w-6xl mx-auto px-6 h-[56px] flex items-center justify-between gap-8">
+      <header className="hidden md:block sticky top-0 z-30 bg-[#FBF8F2]/90 backdrop-blur-[22px] backdrop-saturate-[155%] border-b border-[#E5DED2]">
+        <div className="max-w-7xl mx-auto px-6 h-[68px] flex items-center justify-between gap-8">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, 'catalog')}
-            className="inline-flex items-center gap-2.5 text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+            className="inline-flex items-center gap-2.5 text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079] rounded-lg"
           >
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-[9px] bg-[#1D1D1F] text-white">
+            <span className="inline-flex items-center justify-center w-9 h-9 rounded-[12px] bg-[#355442] text-[#F5E9CC]">
               <Smartphone className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
             </span>
             <span className="font-headline text-[18px] font-semibold tracking-[-0.02em] whitespace-nowrap">
-              Repara<span className="text-[#0071E3] font-bold">Cel</span>
+              Repara<span className="text-[#9C8060] font-bold">Cel</span>
             </span>
           </a>
 
@@ -121,10 +121,10 @@ export function AppShell({
                   rel={item.id !== 'catalog' ? 'nofollow' : undefined}
                   onClick={(e) => handleLinkClick(e, item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative py-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-xs ${
+                  className={`relative py-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079] rounded-xs ${
                     active
-                      ? 'text-[#1D1D1F] font-semibold'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      ? 'text-[#355442] font-semibold'
+                      : 'text-[#879084] hover:text-[#355442]'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -132,7 +132,7 @@ export function AppShell({
                     <motion.span
                       layoutId="desktop-nav-underline"
                       transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
-                      className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#1D1D1F] rounded-full"
+                      className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#9B8060] rounded-full"
                     />
                   )}
                 </a>
@@ -146,7 +146,7 @@ export function AppShell({
               rel="nofollow"
               onClick={(e) => handleLinkClick(e, 'cart')}
               aria-label={`Bolsa de compras, ${cartCount} artículos`}
-              className="inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 rounded-full bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 rounded-full bg-[#355442] hover:bg-[#263F30] text-white text-[13px] font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079] focus-visible:ring-offset-2"
             >
               <ShoppingBag className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Bolsa</span>
@@ -167,7 +167,7 @@ export function AppShell({
       </header>
 
       {/* Mobile Frosted Sticky Header */}
-      <header className="md:hidden sticky top-0 z-30 bg-white/80 backdrop-blur-[20px] backdrop-saturate-[180%] border-b border-black/[0.08] px-4 py-2.5">
+      <header className="md:hidden sticky top-0 z-30 bg-[#FBF8F2]/90 backdrop-blur-[22px] backdrop-saturate-[155%] border-b border-[#E5DED2] px-4 py-2.5">
         {isFlowHeader ? (
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -175,7 +175,7 @@ export function AppShell({
                 type="button"
                 onClick={() => onNavigate(backRoute)}
                 aria-label={backLabel}
-                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F7F4ED] text-[#304237] hover:bg-[#E8E8ED] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079]"
               >
                 <ArrowLeft className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -195,7 +195,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('catalog')}
               aria-label="Inicio ReparaCel"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#1D1D1F] text-white shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#355442] text-white shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079]"
             >
               <Smartphone className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -205,13 +205,13 @@ export function AppShell({
             <button
               type="button"
               onClick={() => onNavigate('catalog')}
-              className="inline-flex items-center gap-2.5 min-h-[44px] text-[#1D1D1F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+              className="inline-flex items-center gap-2.5 min-h-[44px] text-[#1D1D1F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079] rounded-lg"
             >
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-[9px] bg-[#1D1D1F] text-white">
+              <span className="inline-flex items-center justify-center w-9 h-9 rounded-[12px] bg-[#355442] text-[#F5E9CC]">
                 <Smartphone className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               </span>
               <span className="font-headline text-[18px] font-semibold tracking-[-0.02em]">
-                Repara<span className="text-[#0071E3] font-bold">Cel</span>
+                Repara<span className="text-[#9C8060] font-bold">Cel</span>
               </span>
             </button>
 
@@ -219,7 +219,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('cart')}
               aria-label={`Bolsa de compras, ${cartCount} artículos`}
-              className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              className="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F7F4ED] text-[#304237] hover:bg-[#E8E8ED] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079]"
             >
               <ShoppingBag className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
               {cartCount > 0 && (
@@ -239,7 +239,7 @@ export function AppShell({
       </header>
 
       {/* Main Content Container */}
-      <main className="flex-1 w-full max-w-md md:max-w-6xl mx-auto px-4 sm:px-5 md:px-6 py-6 md:py-10">
+      <main className="flex-1 w-full max-w-md md:max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-5 md:py-8">
         {children}
       </main>
 
@@ -247,7 +247,7 @@ export function AppShell({
       {!hideBottomNav && (
         <nav
           aria-label="Navegación principal móvil"
-          className="md:hidden sticky bottom-0 z-30 bg-white/85 backdrop-blur-[20px] backdrop-saturate-[180%] border-t border-black/[0.08] px-2 py-1 grid grid-cols-3 gap-1"
+          className="md:hidden sticky bottom-0 z-30 bg-[#FBF8F2]/90 backdrop-blur-[20px] backdrop-saturate-[155%] border-t border-[#E5DED2] px-2 py-1 grid grid-cols-3 gap-1"
         >
           {navItems.map((item) => {
             const active = isNavActive(item.id);
@@ -258,10 +258,10 @@ export function AppShell({
                 rel={item.id !== 'catalog' ? 'nofollow' : undefined}
                 onClick={(e) => handleLinkClick(e, item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${
+                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789079] ${
                   active
                     ? 'text-[#0071E3] font-semibold'
-                    : 'text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
+                    : 'text-[#879084] hover:text-[#355442] font-medium'
                 }`}
               >
                 <span className="relative inline-flex">
