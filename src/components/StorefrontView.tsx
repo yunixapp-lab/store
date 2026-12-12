@@ -80,6 +80,8 @@ export function StorefrontView({
     () => live.filter(p => p.stock > 0).slice(0, 7),
     [live]
   );
+  const spotlight = featured.find(p => p.category === 'Pantalla OLED') ?? featured[0];
+  const railProducts = featured.filter(p => p.id !== spotlight?.id);
   const wa = storeConfig.sellerWhatsappNumber
     ? 'https://wa.me/' + storeConfig.sellerWhatsappNumber + '?text=' + encodeURIComponent('Hola, necesito ayuda para encontrar una refacción para iPhone.')
     : null;
@@ -157,20 +159,53 @@ export function StorefrontView({
         </div>
 
         <div ref={featuredRailRef} className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <article className="relative flex min-h-[390px] w-[84vw] max-w-[360px] shrink-0 snap-start flex-col overflow-hidden rounded-[24px] bg-[#E63C3C] p-6 text-white shadow-[0_12px_30px_rgba(140,35,35,.12)] sm:min-h-[430px] sm:w-[350px] sm:p-7">
-            <p className="text-[10px] font-bold tracking-[.16em] text-white/75">¿NECESITAS AYUDA?</p>
-            <h3 className="mt-4 max-w-[270px] text-[27px] font-semibold leading-[1.08] tracking-[-.04em] sm:text-[30px]">La pieza correcta hace la diferencia.</h3>
-            <p className="mt-3 max-w-[250px] text-sm leading-6 text-white/85">Busca por modelo o cuéntanos qué necesitas reparar. Te orientamos antes de comprar.</p>
-            {wa ? (
-              <a href={wa} target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-10 w-fit items-center gap-2 rounded-full bg-white px-4 text-xs font-semibold text-[#9E2028] hover:bg-white/90">Hablar con un asesor <ArrowRight className="h-4 w-4" /></a>
-            ) : (
-              <button type="button" onClick={goCatalog} className="mt-5 inline-flex min-h-10 w-fit items-center gap-2 rounded-full bg-white px-4 text-xs font-semibold text-[#9E2028] hover:bg-white/90">Ver refacciones <ArrowRight className="h-4 w-4" /></button>
-            )}
-            <div aria-hidden="true" className="pointer-events-none absolute -bottom-12 -right-5 select-none text-[190px] font-semibold leading-none tracking-[-.1em] text-white/10">01</div>
-            <span className="relative mt-auto pt-8 text-[10px] font-semibold tracking-[.14em] text-white/70">REPARACEL · TAPACHULA</span>
-          </article>
+          {spotlight && (
+            <motion.article
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: .15 }}
+              className="group relative flex min-h-[485px] w-[86vw] max-w-[390px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F2C4D6] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] sm:min-h-[510px] sm:w-[390px]"
+            >
+              <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="rounded-full bg-white/70 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#71364F]">DESTACADO · PANTALLA OLED</span>
+                  <span className="text-[10px] font-semibold tracking-[.12em] text-[#75465C]">REPARACEL</span>
+                </div>
+                <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#4C2437] sm:text-[30px]">
+                  Pantalla OLED para iPhone.
+                </h3>
+                <p className="mt-2 text-[13px] font-medium text-[#75465C]">{spotlight.name}</p>
+                <p className="mt-3 text-[19px] font-semibold tabular-nums text-[#4C2437]">{formatMxn(spotlight.price)}</p>
+              </div>
+              <a
+                href={getProductPath(spotlight)}
+                onClick={(e: MouseEvent<HTMLAnchorElement>) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    onSelectProduct(spotlight.id);
+                  }
+                }}
+                aria-label={"Ver " + spotlight.name}
+                className="relative mt-auto flex min-h-[280px] flex-1 items-center justify-center overflow-hidden px-5 pb-7 pt-1"
+              >
+                <ProductImage
+                  src={spotlight.gallery[0]?.src ?? ''}
+                  alt={spotlight.gallery[0]?.alt ?? spotlight.name}
+                  fallbackLabel={spotlight.name}
+                  className="h-full max-h-[285px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.045]"
+                />
+                <span className="absolute bottom-5 left-6 rounded-full bg-white/70 px-3 py-1 text-[10px] font-semibold text-[#71364F]">
+                  {spotlight.stock > 0 ? 'Disponible' : 'Consultar disponibilidad'}
+                </span>
+                <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#4C2437] shadow-sm transition group-hover:scale-105 group-hover:bg-white">
+                  <ArrowRight className="h-5 w-5" />
+                </span>
+              </a>
+              <div className="h-3 w-full bg-[#D96F9D]" />
+            </motion.article>
+          )}
 
-          {featured.map((p, index) => {
+          {railProducts.map((p, index) => {
             const compatible = p.specs.find(s => s.label.toLowerCase().includes('compatibilidad'))?.value;
             const productHref = getProductPath(p);
             const variant = CARD_VARIANTS[index % CARD_VARIANTS.length];
