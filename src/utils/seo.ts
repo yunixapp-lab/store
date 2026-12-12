@@ -357,7 +357,7 @@ export function applyRouteSeo({
 
   // Private / transactional routes: mark noindex, nofollow so crawl budget stays on catalog & product slugs
   const privateTitles: Record<
-    Exclude<AppRoute, 'catalog' | 'detail'>,
+    Exclude<AppRoute, 'catalog' | 'detail' | 'legal'>,
     string
   > = {
     cart: 'Tu bolsa de compras | Tapachula Store',
