@@ -377,7 +377,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const order = locked.rows[0];
         if (order.payment_status !== 'unpaid' || order.status !== 'awaiting_payment') return { error: 'La orden no está pendiente de pago.' };
         await client.query(
-          \`UPDATE repair_orders SET payment_status='paid',status='paid',payment_reference=$2,paid_at=now(),updated_at=now() WHERE id=$1\`,
+          `UPDATE repair_orders SET payment_status='paid',status='paid',payment_reference=$2,paid_at=now(),updated_at=now() WHERE id=$1`,
           [order.id, reference]
         );
         await event(client, order.id, user, 'customer_payment_confirmed_by_owner', { paymentReference: reference });
@@ -401,40 +401,40 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       const result = await withTransaction(async (client) => {
-        const locked = await client.query(\`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE\`, [assignOrderMatch[1]]);
+        const locked = await client.query(`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE`, [assignOrderMatch[1]]);
         if (!locked.rowCount) return { error: 'Orden no encontrada.' };
         const order = locked.rows[0];
         if (order.payment_status !== 'paid' || order.status !== 'paid') return { error: 'Primero confirma el pago del cliente.' };
         if (order.assigned_technician_id) return { error: 'Esta orden ya tiene un técnico asignado.' };
-        const tech = await client.query(\`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true\`, [technicianId]);
+        const tech = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true`, [technicianId]);
         if (!tech.rowCount) return { error: 'El técnico seleccionado no es válido.' };
         if (supplierId) {
-          const supplier = await client.query(\`SELECT id FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true\`, [supplierId]);
+          const supplier = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true`, [supplierId]);
           if (!supplier.rowCount) return { error: 'El proveedor seleccionado no es válido.' };
         }
         await client.query(
-          \`INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)\`,
+          `INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)`,
           [order.id, technicianId, order.labor_amount]
         );
         let partRequestId: string | null = null;
         if (supplierId) {
           const part = await client.query(
-            \`INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id\`,
+            `INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id`,
             [order.id, supplierId, partDescription, order.part_quality, supplierAmount]
           );
           partRequestId = part.rows[0].id;
           await client.query(
-            \`INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)\`,
+            `INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)`,
             [order.id, partRequestId, supplierId, supplierAmount]
           );
         }
         const customerCode = makeCode();
         await client.query(
-          \`INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')\`,
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
           [order.id, hash(customerCode), technicianId, user.id]
         );
         await client.query(
-          \`UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,status='assigned',updated_at=now() WHERE id=$1\`,
+          `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,status='assigned',updated_at=now() WHERE id=$1`,
           [order.id, technicianId, supplierId]
         );
         await event(client, order.id, user, 'repair_order_assigned', { technicianAssigned: true, supplierAssigned: Boolean(supplierId), partRequestId });
