@@ -337,7 +337,7 @@ export function AccountView({
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="nombre@correo.mx"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -352,7 +352,7 @@ export function AccountView({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Tu contraseña"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -399,7 +399,7 @@ export function AccountView({
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder="Tu nombre y apellido"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -414,7 +414,7 @@ export function AccountView({
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="tu@correo.mx"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -429,7 +429,7 @@ export function AccountView({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Elige una contraseña"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -480,7 +480,7 @@ export function AccountView({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Contraseña segura"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -495,7 +495,7 @@ export function AccountView({
                   value={confirmPasswordInput}
                   onChange={(e) => setConfirmPasswordInput(e.target.value)}
                   placeholder="Repite la contraseña"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -590,7 +590,7 @@ export function AccountView({
           onChange={(e) => setSearchQuery(e.target.value)}
           aria-label="Buscar repuesto Apple iPhone"
           placeholder="Buscar pantalla, batería o tapa iPhone (ej. iPhone 15 Pro)..."
-          className="w-full bg-transparent border-0 p-0 text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
+          className="w-full bg-transparent border-0 p-0 text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none"
         />
         {searchQuery.trim() && (
           <button
@@ -627,14 +627,14 @@ export function AccountView({
                   <p className="text-[14px] text-[#6E6E73] break-words">
                     {displayEmail}
                   </p>
-                  <p className="text-[13px] font-medium text-[#86868B] tabular-nums">
+                  <p className="text-[13px] font-medium text-[#66666D] tabular-nums">
                     {user.phone}
                   </p>
                 </div>
               </div>
 
               <div className="pt-3 border-t border-[#E5E5EA] flex flex-col gap-2">
-                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   Permisos de tu cuenta
                 </span>
                 <ul className="flex flex-col gap-1.5">
@@ -817,7 +817,7 @@ export function AccountView({
 
           {orders.length === 0 ? (
             <div className="w-full bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-2">
-              <Package className="w-8 h-8 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+              <Package className="w-8 h-8 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
               <p className="text-[16px] font-semibold text-[#1D1D1F]">
                 Aún no tienes pedidos
               </p>
