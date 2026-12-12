@@ -656,6 +656,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const paidAmount = amount(body.amount);
       const receiptKey = cleanString(body.receiptObjectKey, 300);
       const notes = cleanString(body.notes, 500);
+      const supplierCodeB = cleanString(body.supplierCodeB, 20);
       if (!reference || paidAmount === null) { fail(res, 400, 'Registra el importe y la referencia del pago.'); return; }
       const result = await withTransaction(async (client) => {
         const item = await client.query(`SELECT * FROM payment_obligations WHERE id=$1 FOR UPDATE`, [payObligationMatch[1]]);
@@ -663,8 +664,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         const obligation = item.rows[0];
         if (obligation.status !== 'pending') return { error: 'Esta obligación ya fue liquidada o cancelada.' };
         if (Number(obligation.amount) !== paidAmount) return { error: 'El importe debe coincidir exactamente con la obligación registrada.' };
+        let supplierCodeId: string | null = null;
         if (obligation.payee_role === 'supplier') {
           if (!obligation.part_request_id) return { error: 'La obligación del proveedor no tiene una solicitud de pieza vinculada.' };
+          if (!/^\d{6}$/.test(supplierCodeB)) return { error: 'Consulta e ingresa el código B de esta solicitud antes de liquidar al proveedor.' };
           const delivery = await client.query(
             `SELECT status FROM part_requests WHERE id=$1 AND supplier_user_id=$2 FOR UPDATE`,
             [obligation.part_request_id, obligation.payee_user_id]
@@ -672,6 +675,12 @@ export default async function handler(req: any, res: any): Promise<void> {
           if (!delivery.rowCount || delivery.rows[0].status !== 'payment_pending') {
             return { error: 'El proveedor todavía no ha confirmado la entrega de la pieza.' };
           }
+          const supplierCode = await client.query(
+            `SELECT id FROM authorization_codes WHERE part_request_id=$1 AND code_type='supplier_delivery' AND code_hash=$2 AND used_at IS NOT NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+            [obligation.part_request_id, hashCode(supplierCodeB)]
+          );
+          if (!supplierCode.rowCount) return { error: 'El código B no corresponde a la entrega confirmada de este proveedor.' };
+          supplierCodeId = supplierCode.rows[0].id;
         }
         const entry = await client.query(
           `INSERT INTO payment_entries(obligation_id,amount,paid_at,payment_reference,receipt_object_key,recorded_by,notes) VALUES($1,$2,COALESCE($3::timestamptz,now()),$4,$5,$6,$7) RETURNING id`,
@@ -681,7 +690,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (obligation.part_request_id) {
           await client.query(`UPDATE part_requests SET status='paid',updated_at=now() WHERE id=$1 AND status='payment_pending'`, [obligation.part_request_id]);
         }
-        await event(client, obligation.repair_order_id, user, 'internal_payment_marked_paid', { obligationId: obligation.id, amount: paidAmount, reference });
+        await event(client, obligation.repair_order_id, user, 'internal_payment_marked_paid', { obligationId: obligation.id, amount: paidAmount, reference, supplierCodeId });
         return { paid: true, paymentEntryId: entry.rows[0].id };
       });
       if ('error' in result) { fail(res, 409, result.error); return; }
