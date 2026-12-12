@@ -361,7 +361,7 @@ export const INITIAL_STORE_CONFIG: StoreConfig = {
     'Garantía técnica de 90 días por defectos de fábrica en piezas sin instalar.',
   installedScreenWarrantyNotice:
     'Las pantallas instaladas o sin sus micas y sellos originales no aplican a garantía. Prueba imagen, brillo y táctil antes del montaje definitivo.',
-  sellerName: 'ReparaCel Tapachula',
+  sellerName: 'Tapachula Store',
   sellerPhone: '+52 962 120 4500',
   sellerWhatsappNumber: '529621204500',
 };
