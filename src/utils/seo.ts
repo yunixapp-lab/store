@@ -83,7 +83,7 @@ export function buildSitemapXml(origin: string, products: Product[]): string {
     <lastmod>${today}</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
-  </url>`).join('\\n');
+  </url>`).join(String.fromCharCode(10));
 
   const productEntries = published
     .map(
@@ -110,6 +110,7 @@ export function buildSitemapXml(origin: string, products: Product[]): string {
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
+${staticLegalEntries}
 ${productEntries}
 </urlset>`;
 }
@@ -294,7 +295,6 @@ export function applyRouteSeo({
           url: canonicalUrl,
           description,
           priceRange: '$$',
-          paymentAccepted: 'SPEI STP, Tarjeta de crédito, Tarjeta de débito',
           currenciesAccepted: 'MXN',
           areaServed: 'Tapachula, Chiapas, MX',
         },
