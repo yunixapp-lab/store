@@ -27,6 +27,7 @@ import {
   OrderRecord,
   OrderStatus,
   Product,
+  RepairPickupReturnStatus,
   ShippingDeliveryMethod,
   ShippingInfo,
   StoreConfig,
@@ -903,6 +904,25 @@ export default function App() {
     );
   };
 
+  const handleUpdateRepairPickupStatus = (
+    orderId: string,
+    status: RepairPickupReturnStatus
+  ) => {
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId && order.repairPickupReturn
+          ? {
+              ...order,
+              repairPickupReturn: {
+                ...order.repairPickupReturn,
+                status,
+              },
+            }
+          : order
+      )
+    );
+  };
+
   const handleResetDemoData = () => {
     setProducts(INITIAL_PRODUCTS);
     setCart(INITIAL_CART);
@@ -1188,6 +1208,7 @@ export default function App() {
                   onUpdateProduct={handleUpdateProduct}
                   onDeleteProduct={handleDeleteProduct}
                   onUpdateOrderStatus={handleUpdateOrderStatus}
+                  onUpdateRepairPickupStatus={handleUpdateRepairPickupStatus}
                   onVerifyStpPayment={(orderId) => handleVerifyStpPayment(orderId)}
                   onViewProduct={handleSelectProduct}
                   onResetDemoData={handleResetDemoData}
