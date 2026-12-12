@@ -1,0 +1,580 @@
+import { Pool, type PoolClient } from 'pg';
+import crypto from 'node:crypto';
+
+type Role = 'admin' | 'customer' | 'technician' | 'supplier';
+type SessionUser = { id: string; email: string; name: string; role: Role };
+
+const globalPool = globalThis as typeof globalThis & { __tapachulaPool?: Pool };
+const pool = globalPool.__tapachulaPool || new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 4,
+  idleTimeoutMillis: 10000,
+  connectionTimeoutMillis: 10000,
+  ssl: { rejectUnauthorized: true },
+});
+globalPool.__tapachulaPool = pool;
+
+const permissions: Record<Role, string[]> = {
+  admin: ['Control total de órdenes, personal, proveedores, importes y pagos.'],
+  customer: ['Consultar únicamente tus órdenes y confirmar la recepción.'],
+  technician: ['Consultar órdenes asignadas, validar códigos y actualizar tu trabajo.'],
+  supplier: ['Consultar solicitudes asignadas y confirmar la entrega de piezas.'],
+};
+
+function hash(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return salt + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
+}
+function verifyPassword(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const actual = crypto.scryptSync(password, parts[0], 64);
+  const expected = Buffer.from(parts[1], 'hex');
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+function safeEqual(a: string, b: string): boolean {
+  const aa = crypto.createHash('sha256').update(a).digest();
+  const bb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(aa, bb);
+}
+function makeCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+function makeOrderNumber(): string {
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  return 'TS-' + date + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+}
+function bodyOf(req: any): Record<string, any> {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  return {};
+}
+function send(res: any, status: number, data: unknown): void {
+  res.status(status).json(data);
+}
+function fail(res: any, status: number, error: string): void {
+  send(res, status, { error });
+}
+function cleanString(value: unknown, max = 300): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+function amount(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) && n >= 0 && n <= 10000000 ? Number(n.toFixed(2)) : null;
+}
+async function createSession(user: SessionUser): Promise<Record<string, unknown>> {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await pool.query(
+    'INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval ''8 hours'')',
+    [hash(token), user.id]
+  );
+  return {
+    token,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    permissions: permissions[user.role],
+  };
+}
+async function authenticate(req: any): Promise<SessionUser | null> {
+  const header = typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  if (token.length < 32) return null;
+  const result = await pool.query(
+    'SELECT u.id,u.email,u.full_name,u.role FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.is_active=true LIMIT 1',
+    [hash(token)]
+  );
+  if (!result.rowCount) return null;
+  const row = result.rows[0];
+  return { id: row.id, email: row.email, name: row.full_name, role: row.role };
+}
+async function requireRole(req: any, res: any, allowed: Role[]): Promise<SessionUser | null> {
+  let user: SessionUser | null;
+  try { user = await authenticate(req); }
+  catch { fail(res, 503, 'No se pudo validar la sesión.'); return null; }
+  if (!user) { fail(res, 401, 'Sesión inválida o expirada.'); return null; }
+  if (!allowed.includes(user.role)) { fail(res, 403, 'No tienes permiso para esta operación.'); return null; }
+  return user;
+}
+async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+async function event(
+  client: PoolClient,
+  orderId: string,
+  user: SessionUser | null,
+  eventType: string,
+  eventData: Record<string, unknown> = {}
+): Promise<void> {
+  await client.query(
+    'INSERT INTO repair_order_events(repair_order_id,actor_user_id,actor_role,event_type,event_data) VALUES($1,$2,$3,$4,$5)',
+    [orderId, user?.id || null, user?.role || 'system', eventType, JSON.stringify(eventData)]
+  );
+}
+async function checkCodeRateLimit(
+  client: PoolClient,
+  userId: string,
+  codeType: 'customer_authorization' | 'supplier_delivery'
+): Promise<boolean> {
+  const count = await client.query(
+    'SELECT count(*)::int AS total FROM authorization_code_attempts WHERE user_id=$1 AND code_type=$2 AND created_at>now()-interval ''15 minutes''',
+    [userId, codeType]
+  );
+  if (Number(count.rows[0]?.total || 0) >= 8) return false;
+  await client.query(
+    'INSERT INTO authorization_code_attempts(user_id,code_type) VALUES($1,$2)',
+    [userId, codeType]
+  );
+  return true;
+}
+
+export default async function handler(req: any, res: any): Promise<void> {
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  const pathname = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname.replace(/\/+$/, '') || '/';
+  const body = bodyOf(req);
+
+  try {
+    if (!process.env.DATABASE_URL) {
+      fail(res, 503, 'La conexión de base de datos no está configurada.');
+      return;
+    }
+
+    if (pathname === '/api/auth/register' && req.method === 'POST') {
+      const email = cleanString(body.email, 160).toLowerCase();
+      const name = cleanString(body.name, 80);
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fail(res, 400, 'Correo electrónico inválido.'); return; }
+      if (name.length < 2 || password.length < 8 || password.length > 128) {
+        fail(res, 400, 'Usa tu nombre y una contraseña de al menos 8 caracteres.');
+        return;
+      }
+      const result = await pool.query(
+        'INSERT INTO app_users(email,full_name,password_hash,role) VALUES($1,$2,$3,''customer'') ON CONFLICT DO NOTHING RETURNING id,email,full_name,role',
+        [email, name, hashPassword(password)]
+      );
+      if (!result.rowCount) { fail(res, 409, 'Ya existe una cuenta con ese correo.'); return; }
+      const row = result.rows[0];
+      send(res, 201, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }));
+      return;
+    }
+
+    if (pathname === '/api/auth/login' && req.method === 'POST') {
+      const email = cleanString(body.email, 160).toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      const result = await pool.query(
+        'SELECT id,email,full_name,password_hash,role FROM app_users WHERE lower(email)=lower($1) AND is_active=true LIMIT 1',
+        [email]
+      );
+      if (!result.rowCount || !verifyPassword(password, result.rows[0].password_hash)) {
+        fail(res, 401, 'Credenciales de acceso incorrectas.');
+        return;
+      }
+      const row = result.rows[0];
+      send(res, 200, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }));
+      return;
+    }
+
+    if (pathname === '/api/auth/admin/claim' && req.method === 'POST') {
+      const email = cleanString(body.email, 160).toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      const suppliedToken = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
+      const expectedToken = process.env.OWNER_BOOTSTRAP_TOKEN || '';
+      const ownerEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+      if (!expectedToken || !ownerEmail || email !== ownerEmail || !safeEqual(suppliedToken, expectedToken)) {
+        fail(res, 403, 'El código privado de activación no es válido.');
+        return;
+      }
+      if (password.length < 12 || password.length > 128) {
+        fail(res, 400, 'La contraseña del propietario debe tener al menos 12 caracteres.');
+        return;
+      }
+      const created = await withTransaction(async (client) => {
+        const exists = await client.query('SELECT id FROM app_users WHERE role=''admin'' LIMIT 1');
+        if (exists.rowCount) return null;
+        const result = await client.query(
+          'INSERT INTO app_users(email,full_name,password_hash,role) VALUES($1,$2,$3,''admin'') RETURNING id,email,full_name,role',
+          [email, 'Propietario Tapachula Store', hashPassword(password)]
+        );
+        return result.rows[0];
+      });
+      if (!created) { fail(res, 409, 'El acceso de propietario ya fue activado.'); return; }
+      send(res, 201, await createSession({ id: created.id, email: created.email, name: created.full_name, role: created.role }));
+      return;
+    }
+
+    if (pathname === '/api/auth/customer-session' && req.method === 'POST') {
+      if (process.env.NODE_ENV === 'production') { fail(res, 403, 'El acceso de demostración está desactivado.'); return; }
+      fail(res, 410, 'Usa el registro de cliente para crear una cuenta persistente.');
+      return;
+    }
+
+    if (pathname === '/api/auth/me' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin','customer','technician','supplier']);
+      if (!user) return;
+      send(res, 200, { email: user.email, name: user.name, role: user.role, permissions: permissions[user.role] });
+      return;
+    }
+
+    if (pathname === '/api/auth/logout' && req.method === 'POST') {
+      const header = typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
+      if (header.startsWith('Bearer ')) {
+        await pool.query('UPDATE app_sessions SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL', [hash(header.slice(7).trim())]);
+      }
+      send(res, 200, { loggedOut: true });
+      return;
+    }
+
+    if (pathname === '/api/operations/workspace' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin','customer','technician','supplier']);
+      if (!user) return;
+
+      if (user.role === 'admin') {
+        const [staff, orders, obligations] = await Promise.all([
+          pool.query(
+            'SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,''{}'') AS specialties,COALESCE(sp.business_name,'''') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN (''technician'',''supplier'') ORDER BY u.created_at DESC'
+          ),
+          pool.query(
+            'SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,sp.business_name AS supplier_name,COALESCE(pr.status,''not_requested'') AS part_status FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id LEFT JOIN app_users t ON t.id=r.assigned_technician_id LEFT JOIN part_requests pr ON pr.repair_order_id=r.id LEFT JOIN supplier_profiles sp ON sp.user_id=pr.supplier_user_id ORDER BY r.created_at DESC LIMIT 100'
+          ),
+          pool.query(
+            'SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id ORDER BY o.created_at DESC LIMIT 100'
+          ),
+        ]);
+        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows });
+        return;
+      }
+
+      if (user.role === 'technician') {
+        const result = await pool.query(
+          'SELECT id,order_number,device_model,reported_issue,service_description,status,labor_amount,created_at FROM repair_orders WHERE assigned_technician_id=$1 ORDER BY created_at DESC LIMIT 100',
+          [user.id]
+        );
+        send(res, 200, { role: user.role, orders: result.rows });
+        return;
+      }
+
+      if (user.role === 'supplier') {
+        const result = await pool.query(
+          'SELECT id,part_description,requested_quality,quantity,assigned_amount,status,created_at,delivery_confirmed_at FROM part_requests WHERE supplier_user_id=$1 ORDER BY created_at DESC LIMIT 100',
+          [user.id]
+        );
+        send(res, 200, { role: user.role, requests: result.rows });
+        return;
+      }
+
+      const result = await pool.query(
+        'SELECT id,order_number,device_model,reported_issue,service_description,status,payment_status,total_amount,created_at,delivered_at FROM repair_orders WHERE customer_user_id=$1 ORDER BY created_at DESC LIMIT 100',
+        [user.id]
+      );
+      send(res, 200, { role: user.role, orders: result.rows });
+      return;
+    }
+
+    if (pathname === '/api/admin/staff' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const role = body.role;
+      if (role !== 'technician' && role !== 'supplier') { fail(res, 400, 'Selecciona un rol de personal válido.'); return; }
+      const name = cleanString(body.name, 100);
+      const email = cleanString(body.email, 160).toLowerCase();
+      const password = typeof body.password === 'string' ? body.password : '';
+      const phone = cleanString(body.phone, 30);
+      if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) {
+        fail(res, 400, 'Revisa nombre, correo y contraseña temporal de al menos 12 caracteres.');
+        return;
+      }
+      const specialties = Array.isArray(body.specialties) ? body.specialties.map((v: unknown) => cleanString(v, 50)).filter(Boolean).slice(0, 20) : [];
+      const businessName = cleanString(body.businessName, 120);
+      try {
+        const created = await withTransaction(async (client) => {
+          const inserted = await client.query(
+            'INSERT INTO app_users(email,full_name,phone,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,email,full_name,phone,role',
+            [email, name, phone || null, hashPassword(password), role]
+          );
+          const row = inserted.rows[0];
+          if (role === 'technician') {
+            await client.query('INSERT INTO technician_profiles(user_id,specialties) VALUES($1,$2)', [row.id, specialties]);
+          } else {
+            await client.query('INSERT INTO supplier_profiles(user_id,business_name,supplied_categories) VALUES($1,$2,$3)', [row.id, businessName || name, specialties]);
+          }
+          return row;
+        });
+        send(res, 201, { staff: created });
+      } catch (error: any) {
+        if (error?.code === '23505') { fail(res, 409, 'Ya existe una cuenta con ese correo.'); return; }
+        throw error;
+      }
+      return;
+    }
+
+    if (pathname === '/api/admin/repair-orders' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const customerEmail = cleanString(body.customerEmail, 160).toLowerCase();
+      const deviceModel = cleanString(body.deviceModel, 100);
+      const issue = cleanString(body.issue, 1000);
+      const serviceDescription = cleanString(body.serviceDescription, 1000);
+      const quality = cleanString(body.partQuality || 'Por definir', 80);
+      const partAmount = amount(body.partsAmount);
+      const laborAmount = amount(body.laborAmount);
+      const supplierAmount = amount(body.supplierAmount ?? 0);
+      const technicianId = cleanString(body.technicianId, 80) || null;
+      const supplierId = cleanString(body.supplierId, 80) || null;
+      const partDescription = cleanString(body.partDescription || serviceDescription, 300);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail) || !deviceModel || !issue || !serviceDescription ||
+          partAmount === null || laborAmount === null || supplierAmount === null) {
+        fail(res, 400, 'Completa el cliente, dispositivo, falla, servicio e importes válidos.');
+        return;
+      }
+      try {
+        const created = await withTransaction(async (client) => {
+          const customer = await client.query('SELECT id FROM app_users WHERE lower(email)=lower($1) AND role=''customer'' AND is_active=true LIMIT 1', [customerEmail]);
+          if (!customer.rowCount) throw Object.assign(new Error('No existe una cuenta de cliente con ese correo.'), { publicStatus: 404 });
+          if (technicianId) {
+            const t = await client.query('SELECT id FROM app_users WHERE id=$1 AND role=''technician'' AND is_active=true', [technicianId]);
+            if (!t.rowCount) throw Object.assign(new Error('El técnico seleccionado no es válido.'), { publicStatus: 400 });
+          }
+          if (supplierId) {
+            const s = await client.query('SELECT id FROM app_users WHERE id=$1 AND role=''supplier'' AND is_active=true', [supplierId]);
+            if (!s.rowCount) throw Object.assign(new Error('El proveedor seleccionado no es válido.'), { publicStatus: 400 });
+          }
+          const orderNumber = makeOrderNumber();
+          const inserted = await client.query(
+            'INSERT INTO repair_orders(order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,parts_amount,labor_amount,total_amount,status,payment_status,assigned_technician_id,assigned_supplier_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,''awaiting_payment'',''unpaid'',$10,$11,$12) RETURNING id,order_number,status,payment_status,total_amount',
+            [orderNumber, customer.rows[0].id, deviceModel, issue, serviceDescription, quality, partAmount, laborAmount, Number((partAmount + laborAmount).toFixed(2)), technicianId, supplierId, user.id]
+          );
+          const order = inserted.rows[0];
+          if (technicianId) {
+            await client.query(
+              'INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,''technician'',$3)',
+              [order.id, technicianId, laborAmount]
+            );
+          }
+          if (supplierId) {
+            const part = await client.query(
+              'INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,''requested'') RETURNING id',
+              [order.id, supplierId, partDescription, quality, supplierAmount]
+            );
+            await client.query(
+              'INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,''supplier'',$4)',
+              [order.id, part.rows[0].id, supplierId, supplierAmount]
+            );
+          }
+          await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: Boolean(technicianId), supplierAssigned: Boolean(supplierId) });
+          return order;
+        });
+        send(res, 201, { order: created, message: 'Cotización guardada. Confirma el pago solo después de verificarlo.' });
+      } catch (error: any) {
+        if (error?.publicStatus) { fail(res, error.publicStatus, error.message); return; }
+        if (error?.code === '23503') { fail(res, 400, 'Una de las cuentas seleccionadas ya no está disponible.'); return; }
+        throw error;
+      }
+      return;
+    }
+
+    const confirmPayMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]+)\/confirm-payment$/i);
+    if (confirmPayMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const result = await withTransaction(async (client) => {
+        const locked = await client.query('SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE', [confirmPayMatch[1]]);
+        if (!locked.rowCount) return { error: 'Orden no encontrada.' };
+        const order = locked.rows[0];
+        if (order.payment_status !== 'unpaid' || order.status !== 'awaiting_payment') return { error: 'La orden no está pendiente de pago.' };
+        if (!order.assigned_technician_id) return { error: 'Asigna un técnico antes de confirmar el pago.' };
+        const code = makeCode();
+        await client.query('UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type=''customer_authorization'' AND used_at IS NULL AND revoked_at IS NULL', [order.id]);
+        await client.query(
+          'INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,''customer_authorization'',$2,$3,$4,now()+interval ''24 hours'')',
+          [order.id, hash(code), order.assigned_technician_id, user.id]
+        );
+        await client.query('UPDATE repair_orders SET payment_status=''paid'',status=''assigned'',paid_at=now(),updated_at=now() WHERE id=$1', [order.id]);
+        await event(client, order.id, user, 'payment_confirmed_by_owner', { paymentReference: cleanString(body.paymentReference, 100) });
+        await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
+        return { code, orderNumber: order.order_number };
+      });
+      if ('error' in result) { fail(res, 409, result.error); return; }
+      send(res, 200, { customerCodeA: result.code, orderNumber: result.orderNumber, message: 'Código A generado. Entrégalo al cliente; caduca en 24 horas.' });
+      return;
+    }
+
+    const verifyACodeMatch = pathname.match(/^\/api\/technician\/orders\/([a-f0-9-]+)\/verify-customer-code$/i);
+    if (verifyACodeMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['technician']);
+      if (!user) return;
+      const suppliedCode = cleanString(body.code, 20);
+      if (!/^\d{6}$/.test(suppliedCode)) { fail(res, 400, 'Ingresa el código de autorización de 6 dígitos.'); return; }
+      const result = await withTransaction(async (client) => {
+        if (!(await checkCodeRateLimit(client, user.id, 'customer_authorization'))) return { error: 'Demasiados intentos. Intenta más tarde.' };
+        const verified = await client.query(
+          'SELECT ac.id,ac.repair_order_id FROM authorization_codes ac JOIN repair_orders r ON r.id=ac.repair_order_id WHERE ac.repair_order_id=$1 AND ac.code_type=''customer_authorization'' AND ac.code_hash=$2 AND ac.intended_user_id=$3 AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now() AND r.assigned_technician_id=$3 AND r.payment_status=''paid'' FOR UPDATE',
+          [verifyACodeMatch[1], hash(suppliedCode), user.id]
+        );
+        if (!verified.rowCount) return { error: 'Código incorrecto, vencido o no asignado a tu orden.' };
+        await client.query('UPDATE authorization_codes SET used_at=now() WHERE id=$1', [verified.rows[0].id]);
+        const part = await client.query(
+          'SELECT id,supplier_user_id FROM part_requests WHERE repair_order_id=$1 AND status=''requested'' ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+          [verifyACodeMatch[1]]
+        );
+        let supplierCode: string | null = null;
+        if (part.rowCount) {
+          supplierCode = makeCode();
+          await client.query('UPDATE authorization_codes SET revoked_at=now() WHERE part_request_id=$1 AND code_type=''supplier_delivery'' AND used_at IS NULL AND revoked_at IS NULL', [part.rows[0].id]);
+          await client.query(
+            'INSERT INTO authorization_codes(repair_order_id,part_request_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,$2,''supplier_delivery'',$3,$4,$5,now()+interval ''48 hours'')',
+            [verifyACodeMatch[1], part.rows[0].id, hash(supplierCode), part.rows[0].supplier_user_id, user.id]
+          );
+          await client.query('UPDATE part_requests SET status=''code_issued'',updated_at=now() WHERE id=$1', [part.rows[0].id]);
+        }
+        await client.query('UPDATE repair_orders SET status=''repairing'',updated_at=now() WHERE id=$1 AND status IN (''assigned'',''paid'')', [verifyACodeMatch[1]]);
+        await event(client, verifyACodeMatch[1], user, 'customer_code_verified', { supplierCodeIssued: Boolean(supplierCode) });
+        return { supplierCode };
+      });
+      if ('error' in result) { fail(res, 429, result.error); return; }
+      send(res, 200, {
+        verified: true,
+        supplierCodeB: result.supplierCode,
+        message: result.supplierCode ? 'Código A validado. Entrega el código B al área de suministro.' : 'Código A validado. Puedes iniciar el trabajo.',
+      });
+      return;
+    }
+
+    if (pathname === '/api/supplier/confirm-delivery' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['supplier']);
+      if (!user) return;
+      const code = cleanString(body.code, 20);
+      const reference = cleanString(body.deliveryReference, 100);
+      if (!/^\d{6}$/.test(code)) { fail(res, 400, 'Ingresa el código B de 6 dígitos.'); return; }
+      const result = await withTransaction(async (client) => {
+        if (!(await checkCodeRateLimit(client, user.id, 'supplier_delivery'))) return { error: 'Demasiados intentos. Intenta más tarde.' };
+        const verified = await client.query(
+          'SELECT ac.id,ac.part_request_id,ac.repair_order_id FROM authorization_codes ac JOIN part_requests pr ON pr.id=ac.part_request_id WHERE ac.code_type=''supplier_delivery'' AND ac.code_hash=$1 AND ac.intended_user_id=$2 AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now() AND pr.supplier_user_id=$2 AND pr.status=''code_issued'' LIMIT 1 FOR UPDATE',
+          [hash(code), user.id]
+        );
+        if (!verified.rowCount) return { error: 'Código B incorrecto, vencido o no asignado a tu cuenta.' };
+        const row = verified.rows[0];
+        await client.query('UPDATE authorization_codes SET used_at=now() WHERE id=$1', [row.id]);
+        await client.query(
+          'UPDATE part_requests SET status=''payment_pending'',delivery_confirmed_at=now(),delivery_reference=$2,updated_at=now() WHERE id=$1',
+          [row.part_request_id, reference || null]
+        );
+        await event(client, row.repair_order_id, user, 'supplier_delivery_confirmed', { partRequestId: row.part_request_id, paymentRemainsManual: true });
+        return { confirmed: true };
+      });
+      if ('error' in result) { fail(res, 429, result.error); return; }
+      send(res, 200, { confirmed: true, paymentStatus: 'pending', message: 'Entrega registrada. El pago queda pendiente de autorización manual del propietario.' });
+      return;
+    }
+
+    const techStatusMatch = pathname.match(/^\/api\/technician\/orders\/([a-f0-9-]+)\/status$/i);
+    if (techStatusMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['technician']);
+      if (!user) return;
+      const nextStatus = body.status;
+      if (nextStatus !== 'repairing' && nextStatus !== 'ready') { fail(res, 400, 'Estado de trabajo no permitido.'); return; }
+      const result = await withTransaction(async (client) => {
+        const locked = await client.query('SELECT status FROM repair_orders WHERE id=$1 AND assigned_technician_id=$2 FOR UPDATE', [techStatusMatch[1], user.id]);
+        if (!locked.rowCount) return { error: 'Orden no asignada a tu cuenta.' };
+        if (nextStatus === 'ready') {
+          const pending = await client.query('SELECT id FROM part_requests WHERE repair_order_id=$1 AND status NOT IN (''delivered'',''payment_pending'',''paid'') LIMIT 1', [techStatusMatch[1]]);
+          if (pending.rowCount) return { error: 'La pieza aún no está confirmada como entregada.' };
+        }
+        await client.query('UPDATE repair_orders SET status=$2,updated_at=now() WHERE id=$1', [techStatusMatch[1], nextStatus]);
+        await event(client, techStatusMatch[1], user, 'technician_status_updated', { status: nextStatus });
+        return { updated: true };
+      });
+      if ('error' in result) { fail(res, 409, result.error); return; }
+      send(res, 200, result);
+      return;
+    }
+
+    const customerDeliveryMatch = pathname.match(/^\/api\/customer\/repair-orders\/([a-f0-9-]+)\/confirm-delivery$/i);
+    if (customerDeliveryMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['customer']);
+      if (!user) return;
+      const result = await withTransaction(async (client) => {
+        const row = await client.query('SELECT status FROM repair_orders WHERE id=$1 AND customer_user_id=$2 FOR UPDATE', [customerDeliveryMatch[1], user.id]);
+        if (!row.rowCount) return { error: 'Orden no encontrada.' };
+        if (row.rows[0].status !== 'ready') return { error: 'La orden todavía no está marcada como lista para entrega.' };
+        await client.query('UPDATE repair_orders SET status=''delivered'',delivered_at=now(),updated_at=now() WHERE id=$1', [customerDeliveryMatch[1]]);
+        await event(client, customerDeliveryMatch[1], user, 'customer_confirmed_delivery');
+        return { delivered: true };
+      });
+      if ('error' in result) { fail(res, 409, result.error); return; }
+      send(res, 200, result);
+      return;
+    }
+
+    const payObligationMatch = pathname.match(/^\/api\/admin\/payment-obligations\/([a-f0-9-]+)\/mark-paid$/i);
+    if (payObligationMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const reference = cleanString(body.paymentReference, 120);
+      const paidAmount = amount(body.amount);
+      const receiptKey = cleanString(body.receiptObjectKey, 300);
+      const notes = cleanString(body.notes, 500);
+      if (!reference || paidAmount === null) { fail(res, 400, 'Registra el importe y la referencia del pago.'); return; }
+      const result = await withTransaction(async (client) => {
+        const item = await client.query('SELECT * FROM payment_obligations WHERE id=$1 FOR UPDATE', [payObligationMatch[1]]);
+        if (!item.rowCount) return { error: 'Obligación no encontrada.' };
+        const obligation = item.rows[0];
+        if (obligation.status !== 'pending') return { error: 'Esta obligación ya fue liquidada o cancelada.' };
+        if (Number(obligation.amount) !== paidAmount) return { error: 'El importe debe coincidir exactamente con la obligación registrada.' };
+        const entry = await client.query(
+          'INSERT INTO payment_entries(obligation_id,amount,paid_at,payment_reference,receipt_object_key,recorded_by,notes) VALUES($1,$2,COALESCE($3::timestamptz,now()),$4,$5,$6,$7) RETURNING id',
+          [obligation.id, paidAmount, body.paidAt || null, reference, receiptKey || null, user.id, notes || null]
+        );
+        await client.query('UPDATE payment_obligations SET status=''paid'',paid_at=now() WHERE id=$1', [obligation.id]);
+        if (obligation.part_request_id) {
+          await client.query('UPDATE part_requests SET status=''paid'',updated_at=now() WHERE id=$1 AND status=''payment_pending''', [obligation.part_request_id]);
+        }
+        await event(client, obligation.repair_order_id, user, 'internal_payment_marked_paid', { obligationId: obligation.id, amount: paidAmount, reference });
+        return { paid: true, paymentEntryId: entry.rows[0].id };
+      });
+      if ('error' in result) { fail(res, 409, result.error); return; }
+      send(res, 200, { ...result, message: 'Pago registrado manualmente. No se ejecutó ninguna transferencia.' });
+      return;
+    }
+
+    if (pathname === '/api/admin/analytics' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      send(res, 200, {
+        totalVisits: 0, uniqueVisitors: 0, totalRegisteredUsers: 0,
+        monthlyUsers: [], countries: [], cities: [], routes: [],
+        lastUpdatedAt: Date.now(),
+      });
+      return;
+    }
+
+    if (pathname === '/api/analytics/visit' && req.method === 'POST') {
+      send(res, 202, { recorded: false, message: 'El registro persistente de analítica se habilitará en la siguiente fase.' });
+      return;
+    }
+
+    fail(res, 404, 'Ruta de API no encontrada.');
+  } catch (error: any) {
+    console.error('Tapachula Store API error:', error?.message || error);
+    fail(res, 500, 'Ocurrió un error interno. Intenta nuevamente.');
+  }
+}
