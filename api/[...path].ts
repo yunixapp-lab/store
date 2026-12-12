@@ -24,6 +24,31 @@ const permissions: Record<Role, string[]> = {
 function hash(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
+function hashCode(value: string): string {
+  const secret = process.env.SESSION_SECRET || '';
+  if (secret.length < 32) throw new Error('SESSION_SECRET is missing or too short.');
+  return crypto.createHmac('sha256', secret).update(value).digest('hex');
+}
+function encryptCode(value: string): string {
+  const secret = process.env.SESSION_SECRET || '';
+  if (secret.length < 32) throw new Error('SESSION_SECRET is missing or too short.');
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [iv.toString('hex'), tag.toString('hex'), encrypted.toString('hex')].join('.');
+}
+function decryptCode(value: string): string {
+  const secret = process.env.SESSION_SECRET || '';
+  if (secret.length < 32) throw new Error('SESSION_SECRET is missing or too short.');
+  const [ivHex, tagHex, cipherHex] = value.split('.');
+  if (!ivHex || !tagHex || !cipherHex) throw new Error('Encrypted code is malformed.');
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  return Buffer.concat([decipher.update(Buffer.from(cipherHex, 'hex')), decipher.final()]).toString('utf8');
+}
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   return salt + ':' + crypto.scryptSync(password, salt, 64).toString('hex');
@@ -444,7 +469,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const customerCode = makeCode();
         await client.query(
           `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [order.id, hash(customerCode), technicianId, user.id]
+          [order.id, hashCode(customerCode), technicianId, user.id]
         );
         await client.query(
           `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,status='assigned',updated_at=now() WHERE id=$1`,
@@ -477,7 +502,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const code = makeCode();
         await client.query(
           `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [rotateCustomerCodeMatch[1], hash(code), row.assigned_technician_id, user.id]
+          [rotateCustomerCodeMatch[1], hashCode(code), row.assigned_technician_id, user.id]
         );
         await event(client, rotateCustomerCodeMatch[1], user, 'customer_authorization_reissued', { expiresInHours: 24 });
         return { code, orderNumber: row.order_number };
@@ -497,7 +522,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (!(await checkCodeRateLimit(client, user.id, 'customer_authorization'))) return { error: 'Demasiados intentos. Intenta más tarde.' };
         const verified = await client.query(
           `SELECT ac.id,ac.repair_order_id FROM authorization_codes ac JOIN repair_orders r ON r.id=ac.repair_order_id WHERE ac.repair_order_id=$1 AND ac.code_type='customer_authorization' AND ac.code_hash=$2 AND ac.intended_user_id=$3 AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now() AND r.assigned_technician_id=$3 AND r.payment_status='paid' AND r.status='assigned' FOR UPDATE`,
-          [verifyACodeMatch[1], hash(suppliedCode), user.id]
+          [verifyACodeMatch[1], hashCode(suppliedCode), user.id]
         );
         if (!verified.rowCount) return { error: 'Código incorrecto, vencido o no asignado a tu orden.' };
         await client.query(`UPDATE authorization_codes SET used_at=now() WHERE id=$1`, [verified.rows[0].id]);
@@ -510,8 +535,8 @@ export default async function handler(req: any, res: any): Promise<void> {
           supplierCode = makeCode();
           await client.query(`UPDATE authorization_codes SET revoked_at=now() WHERE part_request_id=$1 AND code_type='supplier_delivery' AND used_at IS NULL AND revoked_at IS NULL`, [part.rows[0].id]);
           await client.query(
-            `INSERT INTO authorization_codes(repair_order_id,part_request_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,$2,'supplier_delivery',$3,$4,$5,now()+interval '48 hours')`,
-            [verifyACodeMatch[1], part.rows[0].id, hash(supplierCode), part.rows[0].supplier_user_id, user.id]
+            `INSERT INTO authorization_codes(repair_order_id,part_request_id,code_type,code_hash,code_ciphertext,intended_user_id,created_by,expires_at) VALUES($1,$2,'supplier_delivery',$3,$4,$5,$6,now()+interval '48 hours')`,
+            [verifyACodeMatch[1], part.rows[0].id, hashCode(supplierCode), encryptCode(supplierCode), part.rows[0].supplier_user_id, user.id]
           );
           await client.query(`UPDATE part_requests SET status='code_issued',updated_at=now() WHERE id=$1`, [part.rows[0].id]);
         }
@@ -592,6 +617,34 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       if ('error' in result) { fail(res, 409, result.error); return; }
       send(res, 200, result);
+      return;
+    }
+
+    const supplierCodeForOwnerMatch = pathname.match(/^\/api\/admin\/payment-obligations\/([a-f0-9-]+)\/supplier-code$/i);
+    if (supplierCodeForOwnerMatch && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const result = await pool.query(
+        `SELECT ac.code_ciphertext,r.order_number,o.amount,pr.status AS part_status
+         FROM payment_obligations o
+         JOIN repair_orders r ON r.id=o.repair_order_id
+         JOIN part_requests pr ON pr.id=o.part_request_id
+         JOIN authorization_codes ac ON ac.part_request_id=pr.id AND ac.code_type='supplier_delivery'
+         WHERE o.id=$1 AND o.payee_role='supplier' AND ac.revoked_at IS NULL
+         ORDER BY ac.created_at DESC LIMIT 1`,
+        [supplierCodeForOwnerMatch[1]]
+      );
+      if (!result.rowCount || !result.rows[0].code_ciphertext) {
+        fail(res, 404, 'Todavía no se ha generado un código B para esta solicitud.');
+        return;
+      }
+      const row = result.rows[0];
+      send(res, 200, {
+        supplierCodeB: decryptCode(row.code_ciphertext),
+        orderNumber: row.order_number,
+        amount: row.amount,
+        partStatus: row.part_status,
+      });
       return;
     }
 
