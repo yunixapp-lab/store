@@ -156,6 +156,16 @@ export interface CardPaymentDetails {
   paidAt: number;
 }
 
+export interface RepairPickupReturnDetails {
+  fullName: string;
+  phone: string;
+  address: string;
+  city: string;
+  postalCode: string;
+  feeMxn: number;
+  status: 'requested' | 'scheduled' | 'picked_up' | 'received' | 'repairing' | 'returning' | 'delivered';
+}
+
 export interface ShippingInfo {
   fullName: string;
   phone: string;
@@ -168,6 +178,7 @@ export interface ShippingInfo {
   distanceKm?: number;
   shippingCost: number;
   repairTotal: number;
+  repairPickupReturn?: RepairPickupReturnDetails;
   cardDetails?: CardPaymentDetails;
 }
 
@@ -203,6 +214,7 @@ export interface OrderRecord {
   deliveryLabel?: string;
   shippingCost?: number;
   repairTotal?: number;
+  repairPickupReturn?: RepairPickupReturnDetails;
   paymentMethod: PaymentMethod;
   items?: OrderLineItem[];
   stpDetails?: StpPaymentDetails;
