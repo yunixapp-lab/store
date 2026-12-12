@@ -173,8 +173,10 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
                 técnico generado para estadísticas de uso.
               </p>
               <p>
-                No se solicitan intencionalmente datos personales sensibles
-                para comprar las refacciones ofrecidas. El formulario de tarjeta
+                Al crear una cuenta, la contraseña se procesa para generar un
+                hash con salt y no se conserva como texto legible. No se solicitan
+                intencionalmente datos personales sensibles para comprar las
+                refacciones ofrecidas. El formulario de tarjeta
                 de esta versión solo es una simulación de desarrollo: no se debe
                 ingresar información bancaria real. Antes de integrar un
                 procesador, se informarán sus datos, condiciones y tratamiento.
@@ -198,36 +200,42 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
               </p>
             </LegalSection>
 
-            <LegalSection title="4. Almacenamiento y uso de tecnologías">
+            <LegalSection title="4. Almacenamiento, analítica y tecnologías">
               <p>
-                En la versión de desarrollo revisada, el carrito, el perfil
-                local y los pedidos de demostración se conservan en el
-                almacenamiento del navegador del dispositivo que utilizas.
-                Las visitas también pueden generar una solicitud técnica al
-                servicio de estadísticas del sitio.
+                En esta versión de desarrollo, el carrito, el perfil local y
+                los pedidos de demostración se guardan en el almacenamiento
+                local del navegador. El servicio de cuenta mantiene de forma
+                temporal en memoria los registros de prueba y los hashes de
+                contraseña; no existe en esta versión una base de datos
+                persistente de clientes.
               </p>
               <p>
-                El sitio puede utilizar almacenamiento local y tecnologías
-                necesarias para recordar preferencias o mantener funciones de
-                compra. La configuración final de cookies, analítica y
-                proveedores tecnológicos deberá documentarse antes de abrir
-                la tienda al público.
+                El servicio de estadísticas recibe la ruta visitada, un
+                identificador aleatorio de navegador, la zona horaria y el
+                idioma. Puede estimar ciudad y país a partir de señales
+                geográficas proporcionadas por la infraestructura de red.
+                La aplicación conserva conteos agregados en memoria y no
+                guarda una dirección IP como campo de analítica. El proveedor
+                de alojamiento o proxy puede tratar datos técnicos de conexión
+                conforme a sus propias políticas.
               </p>
             </LegalSection>
 
             <LegalSection title="5. Transferencias y encargados">
               <p>
-                Los datos solo deberán comunicarse a terceros cuando exista una
-                finalidad legítima y sea necesario para prestar el servicio o
-                cumplir una obligación legal, por ejemplo, a proveedores de
-                mensajería o de procesamiento de pagos una vez que dichos
-                servicios se encuentren contratados e integrados.
+                La vista previa de desarrollo se aloja en Vercel. Ese proveedor
+                de infraestructura puede tratar datos técnicos necesarios para
+                servir y proteger el sitio, conforme a sus condiciones y
+                políticas. El responsable deberá identificar los proveedores
+                y encargados que intervengan en la operación final y describir
+                sus finalidades y las transferencias que legalmente deban
+                informarse.
               </p>
               <p>
-                La versión revisada no acredita una conexión operativa con una
-                empresa de mensajería ni con una pasarela bancaria de tarjeta
-                o SPEI. Antes de activar esas integraciones se deberán
-                identificar los proveedores reales y actualizar este aviso.
+                Esta versión no acredita una conexión operativa con una empresa
+                de mensajería ni con una pasarela bancaria de tarjeta o SPEI.
+                Antes de activar esas integraciones se deberán documentar los
+                proveedores reales y actualizar este aviso.
               </p>
             </LegalSection>
 
@@ -238,7 +246,8 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
                 cuando legalmente proceda. La solicitud deberá incluir tu
                 nombre, un medio para recibir respuesta, una forma de acreditar
                 tu identidad, la descripción de los datos y el derecho que
-                deseas ejercer.
+                deseas ejercer. El trámite es gratuito, salvo los costos de
+                reproducción o envío que legalmente puedan proceder.
               </p>
               <p>
                 Presenta tu solicitud al teléfono {phone}
@@ -251,7 +260,12 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
                   </>
                 ) : null}
                 . El responsable deberá completar y publicar un medio de
-                contacto permanente para estas solicitudes. El responsable deberá responder dentro de los veinte días siguientes a la recepción y, si la solicitud resulta procedente, hacer efectivo el derecho dentro de los quince días siguientes a la respuesta, conforme a la ley. Estos plazos pueden ampliarse una sola vez cuando exista justificación legal.
+                contacto permanente para estas solicitudes. Conforme a la ley
+                vigente, la respuesta deberá comunicarse en un máximo de veinte
+                días; si la solicitud procede, el derecho deberá hacerse
+                efectivo dentro de los quince días siguientes a la respuesta.
+                El plazo de respuesta puede ampliarse una vez hasta por diez
+                días, cuando se justifique y se informe oportunamente.
               </p>
             </LegalSection>
 
