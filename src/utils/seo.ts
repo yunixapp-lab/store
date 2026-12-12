@@ -72,7 +72,9 @@ export function buildSitemapXml(origin: string, products: Product[]): string {
   const today = new Date().toISOString().slice(0, 10);
   const published = products.filter((p) => p.published && p.brand === 'Apple');
 
-  const repairServicesEntry = `  <url>\n    <loc>${cleanOrigin}/reparaciones</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`;\n\n  const staticLegalEntries = [
+  const repairServicesEntry = `  <url>\n    <loc>${cleanOrigin}/reparaciones</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.9</priority>\n  </url>`;
+
+  const staticLegalEntries = [
     'aviso-de-privacidad',
     'terminos-y-condiciones',
     'envios-y-entregas',
