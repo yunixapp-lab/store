@@ -30,7 +30,7 @@ const CATEGORIES: { category: Category; label: string; detail: string }[] = [
 
 const SERIES: AppleSeries[] = ['iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12'];
 const CARD_VARIANTS = [
-  { surface: 'bg-[#F2C4D6]', band: 'bg-[#D96F9D]', ink: 'text-[#4C2437]', detail: 'text-[#75465C]', badge: 'bg-white/70 text-[#71364F]' },
+  { surface: 'bg-[#F2C4D6]', band: 'bg-[#D97706]', ink: 'text-[#4A2C0A]', detail: 'text-[#654016]', badge: 'bg-white/70 text-[#71364F]' },
   { surface: 'bg-[#BFD9EC]', band: 'bg-[#397FA7]', ink: 'text-[#17364B]', detail: 'text-[#3D6178]', badge: 'bg-white/70 text-[#315B76]' },
   { surface: 'bg-[#D0C4EB]', band: 'bg-[#7968B4]', ink: 'text-[#352A56]', detail: 'text-[#5B4D80]', badge: 'bg-white/70 text-[#57467D]' },
   { surface: 'bg-[#B9DCC5]', band: 'bg-[#488765]', ink: 'text-[#1F4631]', detail: 'text-[#4C715A]', badge: 'bg-white/70 text-[#3C6B4E]' },
@@ -131,7 +131,7 @@ export function StorefrontView({
               REPARACEL · REFACCIONES PARA IPHONE
             </p>
             <h1 className="font-headline text-[48px] font-semibold leading-[.98] tracking-[-.065em] text-[#85153B] sm:text-[68px] lg:text-[82px]">
-              ReparaCel <span className="text-[#77777D]">Store.</span>
+              ReparaCel <span className="text-[#66666D]">Store.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-[16px] leading-7 text-[#626269] sm:text-[18px]">
               Todo para reparar tu iPhone. Encuentra pantallas, baterías y componentes por modelo, con la información que necesitas para elegir bien.
@@ -149,7 +149,7 @@ export function StorefrontView({
           <div>
             <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">SELECCIÓN REPARACEL</p>
             <h2 id="featured-heading" className="mt-2 text-[28px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[36px]">
-              Lo que necesitas. <span className="text-[#77777D]">Para cada reparación.</span>
+              Lo que necesitas. <span className="text-[#66666D]">Para cada reparación.</span>
             </h2>
           </div>
           <div className="hidden items-center gap-2 sm:flex">
@@ -164,11 +164,11 @@ export function StorefrontView({
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: .15 }}
-              className="group relative flex min-h-[485px] w-[86vw] max-w-[390px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F2C4D6] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] sm:min-h-[510px] sm:w-[390px]"
+              className="group relative flex min-h-[485px] w-[86vw] max-w-[390px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F6C16B] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] sm:min-h-[510px] sm:w-[390px]"
             >
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="rounded-full bg-white/70 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#71364F]">DESTACADO · PANTALLA OLED</span>
+                  <span className="rounded-full bg-white/80 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#60370D]">DESTACADO · PANTALLA OLED</span>
                   <span className="text-[10px] font-semibold tracking-[.12em] text-[#75465C]">REPARACEL</span>
                 </div>
                 <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#4C2437] sm:text-[30px]">
@@ -194,7 +194,7 @@ export function StorefrontView({
                   fallbackLabel={spotlight.name}
                   className="h-full max-h-[285px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.045]"
                 />
-                <span className="absolute bottom-5 left-6 rounded-full bg-white/70 px-3 py-1 text-[10px] font-semibold text-[#71364F]">
+                <span className="absolute bottom-5 left-6 rounded-full bg-white/85 px-3 py-1 text-[10px] font-semibold text-[#60370D]">
                   {spotlight.stock > 0 ? 'Disponible' : 'Consultar disponibilidad'}
                 </span>
                 <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#4C2437] shadow-sm transition group-hover:scale-105 group-hover:bg-white">
@@ -271,7 +271,7 @@ export function StorefrontView({
                 </div>
                 <div className="mt-5">
                   <h3 className="text-sm font-semibold text-[#27272D] sm:text-base">{item.label}</h3>
-                  <p className="mt-1 text-[11px] leading-5 text-[#85858C]">{count} {count === 1 ? 'producto' : 'productos'}</p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#66666D]">{count} {count === 1 ? 'producto' : 'productos'}</p>
                 </div>
               </button>
             );
@@ -284,25 +284,25 @@ export function StorefrontView({
           <div>
             <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO REPARACEL</p>
             <h2 id="catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Todas las refacciones.</h2>
-            <p className="mt-2 text-sm text-[#77777F]">Filtra por modelo y tipo de pieza para encontrar la compatible.</p>
+            <p className="mt-2 text-sm text-[#66666D]">Filtra por modelo y tipo de pieza para encontrar la compatible.</p>
           </div>
-          <span className="text-sm tabular-nums text-[#85858C]">{filtered.length} {filtered.length === 1 ? 'resultado' : 'resultados'}</span>
+          <span className="text-sm tabular-nums text-[#66666D]">{filtered.length} {filtered.length === 1 ? 'resultado' : 'resultados'}</span>
         </div>
 
         <div className="mt-5 flex min-h-[54px] items-center gap-3 rounded-2xl bg-white px-4 shadow-sm">
           <Search className="h-5 w-5 shrink-0 text-[#898991]" />
-          <input type="search" value={searchTerm} onChange={e => onSearchChange(e.target.value)} aria-label="Buscar en el catálogo" placeholder="Busca por modelo, refacción o característica..." className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#25252B] outline-none placeholder:text-[#A0A0A6]" />
-          {searchTerm && <button type="button" onClick={() => onSearchChange('')} aria-label="Limpiar búsqueda" className="rounded-full p-2 text-[#77777F] hover:bg-[#F2F2F4]"><X className="h-4 w-4" /></button>}
+          <input type="search" value={searchTerm} onChange={e => onSearchChange(e.target.value)} aria-label="Buscar en el catálogo" placeholder="Busca por modelo, refacción o característica..." className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#25252B] outline-none placeholder:text-[#707078]" />
+          {searchTerm && <button type="button" onClick={() => onSearchChange('')} aria-label="Limpiar búsqueda" className="rounded-full p-2 text-[#66666D] hover:bg-[#F2F2F4]"><X className="h-4 w-4" /></button>}
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[10px] font-bold tracking-[.12em] text-[#96969D]">MODELO</span>
+            <span className="mr-1 text-[10px] font-bold tracking-[.12em] text-[#66666D]">MODELO</span>
             <button type="button" onClick={() => setSeries('Todas')} aria-pressed={series === 'Todas'} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (series === 'Todas' ? 'bg-[#25252B] text-white' : 'bg-white text-[#626269]')}>Todos</button>
             {seriesOptions.map(s => <button key={s} type="button" onClick={() => setSeries(s)} aria-pressed={series === s} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (series === s ? 'bg-[#25252B] text-white' : 'bg-white text-[#626269]')}>{s}</button>)}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[10px] font-bold tracking-[.12em] text-[#96969D]">PIEZA</span>
+            <span className="mr-1 text-[10px] font-bold tracking-[.12em] text-[#66666D]">PIEZA</span>
             <button type="button" onClick={() => setCategory('Todas')} aria-pressed={category === 'Todas'} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (category === 'Todas' ? 'bg-[#F8E5EB] text-[#8A1738]' : 'bg-white text-[#626269]')}>Todas</button>
             {CATEGORIES.map(item => <button key={item.category} type="button" onClick={() => setCategory(item.category)} aria-pressed={category === item.category} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (category === item.category ? 'bg-[#F8E5EB] text-[#8A1738]' : 'bg-white text-[#626269]')}>{item.label}</button>)}
           </div>
@@ -335,11 +335,11 @@ export function StorefrontView({
                   <div className="flex flex-1 flex-col p-5">
                     <p className="text-[10px] font-semibold text-[#8A1738]">{p.category}</p>
                     <a href={href} onClick={open} className="mt-2 text-left"><h3 className="line-clamp-2 text-[17px] font-semibold leading-snug text-[#25252B] group-hover:text-[#8A1738]">{p.name}</h3></a>
-                    <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-[#85858C]">{p.shortNote}</p>
+                    <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-[#66666D]">{p.shortNote}</p>
                     {compatible && <p className="mt-3 line-clamp-2 text-[11px] leading-5 text-[#6D6D75]"><strong>Compatibilidad:</strong> {compatible}</p>}
                     <div className="mt-auto pt-5">
                       <div className="flex items-center justify-between border-t border-[#EEEEF1] pt-4">
-                        <div><p className="text-[10px] text-[#96969D]">PRECIO</p><p className="text-lg font-semibold tabular-nums text-[#25252B]">{formatMxn(p.price)}</p></div>
+                        <div><p className="text-[10px] text-[#66666D]">PRECIO</p><p className="text-lg font-semibold tabular-nums text-[#25252B]">{formatMxn(p.price)}</p></div>
                         <span className={"text-[11px] font-semibold " + (available ? 'text-[#13856B]' : 'text-[#A26B34]')}>{available ? 'Disponible' : 'Agotado'}</span>
                       </div>
                       <div className="mt-4 flex gap-2">
@@ -356,9 +356,9 @@ export function StorefrontView({
           </div>
         ) : (
           <div className="mt-6 rounded-[24px] bg-white px-6 py-14 text-center">
-            <Search className="mx-auto h-8 w-8 text-[#96969D]" />
+            <Search className="mx-auto h-8 w-8 text-[#66666D]" />
             <h3 className="mt-4 text-lg font-semibold text-[#25252B]">No encontramos esa refacción.</h3>
-            <p className="mt-2 text-sm text-[#85858C]">Prueba con otro modelo o tipo de pieza.</p>
+            <p className="mt-2 text-sm text-[#66666D]">Prueba con otro modelo o tipo de pieza.</p>
             <button type="button" onClick={clearFilters} className="mt-5 rounded-full bg-[#8A1738] px-5 py-3 text-sm font-semibold text-white">Ver todo el catálogo</button>
           </div>
         )}
