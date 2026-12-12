@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
+import { CustomerRepairOrders } from './CustomerRepairOrders';
 
 interface AccountViewProps {
   session: AuthSession | null;
@@ -434,12 +435,12 @@ export function AccountView({
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
-                  Contraseña (mínimo 6 caracteres)
+                  Contraseña (mínimo 8 caracteres)
                 </span>
                 <input
                   type="password"
                   required
-                  minLength={12}
+                  minLength={8}
                   autoComplete="new-password"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
@@ -506,6 +507,7 @@ export function AccountView({
                 <input
                   type="password"
                   required
+                  minLength={12}
                   autoComplete="new-password"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
@@ -961,6 +963,7 @@ export function AccountView({
           )}
         </section>
       </div>
+      <CustomerRepairOrders session={session} />
     </div>
   );
 }
