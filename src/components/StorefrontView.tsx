@@ -80,7 +80,6 @@ export function StorefrontView({
     () => live.filter(p => p.stock > 0).slice(0, 7),
     [live]
   );
-  const hero = featured[0] ?? live[0];
   const wa = storeConfig.sellerWhatsappNumber
     ? 'https://wa.me/' + storeConfig.sellerWhatsappNumber + '?text=' + encodeURIComponent('Hola, necesito ayuda para encontrar una refacción para iPhone.')
     : null;
