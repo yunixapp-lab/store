@@ -13,6 +13,7 @@ interface AppShellProps {
   route: AppRoute;
   onNavigate: (route: AppRoute) => void;
   cartCount: number;
+  storePhone?: string;
   headerTitle?: string;
   headerSubtitle?: string;
   backRoute?: AppRoute;
@@ -24,12 +25,21 @@ export function AppShell({
   route,
   onNavigate,
   cartCount,
+  storePhone,
   headerTitle,
   headerSubtitle,
   backRoute = 'catalog',
   backLabel = 'Volver',
   children,
 }: AppShellProps) {
+  const legalLinks = [
+    { href: '/aviso-de-privacidad', label: 'Aviso de privacidad' },
+    { href: '/terminos-y-condiciones', label: 'Términos y condiciones' },
+    { href: '/envios-y-entregas', label: 'Envíos y entregas' },
+    { href: '/cambios-y-devoluciones', label: 'Cambios y devoluciones' },
+    { href: '/garantias', label: 'Garantías' },
+  ];
+
   const isFlowHeader =
     route === 'cart' || route === 'checkout' || route === 'stp-gateway';
   const hideBottomNav = route === 'checkout' || route === 'stp-gateway';
@@ -93,24 +103,19 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] flex flex-col">
       {/* Desktop Frosted Minimalist Bar */}
-      <header className="hidden md:block sticky top-0 z-30 bg-white/80 backdrop-blur-[20px] backdrop-saturate-[180%] border-b border-black/[0.08]">
-        <div className="max-w-6xl mx-auto px-6 h-[56px] flex items-center justify-between gap-8">
+      <header className="hidden md:block sticky top-0 z-30 border-b border-white/10 bg-[#17212B]/95 text-white shadow-[0_8px_28px_rgba(10,18,28,.12)] backdrop-blur-[20px]">
+        <div className="mx-auto max-w-7xl px-6 h-[72px] flex items-center justify-between gap-8">
           <a
             href="/"
             onClick={(e) => handleLinkClick(e, 'catalog')}
-            className="inline-flex items-center gap-2.5 text-[#1D1D1F] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+            className="inline-flex items-center gap-3 text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
           >
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-[9px] bg-[#1D1D1F] text-white">
-              <Smartphone className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-            </span>
-            <span className="font-headline text-[18px] font-semibold tracking-[-0.02em] whitespace-nowrap">
-              Repara<span className="text-[#0071E3] font-bold">Cel</span>
-            </span>
+            <span className="flex flex-col leading-none"><span className="font-headline text-[22px] font-semibold tracking-[-.045em] text-white">Tapachula<span className="text-[#F0C98D]">.</span></span><span className="mt-1 text-[9px] font-semibold tracking-[.27em] text-white/60">STORE · CHIAPAS</span></span>
           </a>
 
           <nav
             aria-label="Navegación principal"
-            className="flex items-center gap-8 text-[14px] font-medium"
+            className="flex items-center gap-8 text-[13px] font-medium"
           >
             {navItems.map((item) => {
               const active = isNavActive(item.id);
@@ -123,8 +128,8 @@ export function AppShell({
                   aria-current={active ? 'page' : undefined}
                   className={`relative py-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-xs ${
                     active
-                      ? 'text-[#1D1D1F] font-semibold'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      ? 'text-white font-semibold'
+                      : 'text-white/70 hover:text-white'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -132,7 +137,7 @@ export function AppShell({
                     <motion.span
                       layoutId="desktop-nav-underline"
                       transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
-                      className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#1D1D1F] rounded-full"
+                      className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#F0C98D] rounded-full"
                     />
                   )}
                 </a>
@@ -146,7 +151,7 @@ export function AppShell({
               rel="nofollow"
               onClick={(e) => handleLinkClick(e, 'cart')}
               aria-label={`Bolsa de compras, ${cartCount} artículos`}
-              className="inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 rounded-full bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 rounded-full bg-[#F0C98D] hover:bg-white text-[#17212B] text-[13px] font-semibold transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
             >
               <ShoppingBag className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Bolsa</span>
@@ -167,7 +172,7 @@ export function AppShell({
       </header>
 
       {/* Mobile Frosted Sticky Header */}
-      <header className="md:hidden sticky top-0 z-30 bg-white/80 backdrop-blur-[20px] backdrop-saturate-[180%] border-b border-black/[0.08] px-4 py-2.5">
+      <header className="md:hidden sticky top-0 z-30 border-b border-white/10 bg-[#17212B]/95 text-white shadow-[0_6px_20px_rgba(10,18,28,.1)] backdrop-blur-[20px] px-4 py-2.5">
         {isFlowHeader ? (
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -175,16 +180,16 @@ export function AppShell({
                 type="button"
                 onClick={() => onNavigate(backRoute)}
                 aria-label={backLabel}
-                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
               >
                 <ArrowLeft className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
               </button>
               <div className="flex flex-col min-w-0">
-                <h1 className="font-headline text-[17px] font-semibold text-[#1D1D1F] leading-tight">
+                <h1 className="font-headline text-[17px] font-semibold text-white leading-tight">
                   {headerTitle}
                 </h1>
                 {headerSubtitle && (
-                  <span className="text-[12px] font-medium text-[#6E6E73] tabular-nums leading-snug">
+                  <span className="text-[12px] font-medium text-white/65 tabular-nums leading-snug">
                     {headerSubtitle}
                   </span>
                 )}
@@ -194,8 +199,8 @@ export function AppShell({
             <button
               type="button"
               onClick={() => onNavigate('catalog')}
-              aria-label="Inicio ReparaCel"
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#1D1D1F] text-white shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+              aria-label="Inicio Tapachula Store"
+              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#F0C98D] text-[#17212B] shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
             >
               <Smartphone className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -205,14 +210,9 @@ export function AppShell({
             <button
               type="button"
               onClick={() => onNavigate('catalog')}
-              className="inline-flex items-center gap-2.5 min-h-[44px] text-[#1D1D1F] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+              className="inline-flex items-center gap-2.5 min-h-[44px] text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
             >
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-[9px] bg-[#1D1D1F] text-white">
-                <Smartphone className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-              </span>
-              <span className="font-headline text-[18px] font-semibold tracking-[-0.02em]">
-                Repara<span className="text-[#0071E3] font-bold">Cel</span>
-              </span>
+              <span className="flex flex-col leading-none"><span className="font-headline text-[20px] font-semibold tracking-[-.045em] text-white">Tapachula<span className="text-[#F0C98D]">.</span></span><span className="mt-1 text-[8px] font-semibold tracking-[.25em] text-white/60">STORE · CHIAPAS</span></span>
             </button>
 
             <button
@@ -228,7 +228,7 @@ export function AppShell({
                   initial={{ scale: 0.75 }}
                   animate={{ scale: 1 }}
                   transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
-                  className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full bg-[#0071E3] text-white text-[11px] font-semibold tabular-nums border-2 border-white"
+                  className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full bg-[#F0C98D] text-[#17212B] text-[11px] font-semibold tabular-nums border-2 border-white"
                 >
                   {cartCount}
                 </motion.span>
@@ -242,6 +242,32 @@ export function AppShell({
       <main className="flex-1 w-full max-w-md md:max-w-6xl mx-auto px-4 sm:px-5 md:px-6 py-6 md:py-10">
         {children}
       </main>
+
+
+      <footer className="mt-auto border-t border-[#DCDCE2] bg-white">
+        <div className="mx-auto grid max-w-7xl gap-8 px-5 py-9 md:grid-cols-[1.2fr_2fr] md:px-9">
+          <div className="max-w-sm">
+            <a href="/" className="inline-flex flex-col leading-none">
+              <span className="font-headline text-[23px] font-semibold tracking-[-.045em] text-[#17212B]">Tapachula<span className="text-[#A66B22]">.</span></span>
+              <span className="mt-1 text-[9px] font-semibold tracking-[.25em] text-[#6B7077]">STORE · CHIAPAS</span>
+            </a>
+            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Refacciones y tecnología con atención local en Tapachula, Chiapas.</p>
+            {storePhone && <p className="mt-2 text-[13px] font-medium text-[#34343A]">Atención: {storePhone}</p>}
+          </div>
+          <div>
+            <h2 className="text-[11px] font-bold uppercase tracking-[.15em] text-[#6B7077]">Información y políticas</h2>
+            <nav aria-label="Información legal" className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3">
+              {legalLinks.map((link) => <a key={link.href} href={link.href} className="text-[12px] leading-5 text-[#4C5057] underline-offset-4 transition hover:text-[#17212B] hover:underline">{link.label}</a>)}
+            </nav>
+          </div>
+        </div>
+        <div className="border-t border-[#E8E8ED]">
+          <div className="mx-auto flex max-w-7xl flex-col gap-1 px-5 py-4 text-[11px] leading-5 text-[#707078] sm:flex-row sm:items-center sm:justify-between md:px-9">
+            <span>© 2026 Tapachula Store. Todos los derechos reservados.</span>
+            <span>Tapachula, Chiapas, México</span>
+          </div>
+        </div>
+      </footer>
 
       {/* Mobile Bottom Navigation Bar */}
       {!hideBottomNav && (
