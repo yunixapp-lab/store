@@ -34,12 +34,11 @@ const CATEGORIES: { category: Category; label: string; detail: string; icon: Luc
 ];
 
 const SERIES: AppleSeries[] = ['iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12'];
-const CARD_BACKGROUNDS = [
-  'bg-[#E7DDF8]',
-  'bg-[#D8EAF7]',
-  'bg-[#F8DCE2]',
-  'bg-[#DDEDE4]',
-  'bg-[#F5E8D8]',
+const CARD_VARIANTS = [
+  { surface: 'bg-[#F2C4D6]', band: 'bg-[#D96F9D]', ink: 'text-[#4C2437]', detail: 'text-[#75465C]', badge: 'bg-white/70 text-[#71364F]' },
+  { surface: 'bg-[#BFD9EC]', band: 'bg-[#397FA7]', ink: 'text-[#17364B]', detail: 'text-[#3D6178]', badge: 'bg-white/70 text-[#315B76]' },
+  { surface: 'bg-[#D0C4EB]', band: 'bg-[#7968B4]', ink: 'text-[#352A56]', detail: 'text-[#5B4D80]', badge: 'bg-white/70 text-[#57467D]' },
+  { surface: 'bg-[#B9DCC5]', band: 'bg-[#488765]', ink: 'text-[#1F4631]', detail: 'text-[#4C715A]', badge: 'bg-white/70 text-[#3C6B4E]' },
 ];
 
 export function StorefrontView({
@@ -189,7 +188,7 @@ export function StorefrontView({
           {featured.map((p, index) => {
             const compatible = p.specs.find(s => s.label.toLowerCase().includes('compatibilidad'))?.value;
             const productHref = getProductPath(p);
-            const background = CARD_BACKGROUNDS[index % CARD_BACKGROUNDS.length];
+            const variant = CARD_VARIANTS[index % CARD_VARIANTS.length];
             return (
               <motion.article
                 key={p.id}
@@ -197,8 +196,19 @@ export function StorefrontView({
                 whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: .15 }}
                 transition={{ duration: .3, delay: Math.min(index * .035, .18) }}
-                className="group flex min-h-[390px] w-[84vw] max-w-[360px] shrink-0 snap-start flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_8px_28px_rgba(28,28,35,.06)] transition hover:-translate-y-1 hover:shadow-[0_16px_34px_rgba(28,28,35,.1)] sm:min-h-[430px] sm:w-[350px]"
+                className={"group relative flex min-h-[485px] w-[86vw] max-w-[390px] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + variant.surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)] sm:min-h-[510px] sm:w-[390px]"}
               >
+                <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={"rounded-full px-3 py-1 text-[10px] font-bold tracking-[.1em] " + variant.badge}>{p.series ?? 'IPHONE'} · {p.category.toUpperCase()}</span>
+                    <span className={"text-[10px] font-semibold tracking-[.12em] " + variant.detail}>REPARACEL</span>
+                  </div>
+                  <h3 className={"mt-5 max-w-[310px] text-[26px] font-semibold leading-[1.06] tracking-[-.045em] " + variant.ink + " sm:text-[29px]"}>{p.name}</h3>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className={"text-[13px] font-medium " + variant.detail}>{compatible ? 'Compatible con ' + compatible : p.shortNote}</p>
+                  </div>
+                  <p className={"mt-3 text-[19px] font-semibold tabular-nums " + variant.ink}>{formatMxn(p.price)}</p>
+                </div>
                 <a
                   href={productHref}
                   onClick={(e: MouseEvent<HTMLAnchorElement>) => {
@@ -207,23 +217,15 @@ export function StorefrontView({
                       onSelectProduct(p.id);
                     }
                   }}
-                  className={"relative flex h-[245px] items-center justify-center overflow-hidden " + background + " p-7"}
+                  className="relative mt-auto flex min-h-[275px] flex-1 items-center justify-center overflow-hidden px-7 pb-8 pt-2"
                   aria-label={"Ver " + p.name}
                 >
-                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.05]" />
-                  <span className="absolute bottom-4 left-4 rounded-full bg-white/80 px-3 py-1 text-[10px] font-semibold text-[#51515A] backdrop-blur">{p.series ?? 'iPhone'} · {p.category}</span>
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-6 bottom-7 h-36 rounded-full bg-white/25 blur-3xl" />
+                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="relative z-10 h-full max-h-[265px] w-full object-contain transition duration-500 group-hover:scale-[1.06]" />
+                  <span className={"absolute bottom-5 left-6 rounded-full px-3 py-1 text-[10px] font-semibold " + variant.badge}>{p.stock > 0 ? 'Disponible para envío' : 'Consultar disponibilidad'}</span>
+                  <span className="absolute bottom-4 right-6 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-[#3F3F46] shadow-sm transition group-hover:scale-105 group-hover:bg-white"><ArrowRight className="h-5 w-5" /></span>
                 </a>
-                <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
-                  <p className="text-[11px] font-medium text-[#9A6034]">{compatible ? 'Compatible con ' + compatible : p.series ?? 'Refacción Apple'}</p>
-                  <h3 className="mt-1 line-clamp-2 text-[18px] font-semibold leading-snug text-[#24242A]">{p.name}</h3>
-                  <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-                    <div>
-                      <p className="text-[11px] text-[#85858C]">Precio</p>
-                      <p className="text-[19px] font-semibold tabular-nums text-[#24242A]">{formatMxn(p.price)}</p>
-                    </div>
-                    <button type="button" onClick={() => onSelectProduct(p.id)} aria-label={"Ver detalle de " + p.name} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#E8E8ED] text-[#55555B] transition hover:bg-[#D7D7DD]"><ArrowRight className="h-5 w-5" /></button>
-                  </div>
-                </div>
+                <div className={"h-3 w-full " + variant.band} />
               </motion.article>
             );
           })}
