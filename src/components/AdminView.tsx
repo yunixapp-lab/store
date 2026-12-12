@@ -2392,7 +2392,15 @@ export function AdminView({
                         <p className="mt-1 font-semibold">
                           {order.repairPickupReturn.feeMxn === 0 ? 'Bono de cortesía aplicado · $0' : `Cargo logístico: ${formatMxn(order.repairPickupReturn.feeMxn)}`}
                         </p>
-                        <p className="text-[#7B6A55]">Estado logístico: {order.repairPickupReturn.status}</p>
+                        <p className="text-[#7B6A55]">Estado logístico: {{
+                          requested: 'Solicitud recibida',
+                          scheduled: 'Recolección programada',
+                          picked_up: 'Equipo recogido',
+                          received: 'Equipo recibido',
+                          repairing: 'En reparación',
+                          returning: 'En devolución',
+                          delivered: 'Entregado al cliente',
+                        }[order.repairPickupReturn.status]}</p>
                       </div>
                     )}
 
