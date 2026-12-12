@@ -45,6 +45,14 @@ La mezcla **Hybrid + Bold** reúne:
 
 No se debe copiar literalmente el diseño ni los activos de ninguna marca.
 
+### Regla visual obligatoria para IA y colaboradores
+
+**Prohibido crear o incorporar emojis, emoticonos, stickers, mascotas, personajes, avatares caricaturizados o ilustraciones/pictogramas decorativos que imiten ese lenguaje.** La tienda se construye con fotografía real de refacciones, renders técnicamente fieles, color, tipografía, geometría y composición. No inventar una mascota ni sustituir fotos de producto por dibujos.
+
+Los símbolos de interfaz ya existentes (por ejemplo, búsqueda, cerrar o flechas de navegación) solo pueden conservarse cuando sean funcionales y necesarios para entender un control. No se deben usar como decoración, como identidad de marca ni como sustituto de fotografía de producto.
+
+Esta regla prevalece sobre cualquier sugerencia automática de la IA y aplica a nuevas pantallas, campañas, banners, tarjetas y componentes.
+
 ---
 
 ## 3. Estructura exacta del primer pantallazo
@@ -54,11 +62,11 @@ No se debe copiar literalmente el diseño ni los activos de ninguna marca.
 Una barra clara, limpia y pegada arriba al hacer scroll. Altura aproximada 58–66 px en escritorio.
 
 **Distribución sugerida:**
-- Logotipo tipográfico REPARACEL y un pequeño símbolo abstracto de conexión/componente.
+- Logotipo tipográfico REPARACEL, sin mascota, emoji ni símbolo ilustrado decorativo.
 - Enlaces: Tienda, Pantallas, Baterías, Cámaras, Flex y conectores, Herramientas.
 - Acciones a la derecha: búsqueda, cuenta y bolsa con contador.
 
-La navegación no debe competir con el catálogo. Tipografía sans-serif, iconos finos, estados activos visibles y botón de bolsa contrastante.
+La navegación no debe competir con el catálogo. Tipografía sans-serif, controles funcionales sobrios, estados activos visibles y botón de bolsa contrastante. No añadir pictogramas decorativos.
 
 En móvil, la barra conserva logotipo y bolsa; las categorías se desplazan horizontalmente.
 
@@ -80,7 +88,7 @@ El encabezado debe ocupar menos de una tercera parte del alto inicial de pantall
 
 ### C. Navegación visual por categorías
 
-Una fila horizontal con imágenes o iconos de producto recortados, no tarjetas gigantes.
+Una fila horizontal con fotografías reales o recortes de producto, no iconos decorativos ni tarjetas gigantes.
 
 Categorías iniciales:
 - Pantallas OLED
