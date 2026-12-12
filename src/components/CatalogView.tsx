@@ -217,7 +217,7 @@ export function CatalogView({
             }}
             aria-label="Buscar repuesto Apple iPhone"
             placeholder="Buscar repuesto iPhone (ej. iPhone 15 Pro, batería, tapa)..."
-            className="w-full bg-transparent border-0 p-0 text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
+            className="w-full bg-transparent border-0 p-0 text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none"
           />
           {searchTerm && (
             <button
@@ -242,7 +242,7 @@ export function CatalogView({
               aria-label="Sugerencias instantáneas"
               className="absolute left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl rounded-[18px] shadow-[0_16px_40px_rgba(0,0,0,0.1)] border border-black/[0.06] overflow-hidden divide-y divide-[#E5E5EA]"
             >
-              <div className="px-4 py-2.5 bg-[#F5F5F7] text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+              <div className="px-4 py-2.5 bg-[#F5F5F7] text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                 {searchTerm.trim()
                   ? 'Resultados coincidentes'
                   : 'Repuestos Apple destacados'}
@@ -293,7 +293,7 @@ export function CatalogView({
       {/* Cupertino Hero Title + Series Pills */}
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#86868B]">
+          <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#66666D]">
             REPARA<span className="text-[#0071E3] font-bold">CEL</span> STORE
           </span>
           <h1 className="font-headline text-[32px] md:text-[42px] leading-[1.1] font-bold text-[#1D1D1F] tracking-[-0.022em] text-balance">
@@ -503,7 +503,7 @@ export function CatalogView({
                     </a>
 
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                      <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                         {product.series ? `${product.series} · ` : ''}
                         {product.category}
                       </span>
@@ -542,7 +542,7 @@ export function CatalogView({
                         const pricing = getProductPricing(product, storeConfig);
                         return pricing.hasDiscount ? (
                           <div className="flex flex-col">
-                            <span className="text-[12px] text-[#86868B] line-through tabular-nums">
+                            <span className="text-[12px] text-[#66666D] line-through tabular-nums">
                               de {formatMxn(pricing.originalPrice)}
                             </span>
                             <div className="flex items-center gap-2">
@@ -628,7 +628,7 @@ export function CatalogView({
         </section>
       ) : (
         <div className="w-full bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-3">
-          <SearchX className="w-8 h-8 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+          <SearchX className="w-8 h-8 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
           <p className="text-[18px] font-semibold text-[#1D1D1F]">
             No encontramos ese repuesto
           </p>
