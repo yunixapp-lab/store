@@ -1,5 +1,6 @@
 export type AppRoute =
   | 'catalog'
+  | 'repairs'
   | 'detail'
   | 'cart'
   | 'checkout'
