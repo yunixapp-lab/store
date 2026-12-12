@@ -611,7 +611,7 @@ export default function App() {
       computedRepairTotal += repairUnitPrice * item.quantity;
     }
 
-    const pickupCity = shipping.city.trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es-MX');
+    const pickupCity = shipping.city.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-MX');
     const pickupRequested = Boolean(shipping.repairPickupReturn);
     const hasRepairService = orderItems.some((item) => item.withRepair && (item.repairUnitPrice ?? 0) > 0);
     if (pickupRequested && (!hasRepairService || !pickupCity.startsWith('tapachula'))) {
