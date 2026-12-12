@@ -65,6 +65,23 @@ function safeEqual(a: string, b: string): boolean {
   const bb = crypto.createHash('sha256').update(b).digest();
   return crypto.timingSafeEqual(aa, bb);
 }
+async function makeUniqueCode(
+  client: PoolClient,
+  intendedUserId: string,
+  codeType: 'customer_authorization' | 'supplier_delivery'
+): Promise<string> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = makeCode();
+    const existing = await client.query(
+      `SELECT id FROM authorization_codes
+       WHERE code_hash=$1 AND intended_user_id=$2 AND code_type=$3
+       AND used_at IS NULL AND revoked_at IS NULL LIMIT 1`,
+      [hashCode(candidate), intendedUserId, codeType]
+    );
+    if (!existing.rowCount) return candidate;
+  }
+  throw new Error('No se pudo generar un código único. Intenta nuevamente.');
+}
 function makeCode(): string {
   return String(crypto.randomInt(100000, 1000000));
 }
@@ -467,7 +484,7 @@ export default async function handler(req: any, res: any): Promise<void> {
             [order.id, partRequestId, supplierId, supplierAmount]
           );
         }
-        const customerCode = makeCode();
+        const customerCode = await makeUniqueCode(client, technicianId, 'customer_authorization');
         await client.query(
           `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
           [order.id, hashCode(customerCode), technicianId, user.id]
@@ -500,7 +517,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           `UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type='customer_authorization' AND used_at IS NULL AND revoked_at IS NULL`,
           [rotateCustomerCodeMatch[1]]
         );
-        const code = makeCode();
+        const code = await makeUniqueCode(client, row.assigned_technician_id, 'customer_authorization');
         await client.query(
           `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
           [rotateCustomerCodeMatch[1], hashCode(code), row.assigned_technician_id, user.id]
@@ -533,7 +550,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         let supplierCode: string | null = null;
         if (part.rowCount) {
-          supplierCode = makeCode();
+          supplierCode = await makeUniqueCode(client, part.rows[0].supplier_user_id, 'supplier_delivery');
           await client.query(`UPDATE authorization_codes SET revoked_at=now() WHERE part_request_id=$1 AND code_type='supplier_delivery' AND used_at IS NULL AND revoked_at IS NULL`, [part.rows[0].id]);
           await client.query(
             `INSERT INTO authorization_codes(repair_order_id,part_request_id,code_type,code_hash,code_ciphertext,intended_user_id,created_by,expires_at) VALUES($1,$2,'supplier_delivery',$3,$4,$5,$6,now()+interval '48 hours')`,
