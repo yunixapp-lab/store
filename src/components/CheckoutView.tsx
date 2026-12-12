@@ -95,6 +95,7 @@ export function CheckoutView({
     isSignedIn ? user.postalCode : '30700'
   );
   const [paymentMethod, setPaymentMethod] = useState<'stp' | 'card'>('stp');
+  const [repairPickupReturnSelected, setRepairPickupReturnSelected] = useState(false);
   const [cardInput, setCardInput] = useState<CardPaymentInput>({
     cardNumber: '',
     cardholderName: isSignedIn ? user.name : '',
@@ -199,6 +200,15 @@ export function CheckoutView({
     0
   );
   const merchandiseSubtotal = partsSubtotal + repairTotal;
+  const hasRepairService = resolvedLines.some((line) => line.withRepair);
+  const hasStandardMerchandise = resolvedLines.some((line) => !line.withRepair);
+  const normalizedCity = city.trim().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es-MX');
+  const isTapachulaCity = normalizedCity.startsWith('tapachula');
+  const selectedRepairPickupReturn =
+    hasRepairService && repairPickupReturnSelected && isTapachulaCity;
+  const repairPickupReturnFee = selectedRepairPickupReturn
+    ? merchandiseSubtotal > 2000 ? 0 : 100
+    : 0;
   const hasScreenItem = resolvedLines.some(
     (l) => l.product.category === 'Pantalla OLED'
   );
@@ -219,20 +229,28 @@ export function CheckoutView({
   );
 
   const requiresSellerContact =
+    hasStandardMerchandise &&
     activeDeliveryMethod === 'tapachula_1h' &&
     distanceQuote.requiresSellerContact;
 
-  const shippingCost =
+  const calculatedShippingCost =
     activeDeliveryMethod === 'express_24h'
       ? express24hQuote.costMxn
       : distanceQuote.priceMxn ?? 0;
+  const shippingCost = hasStandardMerchandise ? calculatedShippingCost : 0;
+  const total = merchandiseSubtotal + shippingCost + repairPickupReturnFee;
 
-  const total = merchandiseSubtotal + shippingCost;
-
-  const deliveryLabel =
-    activeDeliveryMethod === 'tapachula_1h'
-      ? `${storeConfig.tapachula1hLabel} (${distanceKm} km)`
-      : storeConfig.express24hLabel;
+  const standardDeliveryLabel = activeDeliveryMethod === 'tapachula_1h'
+    ? `${storeConfig.tapachula1hLabel} (${distanceKm} km)`
+    : storeConfig.express24hLabel;
+  const deliveryLabel = [
+    hasStandardMerchandise ? standardDeliveryLabel : '',
+    hasRepairService
+      ? selectedRepairPickupReturn
+        ? 'Recolección y devolución a domicilio en Tapachula'
+        : 'Reparación · entrega personal del equipo'
+      : '',
+  ].filter(Boolean).join(' · ');
 
   const sellerContactMessage = useMemo(() => {
     const itemsText = resolvedLines
@@ -272,6 +290,10 @@ export function CheckoutView({
     e.preventDefault();
     if (isAuthorizingCard || requiresSellerContact) return;
     setFormError(null);
+    if (repairPickupReturnSelected && (!hasRepairService || !isTapachulaCity)) {
+      setFormError('La recolección y devolución está disponible únicamente para reparaciones dentro de la ciudad de Tapachula.');
+      return;
+    }
 
     const trimmedName = fullName.trim();
     const trimmedPhone = phone.trim();
@@ -308,6 +330,17 @@ export function CheckoutView({
       distanceKm: activeDeliveryMethod === 'tapachula_1h' ? distanceKm : undefined,
       shippingCost,
       repairTotal,
+      repairPickupReturn: selectedRepairPickupReturn
+        ? {
+            fullName: trimmedName,
+            phone: trimmedPhone,
+            address: trimmedAddress,
+            city: trimmedCity,
+            postalCode: trimmedPostal,
+            feeMxn: repairPickupReturnFee,
+            status: 'requested',
+          }
+        : undefined,
     };
 
     if (paymentMethod === 'card') {
@@ -526,7 +559,8 @@ export function CheckoutView({
               1. Datos de envío y entrega
             </h2>
 
-            {/* Delivery Method Choice */}
+            {/* Product shipping is separate from local repair logistics. */}
+            {hasStandardMerchandise && (
             <div className="flex flex-col gap-2.5">
               <span className="text-[13px] font-medium text-[#6E6E73]">
                 Tiempo y tarifa de entrega
@@ -762,6 +796,56 @@ export function CheckoutView({
                 </div>
               )}
             </div>
+            )}
+
+            {hasRepairService && (
+              <div className="rounded-[14px] border border-[#E3D6C1] bg-[#FFFCF6] p-4 flex flex-col gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#8A673A]">Servicio local de reparaciones</p>
+                  <h3 className="mt-1 text-[16px] font-semibold text-[#24242A]">¿Quieres que recojamos y devolvamos tu celular?</h3>
+                  <p className="mt-1 text-[13px] leading-5 text-[#66666D]">Viaje redondo dentro de la ciudad de Tapachula. Tú decides si deseas agregarlo.</p>
+                </div>
+
+                {isTapachulaCity ? (
+                  <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-[12px] border p-3 transition-colors ${repairPickupReturnSelected ? 'border-[#8A1738] bg-white' : 'border-[#D9D9DE] bg-white hover:border-[#B8B8C0]'}`}>
+                    <span className="flex min-w-0 items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={repairPickupReturnSelected}
+                        onChange={(event) => {
+                          setRepairPickupReturnSelected(event.target.checked);
+                          setFormError(null);
+                        }}
+                        className="mt-1 h-4 w-4 shrink-0 accent-[#8A1738]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-semibold text-[#24242A]">Sí, quiero recolección y devolución</span>
+                        <span className="mt-1 block text-[12px] leading-5 text-[#66666D]">
+                          {merchandiseSubtotal > 2000
+                            ? 'Tu orden supera $2,000. Tapachula Store cubre los $100 como bono de cortesía.'
+                            : 'Recogemos tu celular y lo devolvemos a tu domicilio por una tarifa única de $100.'}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {merchandiseSubtotal > 2000 ? (
+                        <>
+                          <span className="block text-[11px] text-[#8A8A91] line-through">$100</span>
+                          <span className="block text-[13px] font-bold text-[#16804A]">GRATIS</span>
+                        </>
+                      ) : (
+                        <span className="block text-[14px] font-bold text-[#24242A]">$100</span>
+                      )}
+                    </span>
+                  </label>
+                ) : (
+                  <p className="rounded-[10px] bg-white px-3 py-2.5 text-[12px] leading-5 text-[#777B82]">
+                    Disponible únicamente dentro de la ciudad de Tapachula. Cambia la ciudad de entrega para consultar esta opción.
+                  </p>
+                )}
+                <p className="text-[11px] leading-5 text-[#777B82]">La recolección y el horario de devolución se coordinan contigo después de confirmar la orden.</p>
+              </div>
+            )}
 
             <div className="flex flex-col gap-4 pt-2 border-t border-[#E5E5EA]">
               <label className="flex flex-col gap-1.5">
@@ -1023,7 +1107,7 @@ export function CheckoutView({
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6E6E73]">{deliveryLabel}</span>
+                <span className="text-[#6E6E73]">{deliveryLabel || 'Entrega del equipo en el punto acordado'}</span>
                 {requiresSellerContact ? (
                   <span className="font-semibold text-[#B45309]">
                     Cotizar con vendedor
@@ -1036,6 +1120,14 @@ export function CheckoutView({
                   </span>
                 )}
               </div>
+              {selectedRepairPickupReturn && (
+                <div className="flex items-start justify-between gap-4">
+                  <span className="text-[14px] leading-5 text-[#6E6E73]">Recolección y devolución del equipo</span>
+                  <span className={`text-[14px] font-semibold ${repairPickupReturnFee === 0 ? 'text-[#16804A]' : 'text-[#1D1D1F]'}`}>
+                    {repairPickupReturnFee === 0 ? 'Bono de cortesía · $0' : formatMxn(repairPickupReturnFee)}
+                  </span>
+                </div>
+              )}
             </div>
 
             {!requiresSellerContact ? (
