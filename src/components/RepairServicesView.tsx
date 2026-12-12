@@ -188,7 +188,7 @@ export function RepairServicesView({
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#777B82]">
-                        {selected ? 'Refacción + mano de obra' : 'Disponibilidad'}
+                        {selected ? 'Precio estimado total' : 'Disponibilidad'}
                       </p>
                       <p className="mt-1 text-[27px] font-semibold tracking-[-.04em] text-[#17212B] tabular-nums">
                         {selected ? formatMxn(total) : 'Por confirmar'}
