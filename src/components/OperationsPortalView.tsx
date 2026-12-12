@@ -164,6 +164,14 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
+  const rotateCustomerCode = async (order: RepairOrder) => {
+    await run(async () => {
+      const data = await request('/api/admin/repair-orders/' + order.id + '/rotate-code-a', 'POST', {});
+      setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
+      setNotice('Se emitió un nuevo código A. El anterior quedó invalidado.');
+    });
+  };
+
   const markObligationPaid = async (obligation: Obligation) => {
     await run(async () => {
       const reference = paymentRefs[obligation.id]?.trim();
@@ -350,12 +358,15 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div><p className="font-mono text-sm font-semibold text-[#1D1D1F]">{order.order_number}</p><p className="mt-1 font-semibold text-[#1D1D1F]">{order.device_model} · {order.service_description}</p><p className="mt-1 text-sm text-[#6E6E73]">{order.customer_name} · {order.customer_email}</p></div>
                     <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-xs font-medium text-[#55555D]">{prettyStatus(order.status)}</span>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-3 xl:grid-cols-6">
                     <div><p className="text-xs text-[#777780]">Pieza cliente</p><p className="font-semibold">{mxn(order.parts_amount)}</p></div>
-                    <div><p className="text-xs text-[#777780]">Mano de obra</p><p className="font-semibold">{mxn(order.labor_amount)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Mano de obra cliente</p><p className="font-semibold">{mxn(order.labor_amount)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Pago técnico</p><p className="font-semibold">{mxn(order.technician_amount || 0)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Costo proveedor</p><p className="font-semibold">{mxn(order.supplier_amount || 0)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Margen bruto</p><p className="font-semibold">{mxn(order.gross_margin ?? Number(order.total_amount) - Number(order.technician_amount || 0) - Number(order.supplier_amount || 0))}</p></div>
                     <div><p className="text-xs text-[#777780]">Total cliente</p><p className="font-semibold">{mxn(order.total_amount)}</p></div>
-                    <div><p className="text-xs text-[#777780]">Pago cliente</p><p className="font-semibold">{order.payment_status === 'paid' ? 'Confirmado' : 'Pendiente'}</p></div>
                   </div>
+                  <p className="mt-1 text-xs text-[#6E6E73]">Pago del cliente: {order.payment_status === 'paid' ? 'Confirmado' : 'Pendiente'}</p>
                   <p className="mt-2 text-xs text-[#6E6E73]">Técnico: {order.technician_name || 'Sin asignar'} · Proveedor: {order.supplier_name || 'Sin asignar'} · Pieza: {prettyStatus(order.part_status || 'not_requested')}</p>
                   {order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && (
                     <div className="mt-3 flex flex-col gap-2 border-t border-[#E5E5EA] pt-3 sm:flex-row">
@@ -395,7 +406,11 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div className="mt-3 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3">
                       <p className="text-xs font-semibold text-[#174A7A]">Código A para entregar al cliente · visible solo durante esta sesión</p>
                       <div className="mt-1 flex items-center justify-between gap-3"><strong className="font-mono text-2xl tracking-[0.2em] text-[#1D1D1F]">{ownerCodes[order.id]}</strong><button type="button" className={secondary} onClick={() => void clipboard(ownerCodes[order.id])}>Copiar</button></div>
+                      <button type="button" className={secondary + ' mt-3 w-full'} disabled={busy} onClick={() => void rotateCustomerCode(order)}>Generar un nuevo código A</button>
                     </div>
+                  )}
+                  {order.status === 'assigned' && !ownerCodes[order.id] && (
+                    <button type="button" className={secondary + ' mt-3 w-full'} disabled={busy} onClick={() => void rotateCustomerCode(order)}>Generar código A para el cliente</button>
                   )}
                 </article>
               ))}
