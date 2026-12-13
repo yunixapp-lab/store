@@ -1784,7 +1784,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const cancelStoreOrderMatch = pathname.match(/^\\/api\\/admin\\/store\\/orders\\/([0-9a-f-]{36})\\/cancel$/i);
+    const cancelStoreOrderMatch = pathname.match(/^\/api\/admin\/store\/orders\/([0-9a-f-]{36})\/cancel$/i);
     if (cancelStoreOrderMatch && req.method === 'POST') {
       const user = await requireRole(req,res,['admin']);
       if (!user) return;
