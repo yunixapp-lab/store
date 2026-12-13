@@ -5,6 +5,7 @@ import { BackglassInventoryPanel } from './BackglassInventoryPanel';
 import { StorePricingPanel } from './StorePricingPanel';
 import { SupportCenter } from './SupportCenter';
 import { DeliveryPartnerPanel } from './DeliveryPartnerPanel';
+import { DeliveryEvidenceGallery } from './DeliveryEvidenceGallery';
 import { uploadDeliveryEvidence } from '../utils/deliveryEvidence';
 
 type StaffMember = {
@@ -912,6 +913,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                   {order.delivery_status === 'advance_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliveryAdvance(order)}>Verificar adelanto y liberar recolección</button>}
                   {order.delivery_status === 'settlement_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliverySettlement(order)}>Verificar liquidación del repartidor</button>}
                   {order.delivery_assignment_id && order.delivery_status && <p className="mt-2 text-xs text-[#6E6E73]">Repartidor: {order.delivery_partner_name || 'Pendiente'} · Etapa: {prettyStatus(order.delivery_status)}</p>}
+                  {order.delivery_assignment_id && <DeliveryEvidenceGallery assignmentId={order.delivery_assignment_id} />}
                   {ownerCodes[order.id] && (
                     <div className="mt-3 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3">
                       <p className="text-xs font-semibold text-[#174A7A]">Código A para entregar al cliente · visible solo durante esta sesión</p>
