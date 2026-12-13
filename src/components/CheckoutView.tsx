@@ -39,6 +39,7 @@ import {
   calculateUserDeliveryDistance,
 } from '../utils/shipping';
 import { RecommendationStrip } from './RecommendationStrip';
+import { catalogCartPartToProduct } from '../utils/catalogCart';
 
 interface CheckoutViewProps {
   user: UserProfile;
@@ -181,7 +182,8 @@ export function CheckoutView({
 
   const resolvedLines = items
     .map((item) => {
-      const product = products.find((p) => p.id === item.productId);
+      const product = products.find((p) => p.id === item.productId) ??
+        (item.catalogPart ? catalogCartPartToProduct(item.catalogPart, item.productId) : null);
       if (!product || !product.published || product.stock < item.quantity) {
         return null;
       }
@@ -207,6 +209,7 @@ export function CheckoutView({
       } => entry !== null
     );
 
+  const hasCatalogParts = items.some((item) => Boolean(item.catalogPart));
   const itemCount = resolvedLines.reduce((acc, l) => acc + l.quantity, 0);
   const partsSubtotal = resolvedLines.reduce(
     (acc, l) => acc + l.product.price * l.quantity,
@@ -298,7 +301,7 @@ export function CheckoutView({
     () => buildSellerContactHref(storeConfig, paymentContactMessage),
     [storeConfig, paymentContactMessage]
   );
-  const requiresCheckoutAdvisor = requiresSellerContact || conektaProviders.length === 0;
+  const requiresCheckoutAdvisor = requiresSellerContact || conektaProviders.length === 0 || hasCatalogParts;
 
   const checkoutUpsell = useMemo(
     () =>
@@ -329,6 +332,10 @@ export function CheckoutView({
     }
     if (conektaProviders.length === 0) {
       setFormError('El pago en línea todavía no está habilitado. Conekta está en preparación; contacta a un asesor para confirmar disponibilidad y coordinar tu pedido. No realices transferencias ni compartas datos de tarjeta por chat.');
+      return;
+    }
+    if (hasCatalogParts) {
+      setFormError('Las piezas seleccionadas desde el catálogo requieren que un asesor confirme existencias y proveedor. Usa la opción de WhatsApp; no se registrará ningún pedido hasta completar esa validación.');
       return;
     }
     if (!selectedConektaProvider || !conektaProviders.some(provider => provider.id === selectedConektaProvider)) {
@@ -530,6 +537,22 @@ export function CheckoutView({
           <p className="text-sm text-[#424248]">Inicia sesión o crea tu cuenta para que esta compra quede vinculada a tu historial.</p>
           <button type="button" onClick={onGoToAccount} className="min-h-10 rounded-lg bg-[#1D1D1F] px-4 text-sm font-medium text-white">Iniciar sesión</button>
         </div>
+      )}
+      {requiresCheckoutAdvisor && (
+        <section aria-label="Continuar con tu pedido" className="flex flex-col gap-3 rounded-2xl border border-[#E8D7DE] bg-white p-5 shadow-[0_5px_22px_rgba(35,20,27,.04)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#8A1738]">TU BOLSA ESTÁ LISTA</p>
+            <h2 className="mt-1 text-base font-semibold text-[#25252B]">Confirma los detalles antes de pagar</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#68656B]">
+              {hasCatalogParts
+                ? 'Las piezas del catálogo requieren confirmar existencia, proveedor y compatibilidad. Un asesor revisará tu selección y te indicará cómo continuar.'
+                : 'Los pagos en línea todavía no están habilitados. Un asesor puede confirmar disponibilidad, precio final y las opciones disponibles para continuar.'}
+            </p>
+          </div>
+          <a href={paymentContactHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-xs font-semibold text-white hover:bg-[#72132E]">
+            <MessageCircle className="h-4 w-4" aria-hidden="true"/> Solicitar confirmación por WhatsApp
+          </a>
+        </section>
       )}
       <form
         onSubmit={handleSubmit}
@@ -928,7 +951,7 @@ export function CheckoutView({
               </p>
             </div>
 
-            {conektaProviders.length > 0 ? (
+            {conektaProviders.length > 0 && !hasCatalogParts ? (
               <div className="rounded-[12px] border border-[#D2D2D7] bg-white p-4">
                 <div className="flex items-start gap-3">
                   <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#0071E3]" strokeWidth={1.75} aria-hidden="true" />
@@ -957,7 +980,9 @@ export function CheckoutView({
             ) : (
               <div className="rounded-[14px] border border-[#E8C98E] bg-[#FFF8E8] p-4">
                 <p className="text-[14px] font-semibold text-[#704B17]">Los pagos en línea todavía no están habilitados.</p>
-                <p className="mt-2 text-[13px] leading-6 text-[#704B17]">La integración con Conekta aún no está activa en esta tienda. Por ahora no se aceptan pagos con tarjeta ni transferencias desde este checkout, y no se generará ninguna ficha bancaria. Contacta a un asesor para confirmar existencias, precio final y cómo continuar.</p>
+                <p className="mt-2 text-[13px] leading-6 text-[#704B17]">{hasCatalogParts
+                  ? 'Tu selección contiene piezas del catálogo compartido. Antes de aceptar un pedido se debe confirmar disponibilidad real, asignar proveedor y validar compatibilidad. El precio que ves es el precio público, nunca el costo del proveedor.'
+                  : 'La integración con Conekta aún no está activa en esta tienda. Por ahora no se aceptan pagos con tarjeta ni transferencias desde este checkout, y no se generará ninguna ficha bancaria. Contacta a un asesor para confirmar existencias, precio final y cómo continuar.'}</p>
                 <p className="mt-2 text-[11px] leading-5 text-[#704B17]">Nunca compartas números completos de tarjeta, CVV, contraseñas ni códigos de seguridad por chat.</p>
                 <a href={paymentContactHref} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#17212B] px-5 text-[13px] font-semibold text-white hover:bg-[#263747]">
                   <MessageCircle className="h-4 w-4" aria-hidden="true" /> Contactar a un asesor
