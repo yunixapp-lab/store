@@ -766,7 +766,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         return { paid:true,orderNumber:order.order_number };
       });
-      if ('error' in result) { fail(res,409,result.error); return; }
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
       send(res,200,result);
       return;
     }
