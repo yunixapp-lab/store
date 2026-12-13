@@ -109,5 +109,6 @@
       "source": "/:path((?!api/).*)",
       "destination": "/"
     }
-  ]
+  ],
+  "ignoreCommand": "if [ \"$VERCEL_GIT_COMMIT_REF\" = \"concept/tapachula-store-local\" ]; then echo \"Skipping automatic deployments from the development branch\"; exit 0; else exit 1; fi"
 }
