@@ -659,15 +659,17 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">Reputación de servicio</p>
                       {Number(s.rating_count || 0) > 0 ? (
-                        <div className="mt-1 flex items-baseline gap-2">
-                          <strong className="text-xl tabular-nums text-[#1D1D1F]">{Number(s.average_rating).toFixed(2)} / 5</strong>
-                          <span className="text-xs text-[#6E6E73]">{s.rating_count} evaluaciones</span>
-                        </div>
-                        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-[#55555D]">
-                          <span>Calidad: {Number(s.workmanship_rating || 0).toFixed(1)}/5</span>
-                          <span>Limpieza: {Number(s.cleanliness_rating || 0).toFixed(1)}/5</span>
-                          <span>Presentación: {Number(s.presentation_rating || 0).toFixed(1)}/5</span>
-                          <span>Comunicación: {Number(s.communication_rating || 0).toFixed(1)}/5</span>
+                        <div>
+                          <div className="mt-1 flex items-baseline gap-2">
+                            <strong className="text-xl tabular-nums text-[#1D1D1F]">{Number(s.average_rating).toFixed(2)} / 5</strong>
+                            <span className="text-xs text-[#6E6E73]">{s.rating_count} evaluaciones</span>
+                          </div>
+                          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-[#55555D]">
+                            <span>Calidad: {Number(s.workmanship_rating || 0).toFixed(1)}/5</span>
+                            <span>Limpieza: {Number(s.cleanliness_rating || 0).toFixed(1)}/5</span>
+                            <span>Presentación: {Number(s.presentation_rating || 0).toFixed(1)}/5</span>
+                            <span>Comunicación: {Number(s.communication_rating || 0).toFixed(1)}/5</span>
+                          </div>
                         </div>
                       ) : <p className="mt-1 text-sm text-[#6E6E73]">Aún sin evaluaciones de clientes</p>}
                     </div>
