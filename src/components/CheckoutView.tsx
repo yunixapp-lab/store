@@ -328,6 +328,7 @@ export function CheckoutView({
     () => buildSellerContactHref(storeConfig, catalogQuoteMessage),
     [storeConfig, catalogQuoteMessage]
   );
+  const hasWhatsappContact = storeConfig.sellerWhatsappNumber.replace(/\D/g, '').length >= 10;
   const requiresCheckoutAdvisor = requiresSellerContact || conektaProviders.length === 0 || hasCatalogParts;
 
   const checkoutUpsell = useMemo(
@@ -578,7 +579,7 @@ export function CheckoutView({
               rel="noopener noreferrer"
               className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-sm font-semibold text-white transition hover:bg-[#72132E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738] focus-visible:ring-offset-2"
             >
-              <MessageCircle className="h-4 w-4"/> Solicitar confirmación por WhatsApp
+              <MessageCircle className="h-4 w-4"/> {hasWhatsappContact ? 'Solicitar confirmación por WhatsApp' : 'Llamar a un asesor'}
             </a>
             <button
               type="button"
