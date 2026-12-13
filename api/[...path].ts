@@ -625,7 +625,10 @@ export default async function handler(req: any, res: any): Promise<void> {
           FROM account_history_entries h LEFT JOIN app_users u ON u.id=h.subject_user_id
           ${where} ORDER BY h.occurred_at DESC LIMIT 200`, [...values,isAdminRoute])
       ]);
-      send(res, 200, { summary: summary.rows[0], entries: entries.rows, scope: isAdminRoute ? 'admin' : 'self' });
+      const accounts = isAdminRoute ? await pool.query(
+        `SELECT id,full_name,email,role FROM app_users WHERE role IN ('customer','technician','supplier') ORDER BY role,full_name LIMIT 1000`
+      ) : { rows: [] };
+      send(res, 200, { summary: summary.rows[0], entries: entries.rows, accounts: accounts.rows, scope: isAdminRoute ? 'admin' : 'self' });
       return;
     }
 
