@@ -406,7 +406,7 @@ export function RepairServicesView({
                       <p className="mt-1 text-[27px] font-semibold tracking-[-.04em] text-[#17212B] tabular-nums">{estimatedTotal === null ? 'Por confirmar' : formatMxn(estimatedTotal)}</p>
                     </div>
                     {isScreenService
-                      ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">{screenOptions.filter(option => option.available).length} variantes disponibles</p>
+                      ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">{screenOptions.filter(option => option.available && option.priceConfigured && option.salePrice !== null).length} variantes disponibles</p>
                       : selected && <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(selected.price)}<br />Instalación {formatMxn(storeConfig.repairPricesByCategory[service.category] ?? 0)}</p>}
                   </div>
                   <button
@@ -566,9 +566,9 @@ export function RepairServicesView({
                       <p className="mt-2 text-[13px] leading-6 text-[#5B665D]">{chosenOffer.description}</p>
                       <div className="mt-4 border-t border-[#DDE9DF] pt-3">
                         <p className="text-[12px] font-semibold text-[#5B665D]">{SCREEN_TECHNOLOGY_LABELS[chosenOffer.screenType]} · {selectedScreenModel}</p>
-                        <div className="mt-2 flex items-center justify-between text-[13px] text-[#5B665D]"><span>Refacción</span><span>{formatMxn(chosenOffer.salePrice)}</span></div>
+                        <div className="mt-2 flex items-center justify-between text-[13px] text-[#5B665D]"><span>Refacción</span><span>{formatMxn(chosenOffer.salePrice ?? 0)}</span></div>
                         <div className="mt-1 flex items-center justify-between text-[13px] text-[#5B665D]"><span>Instalación</span><span>{formatMxn(labor)}</span></div>
-                        <div className="mt-2 flex items-center justify-between border-t border-[#DDE9DF] pt-2 text-[15px] font-bold text-[#17212B]"><span>Total estimado</span><span>{formatMxn(chosenOffer.salePrice + labor)}</span></div>
+                        <div className="mt-2 flex items-center justify-between border-t border-[#DDE9DF] pt-2 text-[15px] font-bold text-[#17212B]"><span>Total estimado</span><span>{formatMxn((chosenOffer.salePrice ?? 0) + labor)}</span></div>
                       </div>
                       <p className="mt-3 text-[11px] leading-5 text-[#5B665D]">La cotización es preliminar. La revisión física confirmará la compatibilidad y el estado general del equipo.</p>
                       <button type="button" onClick={handleAcceptRecommendation} className="mt-4 min-h-12 w-full rounded-full bg-[#17212B] px-5 text-[14px] font-semibold text-white hover:bg-[#263747]">
