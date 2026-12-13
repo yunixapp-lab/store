@@ -12,6 +12,7 @@
 - Privacidad: https://reparacelstore.vercel.app/aviso-de-privacidad
 - API pública de descubrimiento: https://reparacelstore.vercel.app/api/agents/v1/catalog
 - Perfil de capacidades para agentes: https://reparacelstore.vercel.app/api/agents/v1/manifest
+- Contrato OpenAPI: https://reparacelstore.vercel.app/agent-api.openapi.yaml
 
 ## Qué ofrece
 - Refacciones y componentes para iPhone.
