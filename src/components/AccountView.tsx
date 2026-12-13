@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Landmark,
   Loader2,
   Lock,
@@ -16,7 +14,6 @@ import {
   Truck,
   UserCheck,
   UserPlus,
-  Wrench,
 } from 'lucide-react';
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
@@ -954,7 +951,7 @@ export function AccountView({
           )}
         </section>
       </div>
-      {session?.role === 'customer' && <SupportCenter session={session} orders={orders} />}
+      {session?.role === 'customer' && <SupportCenter session={session} orders={orders} defaultPhone={user.phone} />}
       <CustomerRepairOrders session={session} />
       {session?.role === 'customer' && <AccountHistoryPanel session={session} />}
     </div>
