@@ -115,7 +115,7 @@ export function StorefrontView({
               Refacciones <span className="text-[#66666D]">para iPhone.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-[16px] leading-7 text-[#626269] sm:text-[18px]">
-              Compra pantallas, baterías, tapas traseras y accesorios compatibles con iPhone. Puedes adquirir únicamente la refacción o solicitar instalación; la disponibilidad y el costo se confirman antes de aceptar el pedido.
+              Explora piezas y refacciones compatibles con tu modelo de iPhone. Cada opción muestra su precio y existencia publicados; la instalación aparece únicamente cuando su servicio y tarifa están configurados.
             </p>
             <p className="mt-3 max-w-2xl text-[12px] leading-5 text-[#777780]">Tapachula Store es una tienda y servicio técnico independiente. No somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple.</p>
           </div>
@@ -126,6 +126,16 @@ export function StorefrontView({
         </div>
       </section>
 
+      <LivePartsCatalog
+        searchTerm={searchTerm}
+        onSearchChange={onSearchChange}
+        whatsappNumber={storeConfig.sellerWhatsappNumber}
+        cartItems={cartItems}
+        onAddToCart={onAddCatalogPart}
+        onGoToCart={onGoToCart}
+      />
+
+      {featured.length > 0 && (
       <section className="pt-11 sm:pt-14" aria-labelledby="featured-heading">
         <div className="mb-5 flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -230,6 +240,7 @@ export function StorefrontView({
           })}
         </div>
       </section>
+      )}
 
       <section
         className="mt-10 overflow-hidden rounded-[28px] bg-[#050505] px-5 py-8 text-white sm:mt-14 sm:px-8 sm:py-10 lg:px-12 lg:py-12"
@@ -265,14 +276,7 @@ export function StorefrontView({
         </div>
       </section>
 
-      <LivePartsCatalog
-        searchTerm={searchTerm}
-        onSearchChange={onSearchChange}
-        whatsappNumber={storeConfig.sellerWhatsappNumber}
-        cartItems={cartItems}
-        onAddToCart={onAddCatalogPart}
-        onGoToCart={onGoToCart}
-      />
+
 
       <section className="pt-12" aria-labelledby="apple-showcase-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
