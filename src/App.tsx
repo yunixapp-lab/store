@@ -28,6 +28,7 @@ import {
   OrderStatus,
   Product,
   RepairPickupReturnStatus,
+  RepairAssessment,
   ShippingDeliveryMethod,
   ShippingInfo,
   StoreConfig,
@@ -488,7 +489,8 @@ export default function App() {
   const handleAddToCart = (
     productId: string,
     quantity = 1,
-    withRepair = false
+    withRepair = false,
+    repairAssessment?: RepairAssessment
   ): boolean => {
     const product = products.find((p) => p.id === productId);
     if (!product || !product.published || product.stock <= 0 || quantity <= 0) {
@@ -512,6 +514,7 @@ export default function App() {
                 ...item,
                 quantity: Math.min(product.stock, item.quantity + qtyToAdd),
                 withRepair: Boolean(item.withRepair || withRepair),
+                repairAssessment: repairAssessment ?? item.repairAssessment,
               }
             : item
         );
@@ -522,6 +525,7 @@ export default function App() {
           productId,
           quantity: qtyToAdd,
           withRepair: Boolean(withRepair),
+          repairAssessment,
         },
       ];
     });
@@ -543,7 +547,11 @@ export default function App() {
     setCart((prev) =>
       prev.map((item) =>
         item.productId === productId
-          ? { ...item, withRepair: !item.withRepair }
+          ? {
+              ...item,
+              withRepair: !item.withRepair,
+              repairAssessment: item.withRepair ? undefined : item.repairAssessment,
+            }
           : item
       )
     );
@@ -610,6 +618,7 @@ export default function App() {
         unitPrice: product.price,
         withRepair: repairUnitPrice > 0,
         repairUnitPrice,
+        repairAssessment: item.repairAssessment,
       });
 
       orderTotal += (product.price + repairUnitPrice) * item.quantity;
