@@ -1426,8 +1426,8 @@ export default async function handler(req: any, res: any): Promise<void> {
                  WHERE p.id=$1 AND p.status<>'archived' AND l.published=true AND l.sale_price>0
                    AND i.is_active=true AND i.quantity >= $2
                  ORDER BY i.supplier_cost ASC,i.updated_at ASC
-                 FOR UPDATE OF i SKIP LOCKED
-                 LIMIT 1`,
+                 LIMIT 1
+                 FOR UPDATE OF i SKIP LOCKED`,
                 [catalogProductId,quantity]
               );
               if (!result.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
@@ -1449,8 +1449,8 @@ export default async function handler(req: any, res: any): Promise<void> {
                  WHERE p.id=$1 AND p.status<>'archived' AND l.published=true AND l.sale_price>0
                    AND i.is_active=true AND i.quantity >= $2
                  ORDER BY i.supplier_cost ASC,i.updated_at ASC
-                 FOR UPDATE OF i SKIP LOCKED
-                 LIMIT 1`,
+                 LIMIT 1
+                 FOR UPDATE OF i SKIP LOCKED`,
                 [catalogProductId,quantity]
               );
               if (!result.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
@@ -1470,8 +1470,8 @@ export default async function handler(req: any, res: any): Promise<void> {
                  WHERE p.id=$1 AND p.status<>'archived' AND l.published=true AND l.sale_price>0
                    AND i.is_active=true AND i.quantity >= $2
                  ORDER BY i.supplier_cost ASC,i.updated_at ASC
-                 FOR UPDATE OF i SKIP LOCKED
-                 LIMIT 1`,
+                 LIMIT 1
+                 FOR UPDATE OF i SKIP LOCKED`,
                 [catalogProductId,quantity]
               );
               if (!result.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
@@ -1581,7 +1581,7 @@ export default async function handler(req: any, res: any): Promise<void> {
              ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
             [row.id,p.product_id,p.product_name || p.name,p.category,line.quantity,p.unit_price,line.repairUnitPrice,
               p.supplier_user_id || null,p.supplier_inventory_id || null,Number(p.supplier_unit_cost || 0),line.lineTotal,
-              p.screen_product_id || p.screen_product_id === null ? p.screen_product_id : null,
+              p.screen_product_id || null,
               p.battery_product_id || null,p.backglass_product_id || null,
               p.battery_supplier_inventory_id || null,p.backglass_supplier_inventory_id || null]
           );
@@ -1656,12 +1656,12 @@ export default async function handler(req: any, res: any): Promise<void> {
                 `UPDATE store_catalog_products p
                  SET stock=p.stock+l.quantity,updated_at=now()
                  FROM store_order_lines l WHERE l.order_id=$1 AND l.product_id=p.product_id
-                   AND l.screen_product_id IS NULL AND l.battery_product_id IS NULL AND l.backglass_product_id IS NULL`,
+                   AND l.product_id NOT LIKE 'catalog-screen-%' AND l.product_id NOT LIKE 'catalog-battery-%' AND l.product_id NOT LIKE 'catalog-backglass-%'`,
                 [order.recordId]
               );
               await client.query(
                 `UPDATE supplier_screen_inventory i SET quantity=i.quantity+l.quantity,updated_at=now()
-                 FROM store_order_lines l WHERE l.order_id=$1 AND l.supplier_inventory_id=i.id AND l.screen_product_id IS NOT NULL`,
+                 FROM store_order_lines l WHERE l.order_id=$1 AND l.supplier_inventory_id=i.id AND l.product_id LIKE 'catalog-screen-%'`,
                 [order.recordId]
               );
               await client.query(
@@ -1822,9 +1822,9 @@ export default async function handler(req: any, res: any): Promise<void> {
            SET stock=p.stock+l.quantity,updated_at=now()
            FROM store_order_lines l
            WHERE l.order_id=$1 AND l.product_id=p.product_id
-             AND l.screen_product_id IS NULL
-             AND l.battery_product_id IS NULL
-             AND l.backglass_product_id IS NULL`,
+             AND l.product_id NOT LIKE 'catalog-screen-%'
+             AND l.product_id NOT LIKE 'catalog-battery-%'
+             AND l.product_id NOT LIKE 'catalog-backglass-%'`,
           [cancelStoreOrderMatch[1]]
         );
         await client.query(
@@ -1988,8 +1988,10 @@ export default async function handler(req: any, res: any): Promise<void> {
           pool.query(
             `SELECT o.id,o.order_number,o.customer_name,o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,o.payment_status,o.order_status,o.created_at,
                     COALESCE(sum(l.supplier_unit_cost*l.quantity),0) AS supplier_cost,
-                    COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL),false) AS supplier_cost_recorded,
-                    CASE WHEN bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL)
+                    COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND
+                      (l.supplier_inventory_id IS NOT NULL OR l.battery_supplier_inventory_id IS NOT NULL OR l.backglass_supplier_inventory_id IS NOT NULL)),false) AS supplier_cost_recorded,
+                    CASE WHEN bool_and(l.supplier_user_id IS NOT NULL AND
+                      (l.supplier_inventory_id IS NOT NULL OR l.battery_supplier_inventory_id IS NOT NULL OR l.backglass_supplier_inventory_id IS NOT NULL))
                       THEN sum((l.unit_price+l.repair_unit_price-l.supplier_unit_cost)*l.quantity) END AS gross_margin,
                     COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'lineTotal',l.line_total,'screenProductId',l.screen_product_id)) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
              FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
