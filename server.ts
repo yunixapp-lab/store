@@ -29,6 +29,31 @@ async function startServer(): Promise<void> {
 
   const app = express();
   app.disable('x-powered-by');
+  const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
+  app.set('trust proxy', Number.isInteger(trustProxyHops) && trustProxyHops > 0 ? trustProxyHops : 0);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; upgrade-insecure-requests"
+    );
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (
+      req.path === '/api' || req.path.startsWith('/api/') ||
+      ['/cuenta','/admin','/carrito','/checkout','/envio','/pago-stp','/pago-conekta'].includes(req.path)
+    ) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+    if (['/cuenta','/admin','/carrito','/checkout','/envio','/pago-stp','/pago-conekta'].includes(req.path)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    }
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/iphone-image/:model', async (req: Request, res: Response) => {
@@ -66,7 +91,7 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
       const indexFile = path.join(distDir, 'index.html');
@@ -78,8 +103,9 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(port, '127.0.0.1', () => {
-    console.log(`Tapachula Store local: http://localhost:${port}`);
+  const host = process.env.HOST || '0.0.0.0';
+  app.listen(port, host, () => {
+    console.log(`Tapachula Store server listening on ${host}:${port}`);
     if (process.env.DATABASE_URL) {
       console.log('API: Neon habilitado; usa la misma API y permisos del entorno remoto.');
     } else {
