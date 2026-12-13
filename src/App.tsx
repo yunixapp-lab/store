@@ -1203,7 +1203,7 @@ export default function App() {
               </>
             )}
 
-            {route === 'account' && (authSession?.role === 'technician' || authSession?.role === 'supplier') && (
+            {route === 'account' && (authSession?.role === 'technician' || authSession?.role === 'supplier' || authSession?.role === 'delivery_partner') && (
               <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
             )}
 
