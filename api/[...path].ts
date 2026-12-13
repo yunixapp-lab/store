@@ -1118,7 +1118,6 @@ export default async function handler(req: any, res: any): Promise<void> {
         ]);
         send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows });
         return;
-        return;
       }
 
       const result = await pool.query(
