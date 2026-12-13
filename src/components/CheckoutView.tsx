@@ -358,18 +358,6 @@ export function CheckoutView({
       setFormError('Inicia sesión o crea tu cuenta antes de confirmar el pedido. Así podremos asociar tus compras a tu historial privado.');
       return;
     }
-    if (conektaProviders.length === 0) {
-      setFormError('El pago en línea todavía no está habilitado. Conekta está en preparación; contacta a un asesor para confirmar disponibilidad y coordinar tu pedido. No realices transferencias ni compartas datos de tarjeta por chat.');
-      return;
-    }
-    if (hasCatalogParts) {
-      setFormError('Las piezas seleccionadas desde el catálogo requieren que un asesor confirme existencias y proveedor. Usa la opción de WhatsApp; no se registrará ningún pedido hasta completar esa validación.');
-      return;
-    }
-    if (!selectedConektaProvider || !conektaProviders.some(provider => provider.id === selectedConektaProvider)) {
-      setFormError('Selecciona un proveedor de financiamiento disponible.');
-      return;
-    }
     if (repairPickupReturnSelected && (!hasRepairService || !isTapachulaCity)) {
       setFormError('La recolección y devolución está disponible únicamente para reparaciones dentro de la ciudad de Tapachula.');
       return;
@@ -401,8 +389,7 @@ export function CheckoutView({
     try {
       const result = await onConfirmOrder({
         ...baseShipping,
-        paymentMethod: 'conekta_bnpl',
-        conektaProvider: selectedConektaProvider as ConektaBnplProvider,
+        paymentMethod: 'stp',
       });
       if (result.error || !result.order) {
         setFormError(result.error || 'No se pudo guardar tu pedido. Intenta nuevamente.');
@@ -431,7 +418,7 @@ export function CheckoutView({
             <Clock className="w-8 h-8 text-[#55555D]" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#15803D]">
-            Pedido registrado · pago pendiente
+            Pedido registrado · transferencia pendiente
           </span>
           <h1 className="font-headline text-[26px] font-bold text-[#1D1D1F] tracking-[-0.022em]">
             Tu pedido está registrado
@@ -440,7 +427,7 @@ export function CheckoutView({
             Tu pedido{' '}
             <span className="font-mono text-[14px] font-semibold text-[#1D1D1F]">#{confirmedOrder.id}</span>{' '}
             por <strong className="font-semibold text-[#1D1D1F] tabular-nums">{formatMxn(confirmedOrder.total)}</strong>{' '}
-            quedó guardado. El pago sigue pendiente y no se marcará como compra hasta que Tapachula Store confirme el abono. Modalidad: {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
+            quedó guardado con pago pendiente. No realices la transferencia hasta recibir las instrucciones bancarias oficiales de Tapachula Store. La compra se confirmará cuando el administrador verifique el abono. Modalidad: {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
           </p>
         </div>
 
@@ -502,95 +489,6 @@ export function CheckoutView({
           </button>
         </div>
       </section>
-    );
-  }
-
-  if (hasCatalogParts) {
-    return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
-        <header className="flex flex-col gap-3 border-b border-[#E5E5EA] pb-5">
-          <button
-            type="button"
-            onClick={onBackToCart}
-            className="inline-flex min-h-10 w-fit items-center gap-2 rounded-full px-3 text-sm font-semibold text-[#66666D] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738]"
-          >
-            <ArrowLeft className="h-4 w-4"/> Volver a mi bolsa
-          </button>
-          <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-[#8A1738]">REVISIÓN DE TU SELECCIÓN · PASO 2 DE 3</p>
-          <h1 className="text-2xl font-semibold tracking-[-.035em] text-[#25252B] sm:text-3xl">Tu selección está lista para confirmar.</h1>
-          <p className="max-w-2xl text-sm leading-6 text-[#68656B]">
-            Revisamos contigo las piezas elegidas antes de registrar un pedido. Un asesor confirmará existencia real, compatibilidad y proveedor.
-          </p>
-          <ol aria-label="Avance de compra" className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#6F6A70]">
-            <li className="inline-flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#16804A] text-white"><CheckCircle2 className="h-4 w-4"/></span> Selección</li>
-            <li aria-hidden="true" className="text-[#C7C2C6]">—</li>
-            <li className="inline-flex items-center gap-2 text-[#8A1738]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#8A1738] text-white">2</span> Confirmación</li>
-            <li aria-hidden="true" className="text-[#C7C2C6]">—</li>
-            <li className="inline-flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F0EEF0]">3</span> Pedido y pago</li>
-          </ol>
-        </header>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <section aria-label="Piezas seleccionadas" className="flex flex-col gap-3">
-            {resolvedLines.map((line) => {
-              const cartEntry = items.find((item) => item.productId === line.product.id);
-              const part = cartEntry?.catalogPart;
-              return (
-                <article key={line.product.id} className="flex items-center gap-3 rounded-2xl border border-[#E6E1E4] bg-white p-3 sm:gap-4 sm:p-4">
-                  <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F5F5F7] p-2">
-                    {line.product.gallery[0]?.src ? (
-                      <img src={line.product.gallery[0].src} alt={line.product.name} loading="lazy" decoding="async" className="h-full w-full object-contain"/>
-                    ) : (
-                      <ShoppingBag className="h-7 w-7 text-[#9B969B]"/>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-sm font-semibold leading-5 text-[#25252B]">{line.product.name}</h2>
-                    <p className="mt-1 text-xs leading-5 text-[#777078]">
-                      {part ? part.deviceModel + ' · ' + part.variant : line.product.deviceModel || line.product.series || 'Refacción'}
-                      {line.withRepair ? ' · Instalación solicitada' : ''}
-                    </p>
-                    <p className="mt-1 text-xs font-semibold tabular-nums text-[#25252B]">
-                      {line.quantity} × {formatMxn(line.product.price)} = {formatMxn(line.product.price * line.quantity)}
-                    </p>
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-
-          <aside className="h-fit rounded-2xl border border-[#E7D8DE] bg-white p-5 shadow-[0_8px_28px_rgba(34,22,27,.045)]">
-            <div className="flex items-center gap-2 text-[#16804A]">
-              <CheckCircle2 className="h-5 w-5"/>
-              <span className="text-xs font-semibold">Selección guardada en tu bolsa</span>
-            </div>
-            <h2 className="mt-3 text-lg font-semibold text-[#25252B]">Resumen</h2>
-            <div className="mt-4 flex flex-col gap-2 border-b border-[#ECE8EA] pb-4 text-sm">
-              <div className="flex items-center justify-between gap-3"><span className="text-[#6E6870]">Piezas</span><strong className="tabular-nums text-[#25252B]">{formatMxn(partsSubtotal)}</strong></div>
-              {repairTotal > 0 && <div className="flex items-center justify-between gap-3"><span className="text-[#6E6870]">Instalación estimada</span><strong className="tabular-nums text-[#25252B]">{formatMxn(repairTotal)}</strong></div>}
-              <div className="flex items-center justify-between gap-3 pt-2"><span className="font-semibold text-[#25252B]">Estimado antes de entrega</span><strong className="tabular-nums text-[#25252B]">{formatMxn(merchandiseSubtotal)}</strong></div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-[#6F6870]">
-              No es un pedido confirmado ni un cobro. El costo de entrega y la disponibilidad final se confirman contigo.
-            </p>
-            <a
-              href={catalogQuoteHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-sm font-semibold text-white transition hover:bg-[#72132E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738] focus-visible:ring-offset-2"
-            >
-              <MessageCircle className="h-4 w-4"/> {hasWhatsappContact ? 'Solicitar confirmación por WhatsApp' : 'Llamar a un asesor'}
-            </a>
-            <button
-              type="button"
-              onClick={onGoToCatalog}
-              className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-[#DAD4D8] px-5 text-sm font-semibold text-[#5F5960] hover:bg-[#F8F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738]"
-            >
-              Seguir explorando piezas
-            </button>
-          </aside>
-        </div>
-      </div>
     );
   }
 
@@ -1054,58 +952,33 @@ export function CheckoutView({
             <a href="/aviso-de-privacidad" className="font-semibold text-[#155E9A] underline underline-offset-2">aviso de privacidad</a>.
           </p>
 
-          {/* 2. Conekta: mostrar únicamente opciones confirmadas por el servidor */}
+          {/* 2. Pago por transferencia manual: el servidor conserva el pedido pendiente. */}
           <section
-            aria-label="2. Método de pago"
+            aria-label="2. Pago por transferencia bancaria"
             className="bg-white rounded-[18px] p-6 flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-1">
               <h2 className="font-headline text-[20px] font-semibold text-[#1D1D1F]">
-                2. Pago seguro
+                2. Pago por transferencia
               </h2>
-              <p className="text-[14px] text-[#6E6E73]">
-                Solo mostraremos métodos que el servidor confirme como activos para esta cuenta.
+              <p className="text-[14px] leading-6 text-[#6E6E73]">
+                Puedes registrar tu pedido ahora y pagar por transferencia cuando Tapachula Store te comparta las instrucciones oficiales.
               </p>
             </div>
-
-            {conektaProviders.length > 0 && !hasCatalogParts ? (
-              <div className="rounded-[12px] border border-[#D2D2D7] bg-white p-4">
-                <div className="flex items-start gap-3">
-                  <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#0071E3]" strokeWidth={1.75} aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-[15px] font-semibold text-[#1D1D1F]">Financiamiento disponible mediante Conekta</h3>
-                    <p className="mt-1 text-[12px] leading-5 text-[#6E6E73]">Selecciona únicamente una de las opciones que aparece habilitada por el servidor. La aprobación, los plazos y las condiciones dependen del proveedor.</p>
-                  </div>
+            <div className="rounded-[14px] border border-[#D7E5F3] bg-[#F4F8FC] p-4">
+              <div className="flex items-start gap-3">
+                <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#27649A]" aria-hidden="true" />
+                <div>
+                  <p className="text-[14px] font-semibold text-[#244C70]">Tu pedido quedará pendiente de pago</p>
+                  <p className="mt-1 text-[13px] leading-6 text-[#45627D]">
+                    No se realizará ningún cargo. No transfieras dinero hasta recibir de Tapachula Store los datos bancarios y la referencia correspondiente. El pedido pasará a preparación únicamente después de que el administrador verifique el abono.
+                  </p>
                 </div>
-                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {conektaProviders.map(provider => (
-                    <label key={provider.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors ${selectedConektaProvider === provider.id ? 'border-[#0071E3] bg-[#F0F7FF] text-[#1D1D1F]' : 'border-[#E5E5EA] text-[#55555D]'}`}>
-                      <input
-                        type="radio"
-                        name="conekta_provider"
-                        value={provider.id}
-                        checked={selectedConektaProvider === provider.id}
-                        onChange={() => setSelectedConektaProvider(provider.id)}
-                        className="h-4 w-4 accent-[#0071E3]"
-                      />
-                      <span>{provider.label}</span>
-                    </label>
-                  ))}
-                </div>
-                <p className="mt-3 text-[11px] leading-5 text-[#6E6E73]">El pago se realiza dentro del flujo seguro del proveedor. No compartas por chat números de tarjeta, CVV, contraseñas ni códigos de verificación.</p>
               </div>
-            ) : (
-              <div className="rounded-[14px] border border-[#E8C98E] bg-[#FFF8E8] p-4">
-                <p className="text-[14px] font-semibold text-[#704B17]">Los pagos en línea todavía no están habilitados.</p>
-                <p className="mt-2 text-[13px] leading-6 text-[#704B17]">{hasCatalogParts
-                  ? 'Tu selección contiene piezas del catálogo compartido. Antes de aceptar un pedido se debe confirmar disponibilidad real, asignar proveedor y validar compatibilidad. El precio que ves es el precio público, nunca el costo del proveedor.'
-                  : 'La integración con Conekta aún no está activa en esta tienda. Por ahora no se aceptan pagos con tarjeta ni transferencias desde este checkout, y no se generará ninguna ficha bancaria. Contacta a un asesor para confirmar existencias, precio final y cómo continuar.'}</p>
-                <p className="mt-2 text-[11px] leading-5 text-[#704B17]">Nunca compartas números completos de tarjeta, CVV, contraseñas ni códigos de seguridad por chat.</p>
-                <a href={paymentContactHref} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#17212B] px-5 text-[13px] font-semibold text-white hover:bg-[#263747]">
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" /> Contactar a un asesor
-                </a>
-              </div>
-            )}
+            </div>
+            <p className="text-[11px] leading-5 text-[#777780]">
+              Por seguridad, no solicitamos datos de tarjeta, CVV, contraseñas ni códigos de verificación por WhatsApp o teléfono.
+            </p>
           </section>
         </div>
 
@@ -1252,7 +1125,7 @@ export function CheckoutView({
                 ) : (
                   <>
                     <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Continuar con Conekta · {formatMxn(total)}</span>
+                    <span>Registrar pedido · {formatMxn(total)}</span>
                   </>
                 )}
               </button>
