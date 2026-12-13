@@ -348,46 +348,51 @@ export function RepairServicesView({
             </div>
 
             <div className="px-5 py-5 sm:px-7 sm:py-6">
-              <div className="mb-5 h-1 overflow-hidden rounded-full bg-[#ECEEF1]">
-                <div className="h-full rounded-full bg-[#17212B] transition-all" style={{ width: (((surveyStep + 1) / 3) * 100) + '%' }} />
-              </div>
+              {surveyStep < 3 && (
+                <>
+                  <div className="mb-5 h-1 overflow-hidden rounded-full bg-[#ECEEF1]">
+                    <div className="h-full rounded-full bg-[#17212B] transition-all" style={{ width: (((surveyStep + 1) / 3) * 100) + '%' }} />
+                  </div>
 
-              <p className="text-[11px] font-semibold uppercase tracking-[.12em] text-[#8A6A3F]">Pregunta {surveyStep + 1} de 3</p>
-              <h3 className="mt-2 text-[21px] font-semibold leading-tight tracking-[-.035em] text-[#17212B]">{SCREEN_SURVEY[surveyStep].title}</h3>
-              <p className="mt-2 text-[13px] leading-6 text-[#737780]">{SCREEN_SURVEY[surveyStep].helper}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[.12em] text-[#8A6A3F]">Pregunta {surveyStep + 1} de 3</p>
+                  <h3 className="mt-2 text-[21px] font-semibold leading-tight tracking-[-.035em] text-[#17212B]">{SCREEN_SURVEY[Math.min(surveyStep, 2)].title}</h3>
+                  <p className="mt-2 text-[13px] leading-6 text-[#737780]">{SCREEN_SURVEY[Math.min(surveyStep, 2)].helper}</p>
 
-              <div className="mt-5 grid gap-2">
-                {SCREEN_SURVEY[surveyStep].options.map((option) => {
-                  const active = surveyAnswers[SCREEN_SURVEY[surveyStep].key] === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSurveyAnswers((current) => ({ ...current, [SCREEN_SURVEY[surveyStep].key]: option.value }))}
-                      className={'min-h-[58px] rounded-xl border px-4 py-3 text-left text-[14px] font-medium transition-colors ' +
-                        (active ? 'border-[#17212B] bg-[#F2F4F6] text-[#17212B] ring-1 ring-[#17212B]' : 'border-[#E0E2E6] bg-white text-[#343943] hover:border-[#9CA3AF] hover:bg-[#FAFAFB]')}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
+                  <div className="mt-5 grid gap-2">
+                    {SCREEN_SURVEY[Math.min(surveyStep, 2)].options.map((option) => {
+                      const questionKey = SCREEN_SURVEY[Math.min(surveyStep, 2)].key;
+                      const active = surveyAnswers[questionKey] === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSurveyAnswers((current) => ({ ...current, [questionKey]: option.value }))}
+                          className={'min-h-[58px] rounded-xl border px-4 py-3 text-left text-[14px] font-medium transition-colors ' +
+                            (active ? 'border-[#17212B] bg-[#F2F4F6] text-[#17212B] ring-1 ring-[#17212B]' : 'border-[#E0E2E6] bg-white text-[#343943] hover:border-[#9CA3AF] hover:bg-[#FAFAFB]')}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              {surveyStep < 2 ? (
-                <div className="mt-6 flex items-center justify-between gap-3">
-                  <button type="button" onClick={() => surveyStep === 0 ? closeScreenSurvey() : setSurveyStep((step) => step - 1)} className="min-h-11 rounded-full px-4 text-[13px] font-semibold text-[#666B74] hover:bg-[#F5F5F7]">
-                    {surveyStep === 0 ? 'Cancelar' : 'Anterior'}
-                  </button>
-                  <button type="button" disabled={!surveyAnswers[SCREEN_SURVEY[surveyStep].key]} onClick={() => setSurveyStep((step) => step + 1)} className="min-h-11 rounded-full bg-[#17212B] px-6 text-[13px] font-semibold text-white hover:bg-[#263747] disabled:cursor-not-allowed disabled:bg-[#D5D7DC]">
-                    Continuar
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-6 flex items-center justify-between gap-3">
-                  <button type="button" onClick={() => setSurveyStep(1)} className="min-h-11 rounded-full px-4 text-[13px] font-semibold text-[#666B74] hover:bg-[#F5F5F7]">Anterior</button>
-                  <button type="button" disabled={!surveyAnswers.preference} onClick={() => setSurveyStep(3)} className="min-h-11 rounded-full bg-[#17212B] px-6 text-[13px] font-semibold text-white hover:bg-[#263747] disabled:cursor-not-allowed disabled:bg-[#D5D7DC]">Ver recomendación</button>
-                </div>
+                  {surveyStep < 2 ? (
+                    <div className="mt-6 flex items-center justify-between gap-3">
+                      <button type="button" onClick={() => surveyStep === 0 ? closeScreenSurvey() : setSurveyStep((step) => step - 1)} className="min-h-11 rounded-full px-4 text-[13px] font-semibold text-[#666B74] hover:bg-[#F5F5F7]">
+                        {surveyStep === 0 ? 'Cancelar' : 'Anterior'}
+                      </button>
+                      <button type="button" disabled={!surveyAnswers[SCREEN_SURVEY[surveyStep].key]} onClick={() => setSurveyStep((step) => step + 1)} className="min-h-11 rounded-full bg-[#17212B] px-6 text-[13px] font-semibold text-white hover:bg-[#263747] disabled:cursor-not-allowed disabled:bg-[#D5D7DC]">
+                        Continuar
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-6 flex items-center justify-between gap-3">
+                      <button type="button" onClick={() => setSurveyStep(1)} className="min-h-11 rounded-full px-4 text-[13px] font-semibold text-[#666B74] hover:bg-[#F5F5F7]">Anterior</button>
+                      <button type="button" disabled={!surveyAnswers.preference} onClick={() => setSurveyStep(3)} className="min-h-11 rounded-full bg-[#17212B] px-6 text-[13px] font-semibold text-white hover:bg-[#263747] disabled:cursor-not-allowed disabled:bg-[#D5D7DC]">Ver recomendación</button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
