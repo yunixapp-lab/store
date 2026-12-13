@@ -95,7 +95,7 @@ function modelImage(model: CatalogModel): string | null {
   if (name === 'iphone 17e') return '/api/iphone-image/17e';
   if (name === 'iphone air') return '/api/iphone-image/air';
   if (name.startsWith('iphone se (')) return '/api/iphone-image/se';
-  const match = model.displayName.match(/iPhone\\s+(1[1-8])/i);
+  const match = model.displayName.match(/iPhone\s+(1[1-8])/i);
   if (match) return '/api/iphone-image/' + match[1];
   return null;
 }
