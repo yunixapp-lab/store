@@ -1,0 +1,19 @@
+name: Validate store
+on:
+  push:
+    branches:
+      - concept/tapachula-store-local
+  pull_request:
+    branches:
+      - concept/tapachula-store-local
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run lint
+      - run: npm run build
