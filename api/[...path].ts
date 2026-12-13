@@ -860,6 +860,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           const product = byId.get(cleanString(item.productId,120));
           const quantity = Number(item.quantity);
           if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) throw new Error('PRODUCT_UNAVAILABLE');
+          if (product.screen_product_id && (!product.supplier_inventory_id || !product.supplier_user_id)) throw new Error('SCREEN_SUPPLIER_SELECTION_REQUIRED');
           if (Number(product.stock) < quantity) throw new Error('INSUFFICIENT_STOCK:' + product.name);
           const repairUnitPrice = item.withRepair === true ? Number(product.repair_unit_price) : 0;
           const lineTotal = (Number(product.unit_price) + repairUnitPrice) * quantity;
@@ -941,8 +942,13 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
       const result = await pool.query(
         `SELECT o.id,o.order_number,o.customer_name,o.customer_phone,o.customer_email,o.shipping_city,o.shipping_address,
-          o.total_amount,o.payment_status,o.created_at,
-          COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'lineTotal',l.line_total)) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
+          o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,o.payment_status,o.created_at,
+          COALESCE(sum(l.supplier_unit_cost*l.quantity),0) AS supplier_cost,
+          COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL),false) AS supplier_cost_recorded,
+          CASE WHEN bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL)
+            THEN sum((l.unit_price+l.repair_unit_price-l.supplier_unit_cost)*l.quantity) END AS gross_margin,
+          COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'lineTotal',l.line_total,
+            'supplierCost',l.supplier_unit_cost,'screenProductId',l.screen_product_id)) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
          FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
          WHERE o.payment_status='pending' GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`
       );
