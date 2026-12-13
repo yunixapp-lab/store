@@ -393,11 +393,15 @@ export function LivePartsCatalog({
             {activeTab==='backglasses' && <div className="space-y-4">
               <div><h4 className="text-lg font-semibold text-[#25252B]">Tapas traseras para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Selecciona el acabado que buscas.</p></div>
               {modelVariants.backglasses.length>0 ? <div className="grid gap-3 sm:grid-cols-2">
-                {modelVariants.backglasses.map(item=><button key={item.id} type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))}
-                  className={'rounded-2xl border p-3 text-left transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
-                  <div className="flex items-center gap-3"><span className="h-8 w-8 shrink-0 rounded-full border border-black/10 shadow-inner" style={{backgroundColor:colorSwatch(item.variant)}}/><span className="min-w-0 flex-1"><strong className="block text-sm text-[#292930]">{item.variant}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{itemStatus(item)}</span></span>{selection.backglasses===item.id&&<Check className="h-4 w-4 text-[#8A1738]"/>}</div>
-                  <div className="mt-3 flex items-center justify-between border-t border-[#ECECF0] pt-2.5"><strong className="text-sm tabular-nums text-[#292930]">{itemPrice(item)}</strong>{phone.length>=10&&<a href={requestHref(phone,selectedModel.displayName,item,'Quiero confirmar color, disponibilidad y costo de instalación.')} onClick={event=>event.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#8A1738]">Consultar color</a>}</div>
-                </button>)}
+                {modelVariants.backglasses.map(item=><article key={item.id}
+                  className={'rounded-2xl border p-3 transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
+                  <button type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))} className="flex min-h-11 w-full items-center gap-3 text-left">
+                    <span className="h-8 w-8 shrink-0 rounded-full border border-black/10 shadow-inner" style={{backgroundColor:colorSwatch(item.variant)}}/>
+                    <span className="min-w-0 flex-1"><strong className="block text-sm text-[#292930]">{item.variant}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{itemStatus(item)}</span></span>
+                    {selection.backglasses===item.id&&<Check className="h-4 w-4 text-[#8A1738]"/>}
+                  </button>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#ECECF0] pt-2.5"><strong className="text-sm tabular-nums text-[#292930]">{itemPrice(item)}</strong>{phone.length>=10&&<a href={requestHref(phone,selectedModel.displayName,item,'Quiero confirmar color, disponibilidad y costo de instalación.')} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#8A1738]">Consultar color</a>}</div>
+                </article>)}
               </div> : <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Los colores para este modelo todavía se están registrando.</p>}
             </div>}
             </>}
