@@ -37,7 +37,7 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
         if (admin && accountFilter) query.set('userId', accountFilter);
         const suffix = query.toString() ? '?' + query.toString() : '';
         const response = await fetch((admin ? '/api/admin/account-history' : '/api/account/history') + suffix, {
-          headers: { Authorization: 'Bearer ' + session.token },
+          credentials: 'same-origin',
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'No se pudo cargar el historial.');
@@ -51,7 +51,7 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
     void load();
     window.addEventListener('account-history-refresh', load);
     return () => { active = false; window.removeEventListener('account-history-refresh', load); };
-  }, [admin, session.token, roleFilter, accountFilter]);
+  }, [admin, roleFilter, accountFilter]);
 
   const summary = data?.summary;
   const title = admin ? 'Historial maestro de operaciones'
