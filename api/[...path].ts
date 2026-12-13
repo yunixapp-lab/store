@@ -573,7 +573,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     if (pathname === '/api/agents/v1/manifest' && req.method === 'GET') {
       res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
-      const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\\/+$/, '');
+      const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\/+$/, '');
       send(res, 200, {
         name: 'Tapachula Store',
         description: 'Comercio de refacciones para iPhone y servicios de reparación en Tapachula, Chiapas, México.',
@@ -593,7 +593,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     if (pathname === '/api/agents/v1/catalog' && req.method === 'GET') {
       res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
-      const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\\/+$/, '');
+      const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\/+$/, '');
       const [products, screens, batteries, backglasses] = await Promise.all([
         pool.query(
           `SELECT product_id,name,category,unit_price,stock
