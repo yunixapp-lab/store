@@ -54,7 +54,7 @@ export function catalogCartPartToProduct(part: CatalogCartPart, productId = cata
     price: part.unitPrice,
     stock: 1,
     published: true,
-    shortNote: part.description || part.variant,
+    shortNote: [part.variant, part.description].filter(Boolean).join(' · '),
     gallery,
     specs: [
       { label: 'Modelo compatible', value: part.deviceModel },
