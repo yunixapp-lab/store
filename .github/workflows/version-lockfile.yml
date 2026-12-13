@@ -15,7 +15,7 @@ concurrency:
 jobs:
   lockfile:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout development branch
         uses: actions/checkout@v4
@@ -29,6 +29,15 @@ jobs:
 
       - name: Generate package-lock.json
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Verify clean install from lockfile
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Type check
+        run: npm run lint
+
+      - name: Production build
+        run: npm run build
 
       - name: Commit package-lock.json when changed
         shell: bash
