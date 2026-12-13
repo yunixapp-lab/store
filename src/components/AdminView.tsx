@@ -1615,7 +1615,7 @@ export function AdminView({
                               add_to_cart: 'Añadidos al carrito',
                               begin_checkout: 'Inicios de checkout',
                               contact_whatsapp: 'Contactos WhatsApp',
-                              repair_lead: 'Solicitudes de reparación',
+                              repair_lead: 'Clics de solicitud de reparación',
                             } as Record<string,string>)[item.eventType] || item.eventType}
                           </p>
                           <p className="text-[20px] font-semibold tabular-nums text-[#1D1D1F]">{item.total}</p>
