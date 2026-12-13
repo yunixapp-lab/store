@@ -63,10 +63,10 @@ interface CheckoutViewProps {
     withRepair?: boolean
   ) => boolean;
   onSelectProduct: (productId: string) => void;
-  onConfirmOrder: (shipping: ShippingInfo) => {
+  onConfirmOrder: (shipping: ShippingInfo) => Promise<{
     order: OrderRecord | null;
     error?: string;
-  };
+  }>;
   onOpenStpGateway: (orderId: string) => void;
   onGoToCatalog: () => void;
   onGoToAccount: () => void;
@@ -297,109 +297,54 @@ export function CheckoutView({
     ]
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAuthorizingCard || requiresSellerContact) return;
     setFormError(null);
+    if (paymentMethod === 'card') {
+      setFormError('El pago con tarjeta aún no está conectado a una pasarela real. No introduzcas datos de tarjeta. Selecciona transferencia y registra tu pedido.');
+      return;
+    }
     if (repairPickupReturnSelected && (!hasRepairService || !isTapachulaCity)) {
       setFormError('La recolección y devolución está disponible únicamente para reparaciones dentro de la ciudad de Tapachula.');
       return;
     }
-
     const trimmedName = fullName.trim();
     const trimmedPhone = phone.trim();
     const trimmedAddress = address.trim();
     const trimmedCity = city.trim();
     const trimmedPostal = postalCode.trim();
-
-    if (
-      !trimmedName ||
-      !trimmedPhone ||
-      !trimmedAddress ||
-      !trimmedCity ||
-      !trimmedPostal
-    ) {
-      setFormError(
-        'Completa todos los campos de envío sin dejar espacios vacíos.'
-      );
+    if (!trimmedName || !trimmedPhone || !trimmedAddress || !trimmedCity || !trimmedPostal) {
+      setFormError('Completa todos los campos de envío sin dejar espacios vacíos.');
       return;
     }
-
-    if (trimmedPhone.replace(/\D/g, '').length < 7) {
+    if (trimmedPhone.replace(/\\D/g, '').length < 7) {
       setFormError('Ingresa un teléfono de contacto válido (mínimo 7 dígitos).');
       return;
     }
-
     const baseShipping: Omit<ShippingInfo, 'paymentMethod' | 'cardDetails'> = {
-      fullName: trimmedName,
-      phone: trimmedPhone,
-      address: trimmedAddress,
-      city: trimmedCity,
-      postalCode: trimmedPostal,
-      deliveryMethod: activeDeliveryMethod,
-      deliveryLabel,
+      fullName: trimmedName, phone: trimmedPhone, address: trimmedAddress, city: trimmedCity,
+      postalCode: trimmedPostal, deliveryMethod: activeDeliveryMethod, deliveryLabel,
       distanceKm: activeDeliveryMethod === 'tapachula_1h' ? distanceKm : undefined,
-      shippingCost,
-      repairTotal,
-      repairPickupReturn: selectedRepairPickupReturn
-        ? {
-            fullName: trimmedName,
-            phone: trimmedPhone,
-            address: trimmedAddress,
-            city: trimmedCity,
-            postalCode: trimmedPostal,
-            feeMxn: repairPickupReturnFee,
-            status: 'requested',
-          }
-        : undefined,
+      shippingCost, repairTotal,
+      repairPickupReturn: selectedRepairPickupReturn ? {
+        fullName: trimmedName, phone: trimmedPhone, address: trimmedAddress, city: trimmedCity,
+        postalCode: trimmedPostal, feeMxn: repairPickupReturnFee, status: 'requested',
+      } : undefined,
     };
-
-    if (paymentMethod === 'card') {
-      const cardError = validateCardInput(cardInput);
-      if (cardError) {
-        setFormError(cardError);
+    setIsAuthorizingCard(true);
+    try {
+      const result = await onConfirmOrder({ ...baseShipping, paymentMethod: 'stp' });
+      if (result.error || !result.order) {
+        setFormError(result.error || 'No se pudo guardar tu pedido. Intenta nuevamente.');
         return;
       }
-
-      setIsAuthorizingCard(true);
-      if (authTimerRef.current !== null) {
-        window.clearTimeout(authTimerRef.current);
-      }
-      authTimerRef.current = window.setTimeout(() => {
-        const cardDetails = buildCardPaymentDetails(cardInput);
-        const result = onConfirmOrder({
-          ...baseShipping,
-          paymentMethod: 'card',
-          cardDetails,
-        });
-        setIsAuthorizingCard(false);
-
-        if (result.error || !result.order) {
-          setFormError(
-            result.error ||
-              'No se pudo autorizar el pago con tarjeta. Intenta de nuevo.'
-          );
-          return;
-        }
-        setConfirmedOrder(result.order);
-      }, 750);
-      return;
+      setConfirmedOrder(result.order);
+    } catch {
+      setFormError('No se pudo conectar con el servidor. Tu pedido no se registró; intenta nuevamente.');
+    } finally {
+      setIsAuthorizingCard(false);
     }
-
-    const result = onConfirmOrder({
-      ...baseShipping,
-      paymentMethod: 'stp',
-    });
-
-    if (result.error || !result.order) {
-      setFormError(
-        result.error ||
-          'No se pudo generar tu ficha SPEI. Revisa tu bolsa e intenta de nuevo.'
-      );
-      return;
-    }
-
-    onOpenStpGateway(result.order.id);
   };
 
   if (confirmedOrder) {
@@ -413,24 +358,18 @@ export function CheckoutView({
             <BadgeCheck className="w-8 h-8 text-[#008009]" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#15803D]">
-            3. Confirmación completada
+            Pedido registrado
           </span>
           <h1 className="font-headline text-[26px] font-bold text-[#1D1D1F] tracking-[-0.022em]">
-            Pago aprobado y pedido confirmado
+            Tu pedido está registrado
           </h1>
           <p className="text-[16px] leading-relaxed text-[#6E6E73] text-pretty">
-            Tu orden{' '}
-            <span className="font-mono text-[14px] font-semibold text-[#1D1D1F]">
-              #{confirmedOrder.id}
-            </span>{' '}
-            por{' '}
-            <strong className="font-semibold text-[#1D1D1F] tabular-nums">
-              {formatMxn(confirmedOrder.total)}
-            </strong>{' '}
-            fue cobrada en línea. Modalidad:{' '}
-            {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
+            Tu pedido{' '}
+            <span className="font-mono text-[14px] font-semibold text-[#1D1D1F]">#{confirmedOrder.id}</span>{' '}
+            por <strong className="font-semibold text-[#1D1D1F] tabular-nums">{formatMxn(confirmedOrder.total)}</strong>{' '}
+            quedó guardado. El pago sigue pendiente y no se marcará como compra hasta que Tapachula Store confirme el abono. Modalidad: {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
           </p>
-          {confirmedOrder.cardDetails && (
+          {false && confirmedOrder.cardDetails && (
             <p className="text-[13px] font-mono font-medium bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px]">
               {confirmedOrder.cardDetails.brand} ••••{' '}
               {confirmedOrder.cardDetails.last4} ·{' '}
@@ -1020,10 +959,8 @@ export function CheckoutView({
                       name="payment_method"
                       value="card"
                       checked={paymentMethod === 'card'}
-                      onChange={() => {
-                        setPaymentMethod('card');
-                        setFormError(null);
-                      }}
+                      disabled
+                      onChange={() => undefined}
                       className="w-5 h-5 mt-0.5 accent-[#0071E3]"
                     />
                     <span className="flex flex-col">
@@ -1031,7 +968,7 @@ export function CheckoutView({
                         Tarjeta de crédito o débito
                       </span>
                       <span className="text-[13px] text-[#6E6E73]">
-                        Visa, Mastercard o Amex · Autorización inmediata en línea
+                        No disponible hasta conectar una pasarela de pago real.
                       </span>
                     </span>
                   </span>
@@ -1046,7 +983,7 @@ export function CheckoutView({
                   />
                 </label>
 
-                {paymentMethod === 'card' && (
+                {false && paymentMethod === 'card' && (
                   <OnlineCardForm
                     value={cardInput}
                     onChange={setCardInput}
