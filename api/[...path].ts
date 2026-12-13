@@ -2402,14 +2402,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         let order: any = null;
         if (orderReference) {
           const orderResult = await client.query(
-            `SELECT o.id,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city,o.customer_phone,
-              COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'unitPrice',l.unit_price))
-                FILTER (WHERE l.id IS NOT NULL),'[]') AS items
-             FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
+            `SELECT o.id,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city,o.customer_phone
+             FROM store_orders o
              WHERE (o.id::text=$1 OR o.order_number=$1) AND o.customer_user_id=$2
-             GROUP BY o.id FOR SHARE`, [orderReference,user.id]);
+             FOR SHARE`, [orderReference,user.id]);
           if (!orderResult.rowCount) return { error:'El pedido seleccionado no pertenece a esta cuenta.' };
           order = orderResult.rows[0];
+          const orderLines = await client.query(
+            `SELECT product_name AS name,quantity,unit_price AS "unitPrice"
+             FROM store_order_lines WHERE order_id=$1 ORDER BY product_name`, [order.id]);
+          order.items = orderLines.rows;
         }
         const ticketNumber = 'SUP-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + crypto.randomBytes(2).toString('hex').toUpperCase();
         const inserted = await client.query(
