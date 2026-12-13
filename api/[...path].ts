@@ -109,6 +109,18 @@ function amount(value: unknown): number | null {
   const n = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(n) && n >= 0 && n <= 10000000 ? Number(n.toFixed(2)) : null;
 }
+
+const SCREEN_TYPES = ['incell', 'oled', 'soft_oled', 'remanufactured'] as const;
+type ScreenType = typeof SCREEN_TYPES[number];
+function isScreenType(value: unknown): value is ScreenType {
+  return typeof value === 'string' && SCREEN_TYPES.includes(value as ScreenType);
+}
+function normalizeDeviceModel(value: string): string {
+  return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();
+}
+function isSafeImageUrl(value: string): boolean {
+  return value.startsWith('/') || /^https:\/\//i.test(value) || /^http:\/\//i.test(value);
+}
 async function createSession(user: SessionUser): Promise<Record<string, unknown>> {
   const token = crypto.randomBytes(32).toString('base64url');
   await pool.query(
@@ -198,6 +210,49 @@ export default async function handler(req: any, res: any): Promise<void> {
   try {
     if (!process.env.DATABASE_URL) {
       fail(res, 503, 'La conexión de base de datos no está configurada.');
+      return;
+    }
+
+    if (pathname === '/api/storefront/screen-models' && req.method === 'GET') {
+      const result = await pool.query(
+        `SELECT DISTINCT i.device_model
+         FROM supplier_screen_inventory i
+         JOIN store_screen_listings l ON l.inventory_id=i.id
+         WHERE i.is_active=true AND l.published=true
+         ORDER BY i.device_model ASC`
+      );
+      send(res, 200, { models: result.rows.map((row: any) => row.device_model) });
+      return;
+    }
+
+    if (pathname === '/api/storefront/screen-options' && req.method === 'GET') {
+      const parsedUrl = new URL(req.url || '/', 'https://tapachulastore.invalid');
+      const model = cleanString(parsedUrl.searchParams.get('model'), 120);
+      if (!model) { fail(res, 400, 'Selecciona el modelo del dispositivo.'); return; }
+      const modelKey = normalizeDeviceModel(model);
+      const result = await pool.query(
+        `SELECT i.id, i.device_model, i.screen_type,
+                l.store_title, l.sales_description, l.image_url,
+                l.sale_price, (i.quantity > 0 AND i.is_active) AS available
+         FROM supplier_screen_inventory i
+         JOIN store_screen_listings l ON l.inventory_id=i.id
+         WHERE i.device_model_key=$1 AND i.is_active=true AND l.published=true
+         ORDER BY l.sale_price ASC, i.screen_type ASC`,
+        [modelKey]
+      );
+      send(res, 200, {
+        model,
+        options: result.rows.map((row: any) => ({
+          id: row.id,
+          deviceModel: row.device_model,
+          screenType: row.screen_type,
+          storeTitle: row.store_title,
+          description: row.sales_description,
+          imageUrl: row.image_url,
+          salePrice: Number(row.sale_price),
+          available: Boolean(row.available),
+        })),
+      });
       return;
     }
 
@@ -300,7 +355,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
 
       if (user.role === 'admin') {
-        const [staff, orders, obligations] = await Promise.all([
+        const [staff, orders, obligations, screenInventory] = await Promise.all([
           pool.query(
             `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
           ),
@@ -310,8 +365,20 @@ export default async function handler(req: any, res: any): Promise<void> {
           pool.query(
             `SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name,COALESCE(pr.status,'') AS part_status FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN part_requests pr ON pr.id=o.part_request_id ORDER BY o.created_at DESC LIMIT 100`
           ),
+          pool.query(
+            `SELECT i.id,i.supplier_user_id,i.device_model,i.screen_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
+                    COALESCE(sp.business_name,u.full_name) AS supplier_name,
+                    COALESCE(l.store_title,'') AS store_title,COALESCE(l.sales_description,'') AS sales_description,
+                    COALESCE(l.image_url,'') AS image_url,COALESCE(l.sale_price,0) AS sale_price,
+                    COALESCE(l.published,false) AS published
+             FROM supplier_screen_inventory i
+             JOIN app_users u ON u.id=i.supplier_user_id
+             LEFT JOIN supplier_profiles sp ON sp.user_id=u.id
+             LEFT JOIN store_screen_listings l ON l.inventory_id=i.id
+             ORDER BY i.updated_at DESC LIMIT 300`
+          ),
         ]);
-        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows });
+        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows });
         return;
       }
 
@@ -325,11 +392,22 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
 
       if (user.role === 'supplier') {
-        const result = await pool.query(
-          `SELECT id,part_description,requested_quality,quantity,assigned_amount,status,created_at,delivery_confirmed_at FROM part_requests WHERE supplier_user_id=$1 ORDER BY created_at DESC LIMIT 100`,
-          [user.id]
-        );
-        send(res, 200, { role: user.role, requests: result.rows });
+        const [requests, screenInventory] = await Promise.all([
+          pool.query(
+            `SELECT id,part_description,requested_quality,quantity,assigned_amount,status,created_at,delivery_confirmed_at FROM part_requests WHERE supplier_user_id=$1 ORDER BY created_at DESC LIMIT 100`,
+            [user.id]
+          ),
+          pool.query(
+            `SELECT i.id,i.device_model,i.screen_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
+                    COALESCE(l.published,false) AS published,COALESCE(l.store_title,'') AS store_title
+             FROM supplier_screen_inventory i
+             LEFT JOIN store_screen_listings l ON l.inventory_id=i.id
+             WHERE i.supplier_user_id=$1
+             ORDER BY i.updated_at DESC LIMIT 300`,
+            [user.id]
+          ),
+        ]);
+        send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows });
         return;
       }
 
@@ -338,6 +416,113 @@ export default async function handler(req: any, res: any): Promise<void> {
         [user.id]
       );
       send(res, 200, { role: user.role, orders: result.rows });
+      return;
+    }
+
+    if (pathname === '/api/supplier/screen-inventory' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['supplier']);
+      if (!user) return;
+      const deviceModel = cleanString(body.deviceModel, 120);
+      const deviceModelKey = normalizeDeviceModel(deviceModel);
+      const screenType = body.screenType;
+      const supplierSku = cleanString(body.supplierSku, 100) || null;
+      const supplierCost = amount(body.supplierCost);
+      const quantity = Number(body.quantity);
+      if (deviceModel.length < 3 || !isScreenType(screenType) || supplierCost === null ||
+          !Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+        fail(res, 400, 'Completa un modelo válido, tipo de pantalla, costo de compra y existencias.'); return;
+      }
+      const saved = await withTransaction(async (client) => {
+        const result = await client.query(
+          `INSERT INTO supplier_screen_inventory(supplier_user_id,device_model,device_model_key,screen_type,supplier_sku,supplier_cost,quantity)
+           VALUES($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (supplier_user_id,device_model_key,screen_type)
+           DO UPDATE SET device_model=EXCLUDED.device_model,supplier_sku=EXCLUDED.supplier_sku,
+                         supplier_cost=EXCLUDED.supplier_cost,quantity=EXCLUDED.quantity,
+                         is_active=true,updated_at=now()
+           RETURNING id,device_model,screen_type,supplier_cost,quantity`,
+          [user.id, deviceModel, deviceModelKey, screenType, supplierSku, supplierCost, quantity]
+        );
+        const row = result.rows[0];
+        await client.query(
+          `INSERT INTO screen_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
+           VALUES($1,$2,'supplier','supplier_offer_upserted',$3::jsonb)`,
+          [row.id, user.id, JSON.stringify({ deviceModel, screenType, supplierCost, quantity, supplierSku })]
+        );
+        return row;
+      });
+      send(res, 201, { item: saved, message: 'Inventario enviado. El propietario revisará y preparará su publicación en la tienda.' });
+      return;
+    }
+
+    const supplierInventoryMatch = pathname.match(/^\\/api\\/supplier\\/screen-inventory\\/([a-f0-9-]+)$/i);
+    if (supplierInventoryMatch && req.method === 'PATCH') {
+      const user = await requireRole(req, res, ['supplier']);
+      if (!user) return;
+      const supplierCost = amount(body.supplierCost);
+      const quantity = Number(body.quantity);
+      const supplierSku = cleanString(body.supplierSku, 100) || null;
+      if (supplierCost === null || !Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+        fail(res, 400, 'Indica un costo y existencias válidos.'); return;
+      }
+      const saved = await withTransaction(async (client) => {
+        const result = await client.query(
+          `UPDATE supplier_screen_inventory
+           SET supplier_cost=$3,quantity=$4,supplier_sku=$5,updated_at=now()
+           WHERE id=$1 AND supplier_user_id=$2
+           RETURNING id,device_model,screen_type,supplier_cost,quantity`,
+          [supplierInventoryMatch[1], user.id, supplierCost, quantity, supplierSku]
+        );
+        if (!result.rowCount) return null;
+        const row = result.rows[0];
+        await client.query(
+          `INSERT INTO screen_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
+           VALUES($1,$2,'supplier','supplier_stock_or_cost_updated',$3::jsonb)`,
+          [row.id, user.id, JSON.stringify({ supplierCost, quantity, supplierSku })]
+        );
+        return row;
+      });
+      if (!saved) { fail(res, 404, 'No encontramos ese registro dentro de tu inventario.'); return; }
+      send(res, 200, { item: saved, message: 'Costo de compra y existencias actualizados.' });
+      return;
+    }
+
+    const adminListingMatch = pathname.match(/^\\/api\\/admin\\/screen-inventory\\/([a-f0-9-]+)\\/listing$/i);
+    if (adminListingMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const storeTitle = cleanString(body.storeTitle, 180);
+      const salesDescription = cleanString(body.salesDescription, 1200);
+      const imageUrl = cleanString(body.imageUrl, 1200);
+      const salePrice = amount(body.salePrice);
+      const published = body.published === true;
+      if (salePrice === null || (imageUrl && !isSafeImageUrl(imageUrl)) ||
+          (published && (!storeTitle || !salesDescription || !imageUrl || salePrice <= 0))) {
+        fail(res, 400, 'Para publicar completa el nombre comercial, descripción, imagen y precio de venta.'); return;
+      }
+      const saved = await withTransaction(async (client) => {
+        const result = await client.query(
+          `INSERT INTO store_screen_listings(inventory_id,store_title,sales_description,image_url,sale_price,published,published_by)
+           SELECT i.id,$2,$3,NULLIF($4,''),$5,$6,$7
+           FROM supplier_screen_inventory i WHERE i.id=$1 AND i.is_active=true
+           ON CONFLICT (inventory_id) DO UPDATE
+             SET store_title=EXCLUDED.store_title,sales_description=EXCLUDED.sales_description,
+                 image_url=EXCLUDED.image_url,sale_price=EXCLUDED.sale_price,
+                 published=EXCLUDED.published,published_by=EXCLUDED.published_by,updated_at=now()
+           RETURNING inventory_id,store_title,sales_description,image_url,sale_price,published`,
+          [adminListingMatch[1], storeTitle, salesDescription, imageUrl, salePrice, published, user.id]
+        );
+        if (!result.rowCount) return null;
+        const item = result.rows[0];
+        await client.query(
+          `INSERT INTO screen_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
+           VALUES($1,$2,'admin','storefront_listing_updated',$3::jsonb)`,
+          [item.inventory_id, user.id, JSON.stringify({ storeTitle, salesDescription, imageUrl, salePrice, published })]
+        );
+        return item;
+      });
+      if (!saved) { fail(res, 404, 'La oferta del proveedor ya no está disponible.'); return; }
+      send(res, 200, { item: saved, message: published ? 'La variante quedó publicada en la tienda.' : 'La ficha comercial quedó guardada como borrador.' });
       return;
     }
 
