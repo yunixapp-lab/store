@@ -2381,6 +2381,25 @@ export function AdminView({
                     <p className="text-[15px] font-medium text-[#1D1D1F]">
                       {order.summary}
                     </p>
+                    {order.items?.some((item) => item.repairAssessment) && (
+                      <div className="rounded-[12px] border border-[#DCE3EA] bg-[#F7F9FB] px-3 py-2.5 text-[12px] leading-5 text-[#46515E]">
+                        <p className="font-semibold text-[#17212B]">Respuestas de la encuesta de reparación</p>
+                        {order.items.filter((item) => item.repairAssessment).map((item) => (
+                          <div key={item.productId} className="mt-2 border-t border-[#E0E5EA] pt-2">
+                            <p className="font-semibold text-[#263747]">{item.name}</p>
+                            <p>{item.repairAssessment?.outcome === 'preliminary_quote'
+                              ? 'Resultado: cotización preliminar posible.'
+                              : 'Resultado: requiere revisión previa.'}</p>
+                            <p>{item.repairAssessment?.preference === 'budget_daily_use'
+                              ? 'Preferencia: pantalla económica para uso básico o temporal.'
+                              : 'Preferencia: Pantalla OLED cercana a la experiencia original.'}</p>
+                            {item.repairAssessment?.answers.map((answer, answerIndex) => (
+                              <p key={answerIndex}><span className="font-medium">{answer.question}</span> {answer.answer}</p>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {order.deliveryLabel && (
                       <span className="text-[12px] font-medium text-[#0071E3]">
