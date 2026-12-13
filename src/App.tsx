@@ -386,10 +386,11 @@ export default function App() {
       const control = event.target.closest('a[href],button');
       if (!control) return;
       const href = control.getAttribute('href') || '';
-      if (!/wa\.me|api\.whatsapp\.com/i.test(href)) return;
-      trackAnalyticsEvent('contact_whatsapp');
-      if ((control.textContent || '').toLowerCase().includes('solicitar esta reparación')) {
-        trackAnalyticsEvent('repair_lead');
+      const label = (control.textContent || '').toLowerCase();
+      if (label.includes('solicitar esta reparación')) trackAnalyticsEvent('repair_lead');
+      if (/wa\.me|api\.whatsapp\.com/i.test(href)) {
+        trackAnalyticsEvent('contact_whatsapp');
+        if (window.location.pathname.includes('repar')) trackAnalyticsEvent('repair_lead');
       }
     };
     document.addEventListener('click', handleContactClick);
