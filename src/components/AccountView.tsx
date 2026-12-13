@@ -21,6 +21,7 @@ import {
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
 import { CustomerRepairOrders } from './CustomerRepairOrders';
+import { AccountHistoryPanel } from './AccountHistoryPanel';
 
 interface AccountViewProps {
   session: AuthSession | null;
@@ -1011,6 +1012,7 @@ export function AccountView({
         </section>
       </div>
       <CustomerRepairOrders session={session} />
+      {session?.role === 'customer' && <AccountHistoryPanel session={session} />}
     </div>
   );
 }
