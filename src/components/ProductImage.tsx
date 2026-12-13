@@ -6,6 +6,7 @@ interface ProductImageProps {
   alt: string;
   className?: string;
   fallbackLabel?: string;
+  loading?: 'eager' | 'lazy';
 }
 
 export function ProductImage({
@@ -13,6 +14,7 @@ export function ProductImage({
   alt,
   className = 'w-full h-full object-contain',
   fallbackLabel,
+  loading = 'lazy',
 }: ProductImageProps) {
   const [hasError, setHasError] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -20,7 +22,7 @@ export function ProductImage({
 
   useEffect(() => {
     setHasError(false);
-    if (imgRef.current?.complete) {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
       setIsLoaded(true);
     } else {
       setIsLoaded(false);
@@ -45,21 +47,17 @@ export function ProductImage({
   }
 
   return (
-    <div className="relative w-full h-full flex items-center justify-center">
-      {!isLoaded && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 rounded-[12px] bg-[#E8E8ED] animate-pulse"
-        />
-      )}
+    <div className="relative flex h-full w-full items-center justify-center bg-transparent">
       <img
         ref={imgRef}
         src={src}
         alt={alt}
+        loading={loading}
+        decoding="async"
         referrerPolicy="no-referrer"
         onLoad={() => setIsLoaded(true)}
         onError={() => setHasError(true)}
-        className={`${className} transition-opacity duration-200 ${
+        className={`${className} bg-transparent transition-opacity duration-200 ${
           isLoaded ? 'opacity-100' : 'opacity-0'
         }`}
       />
