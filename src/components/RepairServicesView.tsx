@@ -263,7 +263,7 @@ export function RepairServicesView({
     const message = 'Hola Tapachula Store. Quiero solicitar el cambio de batería para ' + selectedBatteryModel +
       '. Tipo: ' + chosen.storeTitle + '. Precio publicado de la refacción: ' + formatMxn(chosen.salePrice as number) +
       '. Quiero confirmar disponibilidad y costo de instalación.';
-    const phone = storeConfig.sellerWhatsappNumber.replace(/\\D/g, '');
+    const phone = storeConfig.sellerWhatsappNumber.replace(/\D/g, '');
     if (!phone) { setFeedback('El canal de atención no está configurado.'); return; }
     window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
   };
