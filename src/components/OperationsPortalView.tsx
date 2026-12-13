@@ -27,6 +27,7 @@ type RepairOrder = {
   advance_submitted_amount_mxn?: string | number; advance_reference?: string | null; store_settlement_amount_mxn?: string | number | null;
   settlement_reference?: string | null; delivery_partner_name?: string | null; pickup_address?: string | null;
   delivery_customer_phone?: string | null; pickup_city?: string | null; customer_phone?: string | null;
+  courier_paid_total?: string | number; courier_payments?: { id:string; courierName:string; amount:string | number; method:string; reference?:string | null; paidAt:string; notes?:string | null }[];
 };
 type Obligation = {
   id: string; repair_order_id: string; order_number: string;
@@ -279,6 +280,25 @@ export function OperationsPortalView({ session, onSignOut }: {
       if (!Number.isFinite(limit) || limit < 0) throw new Error('Indica un límite de capital válido.');
       await request('/api/admin/delivery-partners/' + staff.id + '/capital', 'PATCH', { capitalLimitMxn: limit });
       setNotice('Límite de capital del repartidor actualizado.');
+      await refresh();
+    });
+  };
+
+  const recordCourierPayment = async (order: RepairOrder, event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!order.delivery_assignment_id) return;
+    const form = new FormData(event.currentTarget);
+    await run(async () => {
+      const amountMxn = Number(form.get('amountMxn'));
+      const courierName = String(form.get('courierName') || '').trim();
+      const paymentMethod = String(form.get('paymentMethod') || '');
+      const paymentReference = String(form.get('paymentReference') || '').trim();
+      if (!courierName || !Number.isFinite(amountMxn) || amountMxn <= 0) throw new Error('Indica el nombre del mandadito y un importe válido.');
+      if (paymentMethod === 'transfer' && !paymentReference) throw new Error('La transferencia requiere una referencia.');
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/courier-payments','POST',{
+        courierName,courierPhone:form.get('courierPhone'),amountMxn,paymentMethod,paymentReference,notes:form.get('notes')
+      });
+      setNotice('Pago al mandadito guardado en el historial financiero.');
       await refresh();
     });
   };
@@ -912,7 +932,33 @@ export function OperationsPortalView({ session, onSignOut }: {
                   )}
                   {order.delivery_status === 'advance_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliveryAdvance(order)}>Verificar adelanto y liberar recolección</button>}
                   {order.delivery_status === 'settlement_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliverySettlement(order)}>Verificar liquidación del repartidor</button>}
-                  {order.delivery_assignment_id && order.delivery_status && <p className="mt-2 text-xs text-[#6E6E73]">Repartidor: {order.delivery_partner_name || 'Pendiente'} · Etapa: {prettyStatus(order.delivery_status)}</p>}
+                  {order.delivery_assignment_id && order.delivery_status && <p className="mt-2 text-xs text-[#6E6E73]">Mandadito: {order.delivery_partner_name || 'Asignación externa'} · Etapa: {prettyStatus(order.delivery_status)}</p>}
+                  {order.delivery_assignment_id && (
+                    <div className="mt-3 rounded-xl border border-[#E5E5EA] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#1D1D1F]">Pagos al mandadito</p>
+                        <p className="text-sm font-semibold tabular-nums">{mxn(order.courier_paid_total || 0)} registrados</p>
+                      </div>
+                      <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void recordCourierPayment(order,e)}>
+                        <label className={label}>Nombre del mandadito<input className={field} name="courierName" required minLength={2} maxLength={120} placeholder="Nombre de quien realizó el servicio"/></label>
+                        <label className={label}>Teléfono (opcional)<input className={field} name="courierPhone" maxLength={30} placeholder="Número de contacto"/></label>
+                        <label className={label}>Importe pagado (MXN)<input className={field} name="amountMxn" type="number" min="0.01" step="0.01" required/></label>
+                        <label className={label}>Método de pago<select className={field} name="paymentMethod" defaultValue="transfer"><option value="transfer">Transferencia</option><option value="cash">Efectivo</option></select></label>
+                        <label className={label + ' sm:col-span-2'}>Referencia (obligatoria para transferencia)<input className={field} name="paymentReference" maxLength={120} placeholder="Folio o referencia"/></label>
+                        <label className={label + ' sm:col-span-2'}>Notas<input className={field} name="notes" maxLength={500} placeholder="Concepto, viaje o aclaración"/></label>
+                        <button className={button + ' sm:col-span-2'} type="submit" disabled={busy}>Registrar pago al mandadito</button>
+                      </form>
+                      {(order.courier_payments || []).length > 0 && (
+                        <div className="mt-3 space-y-2 border-t border-[#E5E5EA] pt-3">
+                          {(order.courier_payments || []).map(p=><div key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#55555D]">
+                            <span>{p.courierName} · {p.method === 'transfer' ? 'Transferencia' : 'Efectivo'}{p.reference ? ' · ' + p.reference : ''}</span>
+                            <strong className="tabular-nums text-[#1D1D1F]">{mxn(p.amount)}</strong>
+                          </div>)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {order.delivery_assignment_id && <DeliveryEvidenceGallery assignmentId={order.delivery_assignment_id} />}
                   {ownerCodes[order.id] && (
                     <div className="mt-3 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3">
