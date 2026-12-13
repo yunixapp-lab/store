@@ -153,7 +153,10 @@ export function DeliveryPartnerPanel({session,onSignOut}:{session:AuthSession;on
         <label className="block text-xs font-medium text-[#55555D]">Forma de cobro
           <select className={field+' mt-1'} value={d.method} onChange={e=>updateDraft(a.id,a,'method',e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option></select>
         </label>
-        {d.method==='transfer'&&<input className={field} placeholder="Referencia de la transferencia" value={d.reference} onChange={e=>updateDraft(a.id,a,'reference',e.target.value)}/>}
+        {d.method==='transfer'&&<>
+          <input className={field} placeholder="Referencia de la transferencia" value={d.reference} onChange={e=>updateDraft(a.id,a,'reference',e.target.value)}/>
+          {photo(a,'customer_payment','Adjuntar comprobante de transferencia del cliente')}
+        </>}
         <button className={button+' w-full'} disabled={busy===a.id||uploading===a.id} onClick={()=>void act(a,'/api/delivery/assignments/'+a.id+'/collect-payment',{collectedAmountMxn:Number(d.amount),collectionMethod:d.method,collectionReference:d.reference},'Cobro registrado. El cliente debe confirmar la recepción.')}>Registrar cobro y entrega</button>
       </div>
     );
