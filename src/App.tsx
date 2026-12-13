@@ -1064,7 +1064,7 @@ export default function App() {
             {route === 'checkout' && (
               <CheckoutView
                 user={user}
-                isSignedIn={isSignedIn}
+                isSignedIn={authSession?.role === 'customer'}
                 items={cart}
                 products={products}
                 orders={orders}
