@@ -68,13 +68,12 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
   useEffect(() => { void load(); }, [load]);
 
   const updateRating = (orderId: string, key: keyof RatingDraft, value: number | string) => {
-    setRatingDrafts(current => ({
-      ...current,
-      [orderId]: {
-        overallScore: 5, workmanshipScore: 5, cleanlinessScore: 5, presentationScore: 5, communicationScore: 5,
-        comment: '', ...current[orderId], [key]: value,
-      },
-    }));
+    setRatingDrafts(current => {
+      const existing = current[orderId] || {
+        overallScore: 5, workmanshipScore: 5, cleanlinessScore: 5, presentationScore: 5, communicationScore: 5, comment: '',
+      };
+      return { ...current, [orderId]: { ...existing, [key]: value } };
+    });
   };
 
   const submitRating = async (order: Repair) => {
