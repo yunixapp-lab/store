@@ -134,21 +134,21 @@ export default async function handler(req: any, res: any): Promise<void> {
   try {
     await withTransaction(async (client) => {
       const locked = await client.query(
-        \`SELECT id,order_number,customer_user_id,total_amount,payment_status
+        `SELECT id,order_number,customer_user_id,total_amount,payment_status
          FROM store_orders
          WHERE conekta_order_id=$1 OR ($2<>'' AND id::text=$2)
          ORDER BY CASE WHEN conekta_order_id=$1 THEN 0 ELSE 1 END
-         LIMIT 1 FOR UPDATE\`,
+         LIMIT 1 FOR UPDATE`,
         [conektaOrderId, metadataOrderId]
       );
       const order = locked.rows[0] || null;
 
       const eventInsert = await client.query(
-        \`INSERT INTO conekta_webhook_events
+        `INSERT INTO conekta_webhook_events
           (conekta_event_id,event_type,conekta_order_id,store_order_id,amount_cents,currency,livemode)
          VALUES($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT (conekta_event_id) DO NOTHING
-         RETURNING id\`,
+         RETURNING id`,
         [
           eventId,
           eventType,
@@ -162,12 +162,12 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!eventInsert.rowCount || !order) return;
 
       await client.query(
-        \`UPDATE store_orders
+        `UPDATE store_orders
          SET conekta_order_id=COALESCE(conekta_order_id,$2),
              conekta_provider=COALESCE(conekta_provider,$3),
              conekta_livemode=$4,
              updated_at=now()
-         WHERE id=$1 AND payment_status='pending'\`,
+         WHERE id=$1 AND payment_status='pending'`,
         [order.id, conektaOrderId, metadataProvider, expectedLivemode]
       );
 
@@ -181,25 +181,25 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (order.payment_status !== 'pending') return;
 
         await client.query(
-          \`UPDATE store_orders
+          `UPDATE store_orders
            SET payment_status='paid',order_status='preparing',payment_reference=$2,
                paid_at=now(),updated_at=now()
-           WHERE id=$1 AND payment_status='pending'\`,
+           WHERE id=$1 AND payment_status='pending'`,
           [order.id, conektaOrderId]
         );
 
         if (order.customer_user_id) {
           await client.query("SET LOCAL app.history_verified = 'true'");
           const items = await client.query(
-            \`SELECT string_agg(product_name || ' ×' || quantity, ', ' ORDER BY product_name) AS label
-             FROM store_order_lines WHERE order_id=$1\`,
+            `SELECT string_agg(product_name || ' ×' || quantity, ', ' ORDER BY product_name) AS label
+             FROM store_order_lines WHERE order_id=$1`,
             [order.id]
           );
           await client.query(
-            \`INSERT INTO account_history_entries
+            `INSERT INTO account_history_entries
               (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by)
              VALUES($1,'customer','purchase','store_order',$2,$3,1,$4,'conekta_webhook',NULL)
-             ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING\`,
+             ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING`,
             [
               order.customer_user_id,
               order.id,
@@ -211,16 +211,16 @@ export default async function handler(req: any, res: any): Promise<void> {
       } else if (eventType === 'order.canceled' || eventType === 'order.expired') {
         if (order.payment_status !== 'pending') return;
         await client.query(
-          \`UPDATE store_catalog_products p
+          `UPDATE store_catalog_products p
            SET stock=p.stock+l.quantity,updated_at=now()
            FROM store_order_lines l
-           WHERE l.order_id=$1 AND l.product_id=p.product_id\`,
+           WHERE l.order_id=$1 AND l.product_id=p.product_id`,
           [order.id]
         );
         await client.query(
-          \`UPDATE store_orders
+          `UPDATE store_orders
            SET payment_status='cancelled',order_status='cancelled',updated_at=now()
-           WHERE id=$1 AND payment_status='pending'\`,
+           WHERE id=$1 AND payment_status='pending'`,
           [order.id]
         );
       }
