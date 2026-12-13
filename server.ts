@@ -358,7 +358,7 @@ async function startServer() {
   app.get('/api/iphone-image/:model', async (req: Request, res: Response) => {
     try {
       const image = await fetchMacStoreIphoneImage(req.params.model);
-      setMacStoreImageCacheHeaders(res, image.etag);
+      setMacStoreImageCacheHeaders(res, image.etag, image.contentType);
       res.setHeader('Content-Length', String(image.body.byteLength));
       res.status(200).send(image.body);
     } catch (error) {
