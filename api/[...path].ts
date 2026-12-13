@@ -1762,6 +1762,83 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
 
+    if (pathname === '/api/customer/store/orders' && req.method === 'GET') {
+      const user = await requireRole(req,res,['customer']);
+      if (!user) return;
+      const orders = await pool.query(
+        `SELECT o.id,o.order_number,o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,
+                o.payment_status,o.order_status,o.delivery_label,o.shipping_city,o.created_at,
+                COALESCE(json_agg(json_build_object(
+                  'name',l.product_name,'quantity',l.quantity,'unitPrice',l.unit_price,
+                  'repairUnitPrice',l.repair_unit_price,'lineTotal',l.line_total
+                ) ORDER BY l.product_name) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
+         FROM store_orders o
+         LEFT JOIN store_order_lines l ON l.order_id=o.id
+         WHERE o.customer_user_id=$1
+         GROUP BY o.id
+         ORDER BY o.created_at DESC
+         LIMIT 50`,
+        [user.id]
+      );
+      send(res,200,{orders:orders.rows});
+      return;
+    }
+
+    const cancelStoreOrderMatch = pathname.match(/^\\/api\\/admin\\/store\\/orders\\/([0-9a-f-]{36})\\/cancel$/i);
+    if (cancelStoreOrderMatch && req.method === 'POST') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      const result = await withTransaction(async(client)=>{
+        const locked = await client.query(
+          `SELECT id,order_number,payment_status FROM store_orders WHERE id=$1 FOR UPDATE`,
+          [cancelStoreOrderMatch[1]]
+        );
+        if (!locked.rowCount) return {error:'Pedido no encontrado.'};
+        if (locked.rows[0].payment_status !== 'pending') return {error:'Solo se pueden cancelar pedidos pendientes de pago desde esta acción.'};
+
+        await client.query(
+          `UPDATE supplier_screen_inventory i
+           SET quantity=i.quantity+l.quantity,updated_at=now()
+           FROM store_order_lines l
+           WHERE l.order_id=$1 AND l.supplier_inventory_id=i.id AND l.screen_product_id IS NOT NULL`,
+          [cancelStoreOrderMatch[1]]
+        );
+        await client.query(
+          `UPDATE supplier_battery_inventory i
+           SET quantity=i.quantity+l.quantity,updated_at=now()
+           FROM store_order_lines l
+           WHERE l.order_id=$1 AND l.battery_supplier_inventory_id=i.id`,
+          [cancelStoreOrderMatch[1]]
+        );
+        await client.query(
+          `UPDATE supplier_backglass_inventory i
+           SET quantity=i.quantity+l.quantity,updated_at=now()
+           FROM store_order_lines l
+           WHERE l.order_id=$1 AND l.backglass_supplier_inventory_id=i.id`,
+          [cancelStoreOrderMatch[1]]
+        );
+        await client.query(
+          `UPDATE store_catalog_products p
+           SET stock=p.stock+l.quantity,updated_at=now()
+           FROM store_order_lines l
+           WHERE l.order_id=$1 AND l.product_id=p.product_id
+             AND l.screen_product_id IS NULL
+             AND l.battery_product_id IS NULL
+             AND l.backglass_product_id IS NULL`,
+          [cancelStoreOrderMatch[1]]
+        );
+        await client.query(
+          `UPDATE store_orders SET payment_status='cancelled',order_status='cancelled',updated_at=now()
+           WHERE id=$1 AND payment_status='pending'`,
+          [cancelStoreOrderMatch[1]]
+        );
+        return {cancelled:true,orderNumber:locked.rows[0].order_number};
+      });
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
+      send(res,200,result);
+      return;
+    }
+
     if ((pathname === '/api/account/history' || pathname === '/api/admin/account-history') && req.method === 'GET') {
       const isAdminRoute = pathname === '/api/admin/account-history';
       const user = await requireRole(req, res, isAdminRoute ? ['admin'] : ['customer','technician','supplier']);
