@@ -39,6 +39,15 @@ type ScreenInventoryItem = {
   sale_price?: string | number;
   published?: boolean;
 };
+type BatteryInventoryItem = {
+  id: string; device_model: string; battery_type: 'generic' | 'original_new' | 'remanufactured';
+  supplier_sku?: string | null; supplier_cost: string | number; quantity: number; is_active?: boolean; published?: boolean;
+};
+type BatteryCatalogItem = {
+  id: string; device_model: string; battery_type: 'generic' | 'original_new' | 'remanufactured';
+  store_title: string; sales_description: string; image_url: string; sale_price: string | number | null; published: boolean;
+  offers: { id: string; supplierName: string; supplierSku?: string | null; supplierCost: string | number; quantity: number; isActive: boolean }[];
+};
 type StoreOrderSummary = {
   id: string; order_number: string; customer_name: string; total_amount: string | number;
   subtotal: string | number; repair_total: string | number; shipping_cost: string | number;
@@ -51,7 +60,7 @@ type SupplierInventoryDraft = { supplierSku: string; supplierCost: string; quant
 type StoreListingDraft = { storeTitle: string; salesDescription: string; imageUrl: string; salePrice: string; published: boolean };
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
-  obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[];
+  obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[]; batteryInventory?: BatteryInventoryItem[]; batteryCatalog?: BatteryCatalogItem[];
   appleModels?: { id: string; display_name: string; sort_order: number }[];
   storeOrders?: StoreOrderSummary[];
 };
@@ -320,6 +329,50 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
+  const createSupplierBatteryInventory = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    await run(async () => {
+      await request('/api/supplier/battery-inventory', 'POST', {
+        deviceModel: form.get('deviceModel'), batteryType: form.get('batteryType'),
+        supplierSku: form.get('supplierSku'), supplierCost: Number(form.get('supplierCost')),
+        quantity: Number(form.get('quantity')),
+      });
+      formElement.reset();
+      setNotice('Oferta de batería registrada o actualizada en tu inventario.');
+      await refresh();
+    });
+  };
+
+  const saveSupplierBatteryInventory = async (item: BatteryInventoryItem) => {
+    await run(async () => {
+      const draft = supplierInventoryDrafts[item.id] || {
+        supplierSku: item.supplier_sku || '', supplierCost: String(item.supplier_cost), quantity: String(item.quantity),
+      };
+      await request('/api/supplier/battery-inventory/' + item.id, 'PATCH', {
+        supplierSku: draft.supplierSku, supplierCost: Number(draft.supplierCost), quantity: Number(draft.quantity),
+      });
+      setNotice('Costo y existencias de batería actualizados.');
+      await refresh();
+    });
+  };
+
+  const saveStoreBatteryListing = async (item: BatteryCatalogItem) => {
+    await run(async () => {
+      const draft = storeListingDrafts[item.id] || {
+        storeTitle: item.store_title || '', salesDescription: item.sales_description || '',
+        imageUrl: item.image_url || '', salePrice: item.sale_price === null ? '' : String(item.sale_price || ''),
+        published: Boolean(item.published),
+      };
+      await request('/api/admin/battery-products/' + item.id + '/listing', 'POST', {
+        ...draft, salePrice: draft.salePrice.trim() ? Number(draft.salePrice) : null,
+      });
+      setNotice(draft.published ? 'La batería quedó publicada para el cliente.' : 'Ficha de batería guardada como borrador.');
+      await refresh();
+    });
+  };
+
   const saveStoreScreenListing = async (item: ScreenInventoryItem) => {
     await run(async () => {
       const draft = storeListingDrafts[item.id] || {
@@ -459,6 +512,43 @@ export function OperationsPortalView({ session, onSignOut }: {
               {adminScreenProducts.length === 0 && (
                 <p className="rounded-xl bg-[#F5F5F7] px-4 py-5 text-sm text-[#6E6E73]">Aún no hay pantallas registradas por proveedores. Cuando un proveedor las cargue, podrás fijar su precio de venta y preparar su publicación.</p>
               )}
+            </div>
+          </section>
+
+          <section className={card}>
+            <div className="mb-4">
+              <h2 className="text-lg font-semibold text-[#1D1D1F]">Catálogo maestro de baterías</h2>
+              <p className="text-sm text-[#6E6E73]">Modelos y tipos permanentes en Neon. Cada proveedor conserva su propio costo y existencia; tú controlas la ficha y el precio público.</p>
+            </div>
+            <div className="flex flex-col gap-4">
+              {(workspace?.batteryCatalog || []).map(item => {
+                const draft = storeListingDrafts[item.id] || {
+                  storeTitle: item.store_title || '', salesDescription: item.sales_description || '',
+                  imageUrl: item.image_url || '', salePrice: item.sale_price === null ? '' : String(item.sale_price || ''),
+                  published: Boolean(item.published),
+                };
+                const typeLabel = item.battery_type === 'generic' ? 'Genérica' : item.battery_type === 'original_new' ? 'Original nueva' : 'Remanufacturada';
+                return <article key={item.id} className="rounded-xl border border-[#E5E5EA] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div><p className="font-semibold text-[#1D1D1F]">{item.device_model} · {typeLabel}</p><p className="mt-1 text-xs text-[#6E6E73]">{item.offers.length} {item.offers.length === 1 ? 'proveedor' : 'proveedores'} · {item.published ? 'Publicada' : 'Sin publicar'}</p></div>
+                    <span className="text-sm font-semibold tabular-nums">{item.sale_price === null ? 'Precio por definir' : mxn(item.sale_price)}</span>
+                  </div>
+                  <div className="mt-3 rounded-lg bg-[#F5F5F7] p-3">
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#6E6E73]">Costos privados de abastecimiento</p>
+                    {item.offers.length ? item.offers.map(offer => <div key={offer.id} className="flex flex-wrap justify-between gap-2 py-1 text-sm"><span>{offer.supplierName}{offer.supplierSku ? ' · ' + offer.supplierSku : ''}</span><span className="tabular-nums">{mxn(offer.supplierCost)} · {offer.quantity} piezas</span></div>) : <p className="text-xs text-[#777780]">Sin ofertas de proveedores.</p>}
+                  </div>
+                  <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={event => { event.preventDefault(); void saveStoreBatteryListing(item); }}>
+                    <label className={label + ' md:col-span-2'}>Nombre comercial<input className={field} value={draft.storeTitle} onChange={event => setStoreListingDrafts(current => ({...current,[item.id]:{...draft,storeTitle:event.target.value}}))} placeholder={'Batería ' + typeLabel + ' para ' + item.device_model}/></label>
+                    <label className={label + ' md:col-span-2'}>Descripción para el cliente<textarea className={field + ' min-h-20 py-3'} value={draft.salesDescription} onChange={event => setStoreListingDrafts(current => ({...current,[item.id]:{...draft,salesDescription:event.target.value}}))}/></label>
+                    <label className={label}>Imagen (URL)<input type="url" className={field} value={draft.imageUrl} onChange={event => setStoreListingDrafts(current => ({...current,[item.id]:{...draft,imageUrl:event.target.value}}))}/></label>
+                    <label className={label}>Precio de venta (MXN)<input type="number" min="0" step="0.01" className={field} value={draft.salePrice} onChange={event => setStoreListingDrafts(current => ({...current,[item.id]:{...draft,salePrice:event.target.value}}))} placeholder="Déjalo vacío si falta definir"/></label>
+                    {draft.imageUrl && <div className="flex items-center gap-3 md:col-span-2"><img src={draft.imageUrl} alt={draft.storeTitle || item.device_model} className="h-16 w-16 rounded-lg border object-contain"/><span className="text-xs text-[#6E6E73]">Vista previa</span></div>}
+                    <label className="flex items-center gap-2 text-sm md:col-span-2"><input type="checkbox" checked={draft.published} onChange={event => setStoreListingDrafts(current => ({...current,[item.id]:{...draft,published:event.target.checked}}))}/>Publicar cuando los datos estén completos</label>
+                    <div className="flex justify-end md:col-span-2"><button type="submit" className={button} disabled={busy}>Guardar ficha de batería</button></div>
+                  </form>
+                </article>;
+              })}
+              {(workspace?.batteryCatalog || []).length === 0 && <p className="text-sm text-[#6E6E73]">No hay baterías registradas en el catálogo maestro.</p>}
             </div>
           </section>
 
@@ -822,6 +912,37 @@ export function OperationsPortalView({ session, onSignOut }: {
               );
             })}
             {(workspace?.screenInventory || []).length === 0 && <p className="text-sm text-[#6E6E73]">Aún no has registrado pantallas para Tapachula Store.</p>}
+          </div>
+        </section>
+
+        <section className={card}>
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold text-[#1D1D1F]">Mi inventario de baterías</h2>
+            <p className="text-sm text-[#6E6E73]">Registra o actualiza tus costos y existencias. No verás precios de venta ni información de otros proveedores.</p>
+          </div>
+          <form onSubmit={createSupplierBatteryInventory} className="grid gap-3 md:grid-cols-2">
+            <label className={label}>Modelo<select name="deviceModel" className={field} required defaultValue=""><option value="" disabled>Selecciona modelo</option>{(workspace?.appleModels || []).filter(model => !model.display_name.startsWith('iPhone SE')).map(model => <option key={model.id} value={model.display_name}>{model.display_name}</option>)}</select></label>
+            <label className={label}>Tipo de batería<select name="batteryType" className={field} required defaultValue="generic"><option value="generic">Genérica</option><option value="original_new">Original nueva</option><option value="remanufactured">Remanufacturada</option></select></label>
+            <label className={label}>SKU o referencia<input name="supplierSku" className={field}/></label>
+            <label className={label}>Tu costo de compra (MXN)<input name="supplierCost" type="number" min="0" step="0.01" className={field} required/></label>
+            <label className={label}>Existencias<input name="quantity" type="number" min="0" step="1" defaultValue="1" className={field} required/></label>
+            <div className="md:col-span-2"><button type="submit" className={button} disabled={busy}>Registrar o actualizar batería</button></div>
+          </form>
+          <div className="mt-5 flex flex-col gap-3">
+            {(workspace?.batteryInventory || []).map(item => {
+              const draft = supplierInventoryDrafts[item.id] || {supplierSku:item.supplier_sku || '',supplierCost:String(item.supplier_cost),quantity:String(item.quantity)};
+              const typeLabel = item.battery_type === 'generic' ? 'Genérica' : item.battery_type === 'original_new' ? 'Original nueva' : 'Remanufacturada';
+              return <article key={item.id} className="rounded-xl border border-[#E5E5EA] p-4">
+                <div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{item.device_model} · {typeLabel}</p><span className="text-xs text-[#6E6E73]">{item.published ? 'Ficha publicada' : 'Pendiente de publicación'}</span></div>
+                <div className="mt-3 grid gap-3 md:grid-cols-3">
+                  <label className={label}>SKU<input className={field} value={draft.supplierSku} onChange={event => setSupplierInventoryDrafts(current => ({...current,[item.id]:{...draft,supplierSku:event.target.value}}))}/></label>
+                  <label className={label}>Costo (MXN)<input type="number" min="0" step="0.01" className={field} value={draft.supplierCost} onChange={event => setSupplierInventoryDrafts(current => ({...current,[item.id]:{...draft,supplierCost:event.target.value}}))}/></label>
+                  <label className={label}>Existencias<input type="number" min="0" step="1" className={field} value={draft.quantity} onChange={event => setSupplierInventoryDrafts(current => ({...current,[item.id]:{...draft,quantity:event.target.value}}))}/></label>
+                </div>
+                <div className="mt-3 flex justify-end"><button type="button" className={secondary} disabled={busy} onClick={() => void saveSupplierBatteryInventory(item)}>Actualizar mi batería</button></div>
+              </article>;
+            })}
+            {(workspace?.batteryInventory || []).length === 0 && <p className="text-sm text-[#6E6E73]">Todavía no has registrado baterías.</p>}
           </div>
         </section>
 
