@@ -23,6 +23,7 @@ import {
   CartItem,
   OrderRecord,
   Product,
+  RepairAssessment,
   ShippingDeliveryMethod,
   StoreConfig,
 } from '../types';
@@ -134,6 +135,7 @@ export function CartView({
         productId: string;
         quantity: number;
         withRepair?: boolean;
+        repairAssessment?: RepairAssessment;
         product: Product;
         isUnavailable: boolean;
         exceedsStock: boolean;
@@ -363,6 +365,7 @@ export function CartView({
                   product,
                   quantity,
                   withRepair,
+                  repairAssessment,
                   repairUnitPrice,
                   isUnavailable,
                   exceedsStock,
@@ -430,6 +433,18 @@ export function CartView({
                             {product.series ? `${product.series} · ` : ''}
                             {product.shortNote}
                           </span>
+                          {withRepair && repairAssessment && (
+                            <div className="mt-1 rounded-[10px] border border-[#E5E0D7] bg-[#FFFCF6] px-3 py-2 text-[12px] leading-5 text-[#514333]">
+                              <p className="font-semibold text-[#3F3020]">
+                                {repairAssessment.outcome === 'preliminary_quote'
+                                  ? 'Encuesta completada · Cotización preliminar'
+                                  : 'Encuesta completada · Revisión previa'}
+                              </p>
+                              <p>{repairAssessment.preference === 'budget_daily_use'
+                                ? 'Preferencia: opción económica para uso básico o temporal.'
+                                : 'Preferencia: Pantalla OLED con experiencia visual cercana a la original.'}</p>
+                            </div>
+                          )}
 
                           <div className="flex items-center justify-between gap-3 pt-2 flex-wrap">
                             <div className="flex flex-col">
