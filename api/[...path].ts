@@ -1098,6 +1098,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         ]);
         send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows });
         return;
+        return;
       }
 
       const result = await pool.query(
@@ -1148,7 +1149,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await client.query(
           `INSERT INTO screen_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
            VALUES($1,$2,'supplier','supplier_offer_upserted',$3::jsonb)`,
-          [row.id, user.id, JSON.stringify({ deviceModel, screenType, supplierCost, quantity, supplierSku })]
+          [row.id, user.id, JSON.stringify({ deviceModel: canonicalModel.display_name, screenType, supplierCost, quantity, supplierSku })]
         );
         return row;
       });
