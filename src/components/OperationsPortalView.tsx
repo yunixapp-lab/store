@@ -72,7 +72,7 @@ type StoreListingDraft = { storeTitle: string; salesDescription: string; imageUr
 type AssignmentDraft = { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string; pickupAddress: string; pickupZone: string; pickupPhone: string; pickupCity: string; pickupPostalCode: string };
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
-  obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[]; batteryInventory?: BatteryInventoryItem[]; batteryCatalog?: BatteryCatalogItem[];
+  obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[]; screenCatalog?: (ScreenInventoryItem & { offers: ScreenInventoryItem[] })[]; batteryInventory?: BatteryInventoryItem[]; batteryCatalog?: BatteryCatalogItem[];
   appleModels?: { id: string; display_name: string; sort_order: number }[];
   storeOrders?: StoreOrderSummary[];
 };
@@ -573,16 +573,7 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
-  const adminScreenProducts = (() => {
-    const grouped = new Map<string, { item: ScreenInventoryItem; offers: ScreenInventoryItem[] }>();
-    for (const offer of workspace?.screenInventory || []) {
-      const key = offer.store_product_id || offer.id;
-      const current = grouped.get(key);
-      if (current) current.offers.push(offer);
-      else grouped.set(key, { item: offer, offers: [offer] });
-    }
-    return Array.from(grouped.values());
-  })();
+  const adminScreenProducts = (workspace?.screenCatalog || []).map(item => ({ item, offers: item.offers || [] }));
 
   const heading = session.role === 'admin' ? 'Operación de reparaciones'
     : session.role === 'technician' ? 'Panel de técnico'
@@ -628,11 +619,11 @@ export function OperationsPortalView({ session, onSignOut }: {
               <p className="text-sm text-[#6E6E73]">Catálogo permanente consultado desde Neon. Los modelos existen aunque ningún proveedor tenga existencias; el cliente consulta este mismo catálogo.</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 {(workspace?.appleModels || []).map(({ display_name: model }) => {
-                  const offers = (workspace?.screenInventory || []).filter(item => item.device_model === model);
-                  const published = offers.some(item => item.published && item.quantity > 0 && item.is_active !== false);
+                  const variants = (workspace?.screenCatalog || []).filter(item => item.device_model === model);
+                  const available = variants.some(item => item.published && item.offers.some(offer => offer.quantity > 0 && offer.is_active !== false));
                   return <div key={model} className="rounded-lg border border-[#E5E5EA] px-3 py-2">
                     <p className="text-sm font-medium text-[#1D1D1F]">{model}</p>
-                    <p className="mt-1 text-[11px] text-[#6E6E73]">{published ? 'Publicado y disponible' : offers.length ? 'Registrado · revisar publicación' : 'Sin inventario registrado'}</p>
+                    <p className="mt-1 text-[11px] text-[#6E6E73]">{available ? 'Publicado y disponible' : variants.length ? variants.length + ' variantes en catálogo' : 'Sin variantes configuradas'}</p>
                   </div>;
                 })}
               </div>
@@ -1282,7 +1273,7 @@ export function OperationsPortalView({ session, onSignOut }: {
             <p className="text-sm text-[#6E6E73]">Registra o actualiza tus costos y existencias. No verás precios de venta ni información de otros proveedores.</p>
           </div>
           <form onSubmit={createSupplierBatteryInventory} className="grid gap-3 md:grid-cols-2">
-            <label className={label}>Modelo<select name="deviceModel" className={field} required value={supplierBatteryModel} onChange={event => setSupplierBatteryModel(event.target.value)}><option value="" disabled>Selecciona modelo</option>{(workspace?.appleModels || []).filter(model => !model.display_name.startsWith('iPhone SE')).map(model => <option key={model.id} value={model.display_name}>{model.display_name}</option>)}</select></label>
+            <label className={label}>Modelo<select name="deviceModel" className={field} required value={supplierBatteryModel} onChange={event => setSupplierBatteryModel(event.target.value)}><option value="" disabled>Selecciona modelo</option>{(workspace?.appleModels || []).map(model => <option key={model.id} value={model.display_name}>{model.display_name}</option>)}</select></label>
             <label className={label}>Tipo de batería<select name="batteryType" className={field} required defaultValue="generic"><option value="generic">Genérica</option><option value="original_new">Original nueva</option>{!/^iPhone (11|12)( |$)/.test(supplierBatteryModel) && <option value="remanufactured">Remanufacturada</option>}</select></label>
             <label className={label}>SKU o referencia<input name="supplierSku" className={field}/></label>
             <label className={label}>Tu costo de compra (MXN)<input name="supplierCost" type="number" min="0" step="0.01" className={field} required/></label>
