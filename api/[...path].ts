@@ -2353,6 +2353,121 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    if (pathname === '/api/support/tickets' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['customer','admin']);
+      if (!user) return;
+      const result = user.role === 'admin'
+        ? await pool.query(
+            `SELECT t.*,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city
+             FROM support_tickets t LEFT JOIN store_orders o ON o.id=t.store_order_id
+             ORDER BY CASE WHEN t.status IN ('open','in_review','waiting_customer') THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 200`)
+        : await pool.query(
+            `SELECT t.*,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city
+             FROM support_tickets t LEFT JOIN store_orders o ON o.id=t.store_order_id
+             WHERE t.customer_user_id=$1 ORDER BY t.updated_at DESC LIMIT 50`, [user.id]);
+      const ids = result.rows.map((row:any) => row.id);
+      const messages = ids.length ? await pool.query(
+        `SELECT id,ticket_id,author_role,message,created_at FROM support_ticket_messages
+         WHERE ticket_id=ANY($1::uuid[]) ORDER BY created_at ASC`, [ids]) : { rows: [] as any[] };
+      const byTicket = new Map<string, any[]>();
+      for (const message of messages.rows) {
+        const list = byTicket.get(message.ticket_id) || [];
+        list.push(message);
+        byTicket.set(message.ticket_id,list);
+      }
+      send(res,200,{tickets:result.rows.map((row:any)=>({
+        ...row,
+        order_snapshot: row.order_number ? {
+          orderNumber:row.order_number,total:row.total_amount,shippingCost:row.shipping_cost,
+          status:row.order_status,deliveryLabel:row.delivery_label,shippingCity:row.shipping_city
+        } : row.order_snapshot,
+        messages:byTicket.get(row.id)||[]
+      }))});
+      return;
+    }
+
+    if (pathname === '/api/support/tickets' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['customer']);
+      if (!user) return;
+      const categories = ['technical_service','order_issue','wrong_model','cancellation','delivery','other'];
+      const category = cleanString(body.category,40);
+      const subject = cleanString(body.subject,160);
+      const message = cleanString(body.message,5000);
+      const orderReference = cleanString(body.orderId,120);
+      if (!categories.includes(category) || subject.length < 4 || message.length < 10) {
+        fail(res,400,'Selecciona el tipo de solicitud e indica un asunto y una explicación de al menos 10 caracteres.'); return;
+      }
+      const result = await withTransaction(async(client)=>{
+        let order: any = null;
+        if (orderReference) {
+          const orderResult = await client.query(
+            `SELECT o.id,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city,
+              COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'unitPrice',l.unit_price))
+                FILTER (WHERE l.id IS NOT NULL),'[]') AS items
+             FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
+             WHERE (o.id::text=$1 OR o.order_number=$1) AND o.customer_user_id=$2
+             GROUP BY o.id FOR SHARE`, [orderReference,user.id]);
+          if (!orderResult.rowCount) return { error:'El pedido seleccionado no pertenece a esta cuenta.' };
+          order = orderResult.rows[0];
+        }
+        const ticketNumber = 'SUP-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + crypto.randomBytes(2).toString('hex').toUpperCase();
+        const inserted = await client.query(
+          `INSERT INTO support_tickets(ticket_number,customer_user_id,store_order_id,category,subject,customer_message,
+             customer_name_snapshot,customer_email_snapshot,customer_phone_snapshot,order_snapshot)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id,ticket_number,created_at,status`,
+          [ticketNumber,user.id,order?.id||null,category,subject,message,user.name,user.email,null,
+           order ? JSON.stringify({orderNumber:order.order_number,total:order.total_amount,shippingCost:order.shipping_cost,
+             status:order.order_status,deliveryLabel:order.delivery_label,shippingCity:order.shipping_city,items:order.items}) : null]);
+        return {ticket:inserted.rows[0]};
+      });
+      if ('error' in result && result.error) { fail(res,400,result.error); return; }
+      send(res,201,result);
+      return;
+    }
+
+    const supportMessageMatch = pathname.match(/^\/api\/support\/tickets\/([0-9a-f-]{36})\/messages$/i);
+    if (supportMessageMatch && req.method === 'POST') {
+      const user = await requireRole(req,res,['customer','admin']);
+      if (!user) return;
+      const message = cleanString(body.message,5000);
+      if (!message) { fail(res,400,'Escribe el mensaje antes de enviarlo.'); return; }
+      const result = await withTransaction(async(client)=>{
+        const ticketResult = await client.query(
+          `SELECT id,customer_user_id,status FROM support_tickets WHERE id=$1 FOR UPDATE`,[supportMessageMatch[1]]);
+        if (!ticketResult.rowCount) return {error:'Expediente no encontrado.'};
+        const ticket = ticketResult.rows[0];
+        if (user.role === 'customer' && ticket.customer_user_id !== user.id) return {error:'No tienes acceso a este expediente.'};
+        if (ticket.status === 'closed') return {error:'Este expediente está cerrado. Si necesitas ayuda adicional, abre una nueva solicitud.'};
+        await client.query(
+          `INSERT INTO support_ticket_messages(ticket_id,author_user_id,author_role,message) VALUES($1,$2,$3,$4)`,
+          [ticket.id,user.id,user.role,message]);
+        const nextStatus = user.role === 'admin' ? 'waiting_customer' : 'in_review';
+        await client.query(`UPDATE support_tickets SET status=$2,updated_at=now() WHERE id=$1`,[ticket.id,nextStatus]);
+        return {sent:true};
+      });
+      if ('error' in result && result.error) { fail(res,403,result.error); return; }
+      send(res,201,result);
+      return;
+    }
+
+    const supportAdminMatch = pathname.match(/^\/api\/admin\/support\/tickets\/([0-9a-f-]{36})$/i);
+    if (supportAdminMatch && req.method === 'PATCH') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      const allowedStatuses = ['open','in_review','waiting_customer','resolved','closed'];
+      const status = cleanString(body.status,30);
+      const resolution = cleanString(body.resolutionSummary,2000);
+      if (!allowedStatuses.includes(status)) { fail(res,400,'Estado de expediente no válido.'); return; }
+      const updated = await pool.query(
+        `UPDATE support_tickets SET status=$2,resolution_summary=$3,assigned_admin_id=$4,
+          resolved_at=CASE WHEN $2='resolved' THEN COALESCE(resolved_at,now()) WHEN $2 IN ('open','in_review','waiting_customer') THEN NULL ELSE resolved_at END,
+          updated_at=now() WHERE id=$1 RETURNING id,status,resolution_summary,updated_at`,
+        [supportAdminMatch[1],status,resolution||null,user.id]);
+      if (!updated.rowCount) { fail(res,404,'Expediente no encontrado.'); return; }
+      send(res,200,{ticket:updated.rows[0]});
+      return;
+    }
+
     fail(res, 404, 'Ruta de API no encontrada.');
   } catch (error: any) {
     const code = String(error?.message || '');
