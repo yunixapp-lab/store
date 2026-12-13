@@ -101,7 +101,7 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[440px] text-left text-sm">
                   <thead><tr className="border-b border-[#E5E5EA] text-xs text-[#6E6E73]"><th className="py-2 pr-3 font-medium">Modelo / pieza</th><th className="py-2 px-2 text-right font-medium">Total</th><th className="py-2 px-2 text-right font-medium">7 días</th><th className="py-2 pl-2 text-right font-medium">Este mes</th></tr></thead>
-                  <tbody>{data.byModel.map(item => <tr key={item.model} className="border-b border-[#F0F0F2] last:border-0"><td className="py-3 pr-3 font-medium text-[#1D1D1F]">{item.model}</td><td className="py-3 px-2 text-right tabular-nums">{item.total_units}</td><td className="py-3 px-2 text-right tabular-nums">{item.weekly_units}</td><td className="py-3 pl-2 text-right tabular-nums">{item.monthly_units}</td></tr>)}</tbody>
+                  <tbody>{(data.byModel ?? []).map(item => <tr key={item.model} className="border-b border-[#F0F0F2] last:border-0"><td className="py-3 pr-3 font-medium text-[#1D1D1F]">{item.model}</td><td className="py-3 px-2 text-right tabular-nums">{item.total_units}</td><td className="py-3 px-2 text-right tabular-nums">{item.weekly_units}</td><td className="py-3 pl-2 text-right tabular-nums">{item.monthly_units}</td></tr>)}</tbody>
                 </table>
               </div>
             </div>
