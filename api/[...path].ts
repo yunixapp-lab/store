@@ -1080,7 +1080,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
 
       if (user.role === 'supplier') {
-        const [requests, screenInventory] = await Promise.all([
+        const [requests, screenInventory, appleModels] = await Promise.all([
           pool.query(
             `SELECT id,part_description,requested_quality,quantity,assigned_amount,status,created_at,delivery_confirmed_at FROM part_requests WHERE supplier_user_id=$1 ORDER BY created_at DESC LIMIT 100`,
             [user.id]
@@ -1094,8 +1094,9 @@ export default async function handler(req: any, res: any): Promise<void> {
              ORDER BY i.updated_at DESC LIMIT 300`,
             [user.id]
           ),
+          pool.query(`SELECT id,display_name,sort_order FROM apple_device_models WHERE is_active=true ORDER BY sort_order`),
         ]);
-        send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows });
+        send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows });
         return;
       }
 
