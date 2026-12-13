@@ -642,7 +642,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/store/orders' && req.method === 'POST') {
       let customer: SessionUser | null = null;
       try { customer = await authenticate(req); } catch { fail(res, 503, 'No se pudo validar la sesión.'); return; }
-      if (customer && customer.role !== 'customer') { fail(res, 403, 'Solo los clientes pueden crear pedidos.'); return; }
+      if (!customer) { fail(res, 401, 'Inicia sesión o crea tu cuenta para asociar esta compra a tu historial.'); return; }
+      if (customer.role !== 'customer') { fail(res, 403, 'Solo los clientes pueden crear pedidos.'); return; }
       if (body.paymentMethod !== 'stp') { fail(res, 409, 'El pago con tarjeta no está conectado a una pasarela real. Selecciona transferencia SPEI.'); return; }
       const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
       if (!items.length) { fail(res, 400, 'El pedido no contiene productos.'); return; }
