@@ -373,13 +373,6 @@ export function CheckoutView({
             por <strong className="font-semibold text-[#1D1D1F] tabular-nums">{formatMxn(confirmedOrder.total)}</strong>{' '}
             quedó guardado. El pago sigue pendiente y no se marcará como compra hasta que Tapachula Store confirme el abono. Modalidad: {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
           </p>
-          {false && confirmedOrder.cardDetails && (
-            <p className="text-[13px] font-mono font-medium bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px]">
-              {confirmedOrder.cardDetails.brand} ••••{' '}
-              {confirmedOrder.cardDetails.last4} ·{' '}
-              {confirmedOrder.cardDetails.authorizationCode}
-            </p>
-          )}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
