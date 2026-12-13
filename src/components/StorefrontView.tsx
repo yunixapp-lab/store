@@ -302,7 +302,7 @@ export function StorefrontView({
         </div>
       </section>
 
-      {notice && <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#25252B] px-5 py-3 text-xs font-semibold text-white shadow-xl">{notice}</div>}
+
 
       <ScreenInstallationFaq />
 
