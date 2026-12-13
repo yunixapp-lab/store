@@ -357,7 +357,26 @@ export function LivePartsCatalog({
         return <button key={model.id} type="button" onClick={() => openModel(model)}
           className="parts-model-card group flex min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E5E5EA] bg-white text-left shadow-[0_5px_20px_rgba(25,25,35,.035)] transition hover:-translate-y-1 hover:border-[#D7B8C4] hover:shadow-[0_14px_30px_rgba(28,28,35,.09)]">
           <div className="flex h-[154px] w-full items-center justify-center overflow-hidden bg-[#F7F7F8] px-4 py-2">
-            {image ? <img src={image} alt={'iPhone '+model.displayName.replace(/^iPhone\s*/i,'')} loading="lazy" decoding="async" className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.035]"/> : <Smartphone className="h-16 w-16 text-[#A8A8AF]"/>}
+            {image ? (
+              <>
+                <img
+                  src={image}
+                  alt={'iPhone '+model.displayName.replace(/^iPhone\s*/i,'')}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(event) => {
+                    event.currentTarget.style.display = 'none';
+                    const fallback = event.currentTarget.nextElementSibling as HTMLElement | null;
+                    if (fallback) fallback.style.display = 'flex';
+                  }}
+                  className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.035]"
+                />
+                <span aria-hidden="true" style={{display:'none'}} className="h-full w-full flex-col items-center justify-center gap-2 text-[#A8A8AF]">
+                  <Smartphone className="h-14 w-14"/>
+                  <span className="text-[10px] font-medium text-[#777780]">{model.displayName}</span>
+                </span>
+              </>
+            ) : <span className="flex h-full flex-col items-center justify-center gap-2 text-[#A8A8AF]"><Smartphone className="h-16 w-16"/><span className="text-[10px] font-medium text-[#777780]">{model.displayName}</span></span>}
           </div>
           <div className="flex flex-1 flex-col p-4">
             <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold text-[#25252B]">{model.displayName}</h3><ChevronRight className="h-4 w-4 shrink-0 text-[#92929A] transition-transform group-hover:translate-x-1"/></div>
