@@ -220,23 +220,19 @@ async function event(
   );
 }
 
-async function recordAccountHistory(
-  client: PoolClient,
-  entry: {
-    subjectUserId: string; subjectRole: 'customer' | 'technician' | 'supplier';
-    historyType: 'purchase' | 'repair' | 'part_sale'; sourceType: string; sourceId: string;
-    itemLabel: string; quantity?: number; amount: number; verificationType: string; verifiedBy?: string | null;
-    occurredAt?: string | null;
-  }
-): Promise<void> {
-  await client.query(
-    `INSERT INTO account_history_entries
-      (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by,occurred_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,COALESCE($11::timestamptz,now()))
-     ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING`,
-    [entry.subjectUserId,entry.subjectRole,entry.historyType,entry.sourceType,entry.sourceId,
-     entry.itemLabel,entry.quantity ?? 1,entry.amount,entry.verificationType,entry.verifiedBy ?? null,entry.occurredAt ?? null]
-  );
+async function recordAccountHistory(client: PoolClient, entry: {
+ subjectUserId: string; subjectRole: 'customer' | 'technician' | 'supplier';
+ historyType: 'purchase' | 'repair' | 'part_sale'; sourceType: string; sourceId: string;
+ itemLabel: string; quantity?: number; amount: number; verificationType: string; verifiedBy?: string | null;
+}): Promise<void> {
+ await client.query(
+  `INSERT INTO account_history_entries
+   (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+   ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING`,
+  [entry.subjectUserId,entry.subjectRole,entry.historyType,entry.sourceType,entry.sourceId,entry.itemLabel,
+   entry.quantity ?? 1,entry.amount,entry.verificationType,entry.verifiedBy ?? null]
+ );
 }
 
 async function checkCodeRateLimit(
@@ -606,12 +602,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       const parsed = new URL(req.url || '/', 'https://tapachulastore.invalid');
       const subjectUserId = isAdminRoute ? cleanString(parsed.searchParams.get('userId'), 64) : user.id;
       const subjectRole = isAdminRoute ? cleanString(parsed.searchParams.get('role'), 20) : user.role;
-      if (subjectUserId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subjectUserId)) {
-        fail(res, 400, 'Identificador de cuenta no válido.'); return;
-      }
-      if (subjectRole && !['customer','technician','supplier'].includes(subjectRole)) {
-        fail(res, 400, 'Tipo de historial no válido.'); return;
-      }
+      if (subjectUserId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(subjectUserId)) { fail(res, 400, 'Identificador de cuenta no válido.'); return; }
+      if (subjectRole && !['customer','technician','supplier'].includes(subjectRole)) { fail(res, 400, 'Tipo de historial no válido.'); return; }
       const values: any[] = [];
       const filters: string[] = [];
       if (subjectUserId) { values.push(subjectUserId); filters.push('h.subject_user_id=
@@ -1089,26 +1081,15 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (row.rows[0].status !== 'ready') return { error: 'La orden todavía no está marcada como lista para entrega.' };
         await client.query(`UPDATE repair_orders SET status='delivered',delivered_at=now(),updated_at=now() WHERE id=$1`, [customerDeliveryMatch[1]]);
         await event(client, customerDeliveryMatch[1], user, 'customer_confirmed_delivery');
-        const historyOrder = await client.query(
-          `SELECT id,customer_user_id,assigned_technician_id,device_model,service_description,total_amount,technician_amount
-           FROM repair_orders WHERE id=$1`,
-          [customerDeliveryMatch[1]]
-        );
+        const historyOrder = await client.query(`SELECT id,customer_user_id,assigned_technician_id,device_model,service_description,total_amount,technician_amount FROM repair_orders WHERE id=$1`, [customerDeliveryMatch[1]]);
         const completed = historyOrder.rows[0];
-        await recordAccountHistory(client, {
-          subjectUserId: completed.customer_user_id, subjectRole: 'customer', historyType: 'repair',
-          sourceType: 'repair_order', sourceId: completed.id,
-          itemLabel: completed.device_model + ' · ' + completed.service_description,
-          amount: Number(completed.total_amount), verificationType: 'customer_delivery_confirmed', verifiedBy: user.id,
-        });
-        if (completed.assigned_technician_id) {
-          await recordAccountHistory(client, {
-            subjectUserId: completed.assigned_technician_id, subjectRole: 'technician', historyType: 'repair',
-            sourceType: 'repair_order', sourceId: completed.id,
-            itemLabel: completed.device_model + ' · ' + completed.service_description,
-            amount: Number(completed.technician_amount), verificationType: 'customer_delivery_confirmed', verifiedBy: user.id,
-          });
-        }
+        await recordAccountHistory(client, { subjectUserId: completed.customer_user_id, subjectRole: 'customer', historyType: 'repair',
+          sourceType: 'repair_order', sourceId: completed.id, itemLabel: completed.device_model + ' · ' + completed.service_description,
+          amount: Number(completed.total_amount), verificationType: 'customer_delivery_confirmed', verifiedBy: user.id });
+        if (completed.assigned_technician_id) await recordAccountHistory(client, {
+          subjectUserId: completed.assigned_technician_id, subjectRole: 'technician', historyType: 'repair',
+          sourceType: 'repair_order', sourceId: completed.id, itemLabel: completed.device_model + ' · ' + completed.service_description,
+          amount: Number(completed.technician_amount), verificationType: 'customer_delivery_confirmed', verifiedBy: user.id });
         return { delivered: true };
       });
       if ('error' in result) { fail(res, 409, result.error); return; }
@@ -1189,12 +1170,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, obligation.repair_order_id, user, 'internal_payment_marked_paid', { obligationId: obligation.id, amount: paidAmount, reference, supplierCodeId });
         if (obligation.payee_role === 'supplier' && obligation.part_request_id) {
           const part = await client.query(`SELECT part_description,quantity FROM part_requests WHERE id=$1`, [obligation.part_request_id]);
-          await recordAccountHistory(client, {
-            subjectUserId: obligation.payee_user_id, subjectRole: 'supplier', historyType: 'part_sale',
-            sourceType: 'supplier_payment', sourceId: entry.rows[0].id,
-            itemLabel: part.rows[0].part_description, quantity: Number(part.rows[0].quantity),
-            amount: paidAmount, verificationType: 'owner_payment_confirmed_after_delivery_code', verifiedBy: user.id,
-          });
+          await recordAccountHistory(client, { subjectUserId: obligation.payee_user_id, subjectRole: 'supplier', historyType: 'part_sale',
+            sourceType: 'supplier_payment', sourceId: entry.rows[0].id, itemLabel: part.rows[0].part_description,
+            quantity: Number(part.rows[0].quantity), amount: paidAmount,
+            verificationType: 'owner_payment_confirmed_after_delivery_code', verifiedBy: user.id });
         }
         return { paid: true, paymentEntryId: entry.rows[0].id };
       });
@@ -1811,29 +1790,20 @@ export default async function handler(req: any, res: any): Promise<void> {
  + values.length); }
       const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
       const [summary, entries] = await Promise.all([
-        pool.query(
-          `SELECT count(*)::int AS total_records,
-             COALESCE(sum(amount),0)::numeric(12,2) AS total_amount,
-             count(*) FILTER (WHERE occurred_at >= now()-interval '7 days')::int AS weekly_records,
-             COALESCE(sum(amount) FILTER (WHERE occurred_at >= now()-interval '7 days'),0)::numeric(12,2) AS weekly_amount,
-             count(*) FILTER (WHERE occurred_at >= date_trunc('month',now()))::int AS monthly_records,
-             COALESCE(sum(amount) FILTER (WHERE occurred_at >= date_trunc('month',now())),0)::numeric(12,2) AS monthly_amount,
-             count(*) FILTER (WHERE history_type='purchase')::int AS purchases,
-             count(*) FILTER (WHERE history_type='repair')::int AS repairs,
-             COALESCE(sum(quantity) FILTER (WHERE history_type='part_sale'),0)::int AS parts_sold
-           FROM account_history_entries h ${where}`,
-          values
-        ),
-        pool.query(
-          `SELECT h.id,h.subject_user_id,h.subject_role,h.history_type,h.source_type,h.source_id,
-                  h.item_label,h.quantity,h.amount,h.currency,h.verification_type,h.occurred_at,
-                  CASE WHEN ${values.length + 1}::boolean THEN u.full_name ELSE NULL END AS subject_name
-           FROM account_history_entries h
-           LEFT JOIN app_users u ON u.id=h.subject_user_id
-           ${where}
-           ORDER BY h.occurred_at DESC LIMIT 200`,
-          [...values, isAdminRoute]
-        )
+        pool.query(`SELECT count(*)::int AS total_records,COALESCE(sum(amount),0)::numeric(12,2) AS total_amount,
+          count(*) FILTER (WHERE occurred_at>=now()-interval '7 days')::int AS weekly_records,
+          COALESCE(sum(amount) FILTER (WHERE occurred_at>=now()-interval '7 days'),0)::numeric(12,2) AS weekly_amount,
+          count(*) FILTER (WHERE occurred_at>=date_trunc('month',now()))::int AS monthly_records,
+          COALESCE(sum(amount) FILTER (WHERE occurred_at>=date_trunc('month',now())),0)::numeric(12,2) AS monthly_amount,
+          count(*) FILTER (WHERE history_type='purchase')::int AS purchases,
+          count(*) FILTER (WHERE history_type='repair')::int AS repairs,
+          COALESCE(sum(quantity) FILTER (WHERE history_type='part_sale'),0)::int AS parts_sold
+          FROM account_history_entries h ${where}`, values),
+        pool.query(`SELECT h.id,h.subject_user_id,h.subject_role,h.history_type,h.source_type,h.source_id,
+          h.item_label,h.quantity,h.amount,h.currency,h.verification_type,h.occurred_at,
+          CASE WHEN ${values.length + 1}::boolean THEN u.full_name ELSE NULL END AS subject_name
+          FROM account_history_entries h LEFT JOIN app_users u ON u.id=h.subject_user_id
+          ${where} ORDER BY h.occurred_at DESC LIMIT 200`, [...values,isAdminRoute])
       ]);
       send(res, 200, { summary: summary.rows[0], entries: entries.rows, scope: isAdminRoute ? 'admin' : 'self' });
       return;
