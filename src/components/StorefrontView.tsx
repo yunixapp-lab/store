@@ -30,11 +30,36 @@ const CATEGORIES: { category: Category; label: string; detail: string }[] = [
 ];
 
 const SERIES: AppleSeries[] = ['iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12'];
-const CARD_VARIANTS = [
-  { surface: 'bg-[#F2C4D6]', band: 'bg-[#D97706]', ink: 'text-[#4A2C0A]', detail: 'text-[#654016]', badge: 'bg-white/70 text-[#71364F]' },
-  { surface: 'bg-[#BFD9EC]', band: 'bg-[#397FA7]', ink: 'text-[#17364B]', detail: 'text-[#3D6178]', badge: 'bg-white/70 text-[#315B76]' },
-  { surface: 'bg-[#D0C4EB]', band: 'bg-[#7968B4]', ink: 'text-[#352A56]', detail: 'text-[#5B4D80]', badge: 'bg-white/70 text-[#57467D]' },
-  { surface: 'bg-[#B9DCC5]', band: 'bg-[#488765]', ink: 'text-[#1F4631]', detail: 'text-[#4C715A]', badge: 'bg-white/70 text-[#3C6B4E]' },
+const CARD_SURFACES = [
+  'bg-[#F6C16B]',
+  'bg-[#F2C4D6]',
+  'bg-[#BFD9EC]',
+  'bg-[#D0C4EB]',
+  'bg-[#B9DCC5]',
+];
+
+const APPLE_SHOWCASE = [
+  {
+    title: 'iPhone Duo',
+    description: 'Conoce el nuevo diseño de la familia iPhone.',
+    image: 'https://www.apple.com/mx/iphone/home/images/overview/priority-router/hero_iphone_duo__wqpt8bqwtfm2_large.jpg',
+    alt: 'iPhone Duo abierto mostrando su pantalla interior.',
+    href: 'https://www.apple.com/mx/iphone/',
+  },
+  {
+    title: 'iPhone 18 Pro',
+    description: 'Explora el modelo Pro más reciente.',
+    image: 'https://www.apple.com/v/iphone/home/ck/images/overview/priority-router/hero_iphone_18_pro__cybfx8phkvu6_large.jpg',
+    alt: 'Vista de diseño lateral del iPhone 18 Pro.',
+    href: 'https://www.apple.com/mx/iphone/',
+  },
+  {
+    title: 'Accesorios para iPhone',
+    description: 'Fundas, MagSafe y accesorios seleccionados.',
+    image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/aalp-featurecard-iphone-18pro-large?.v=UXRYRmFTVWRaSHBRYWJlVlg5SXpvNFdxVkFYbzZJOVZMM0oxbnN4a0h1Q1ZkbFlVWHhFUEpmZTk1Z1hqa2h0TXRqcjkwNWFvd3pMaFJnVjExRTBpSHVaSkhWaCtWeFYybmlPdFlCMzdYR0dzaWI1Qm1tbVV4THZKdS9MSDhoOHg&fmt=p-jpg&hei=700&qlt=72&traceId=1&wid=1200',
+    alt: 'Selección de fundas y accesorios MagSafe para iPhone 18 Pro.',
+    href: 'https://www.apple.com/mx/shop/iphone/accessories',
+  },
 ];
 
 export function StorefrontView({
@@ -47,6 +72,7 @@ export function StorefrontView({
   const [notice, setNotice] = useState('');
   const timerRef = useRef<number | null>(null);
   const featuredRailRef = useRef<HTMLDivElement>(null);
+  const appleShowcaseRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => () => {
@@ -122,6 +148,14 @@ export function StorefrontView({
       behavior: reduceMotion ? 'auto' : 'smooth',
     });
   };
+  const scrollAppleShowcase = (direction: number) => {
+    const rail = appleShowcaseRef.current;
+    if (!rail) return;
+    rail.scrollBy({
+      left: direction * Math.min(360, rail.clientWidth),
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  };
 
   return (
     <div className="pb-14">
@@ -131,13 +165,13 @@ export function StorefrontView({
         <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[.18em] text-[#8A1738]">
-              TIENDA LOCAL · TAPACHULA, CHIAPAS
+              TIENDA EN LÍNEA · ATENCIÓN EN TAPACHULA
             </p>
             <h1 className="font-headline text-[48px] font-semibold leading-[.98] tracking-[-.065em] text-[#85153B] sm:text-[68px] lg:text-[82px]">
-              Tapachula <span className="text-[#66666D]">Store.</span>
+              Refacciones <span className="text-[#66666D]">para iPhone.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-[16px] leading-7 text-[#626269] sm:text-[18px]">
-              Refacciones para iPhone, asesoría y atención local en Tapachula. Encuentra la pieza compatible y coordina tu entrega con una tienda cercana.
+              Compra en línea pantallas, baterías, tapas y accesorios para iPhone. Encuentra la pieza compatible y coordina envío o entrega en Tapachula.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
@@ -150,7 +184,7 @@ export function StorefrontView({
       <section className="pt-11 sm:pt-14" aria-labelledby="featured-heading">
         <div className="mb-5 flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">SELECCIÓN DE LA TIENDA</p>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">REFACCIONES DESTACADAS</p>
             <h2 id="featured-heading" className="mt-2 max-w-3xl text-[27px] font-semibold leading-[1.12] tracking-[-.045em] text-[#24242A] sm:text-[36px]">
               Lo que necesitas. <span className="text-[#66666D]">Para cada reparación.</span>
             </h2>
@@ -169,18 +203,17 @@ export function StorefrontView({
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: .15 }}
-              className="group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-[#F6C16B] shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)] "
+              className={"group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + CARD_SURFACES[0] + " shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)]"}
             >
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-full bg-white/80 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#60370D]">DESTACADO · PANTALLA OLED</span>
-                  <span className="text-[10px] font-semibold tracking-[.12em] text-[#654016]">TAPACHULA STORE</span>
+                  <span className="rounded-full border border-[#1D1D1F]/25 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#1D1D1F]">DESTACADO · PANTALLA OLED</span>
                 </div>
-                <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#4A2C0A] sm:text-[30px]">
+                <h3 className="mt-5 max-w-[310px] text-[27px] font-semibold leading-[1.05] tracking-[-.045em] text-[#1D1D1F] sm:text-[30px]">
                   Pantalla OLED para iPhone.
                 </h3>
-                <p className="mt-2 text-[13px] font-medium text-[#654016]">{spotlight.name}</p>
-                <p className="mt-3 text-[19px] font-semibold tabular-nums text-[#4A2C0A]">{formatMxn(spotlight.price)}</p>
+                <p className="mt-2 text-[13px] font-medium text-[#303036]">{spotlight.name}</p>
+                <p className="mt-3 text-[19px] font-semibold tabular-nums text-[#1D1D1F]">{formatMxn(spotlight.price)}</p>
               </div>
               <a
                 href={getProductPath(spotlight)}
@@ -197,23 +230,23 @@ export function StorefrontView({
                   src={spotlight.gallery[0]?.src ?? ''}
                   alt={spotlight.gallery[0]?.alt ?? spotlight.name}
                   fallbackLabel={spotlight.name}
+                  loading="eager"
                   className="h-full max-h-[330px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.035]"
                 />
-                <span className="absolute bottom-5 left-6 rounded-full bg-white/85 px-3 py-1 text-[10px] font-semibold text-[#60370D]">
+                <span className="absolute bottom-5 left-6 rounded-full border border-[#1D1D1F]/25 px-3 py-1 text-[10px] font-semibold text-[#1D1D1F]">
                   {spotlight.stock > 0 ? 'Disponible' : 'Consultar disponibilidad'}
                 </span>
-                <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#4A2C0A] px-4 text-[11px] font-semibold text-white shadow-lg transition group-hover:bg-[#2D1907]">
+                <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full border border-[#1D1D1F]/25 px-4 text-[11px] font-semibold text-[#1D1D1F] transition group-hover:bg-[#1D1D1F] group-hover:text-white">
                   Ver pieza <ArrowRight className="h-4 w-4" />
                 </span>
               </a>
-              <div className="h-3 w-full bg-[#D97706]" />
             </motion.article>
           )}
 
           {railProducts.map((p, index) => {
             const compatible = p.specs.find(s => s.label.toLowerCase().includes('compatibilidad'))?.value;
             const productHref = getProductPath(p);
-            const variant = CARD_VARIANTS[index % CARD_VARIANTS.length];
+            const surface = CARD_SURFACES[(index + 1) % CARD_SURFACES.length];
             return (
               <motion.article
                 key={p.id}
@@ -221,18 +254,17 @@ export function StorefrontView({
                 whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: .15 }}
                 transition={{ duration: .3, delay: Math.min(index * .035, .18) }}
-                className={"group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + variant.surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)] "}
+                className={"group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)]"}
               >
                 <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={"rounded-full px-3 py-1 text-[10px] font-bold tracking-[.1em] " + variant.badge}>{p.series ?? 'IPHONE'} · {p.category.toUpperCase()}</span>
-                    <span className={"text-[10px] font-semibold tracking-[.12em] " + variant.detail}>TAPACHULA STORE</span>
+                    <span className="rounded-full border border-[#1D1D1F]/25 px-3 py-1 text-[10px] font-bold tracking-[.1em] text-[#1D1D1F]">{p.series ?? 'IPHONE'} · {p.category.toUpperCase()}</span>
                   </div>
-                  <h3 className={"mt-5 max-w-[310px] text-[26px] font-semibold leading-[1.06] tracking-[-.045em] " + variant.ink + " sm:text-[29px]"}>{p.name}</h3>
+                  <h3 className="mt-5 max-w-[310px] text-[26px] font-semibold leading-[1.06] tracking-[-.045em] text-[#1D1D1F] sm:text-[29px]">{p.name}</h3>
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <p className={"text-[13px] font-medium " + variant.detail}>{compatible ? 'Compatible con ' + compatible : p.shortNote}</p>
+                    <p className="text-[13px] font-medium text-[#303036]">{compatible ? 'Compatible con ' + compatible : p.shortNote}</p>
                   </div>
-                  <p className={"mt-3 text-[19px] font-semibold tabular-nums " + variant.ink}>{formatMxn(p.price)}</p>
+                  <p className="mt-3 text-[19px] font-semibold tabular-nums text-[#1D1D1F]">{formatMxn(p.price)}</p>
                 </div>
                 <a
                   href={productHref}
@@ -245,15 +277,41 @@ export function StorefrontView({
                   className="relative mt-auto flex min-h-[315px] flex-1 items-center justify-center overflow-hidden px-6 pb-12 pt-3"
                   aria-label={"Ver " + p.name}
                 >
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-6 bottom-7 h-36 rounded-full bg-white/25 blur-3xl" />
-                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="relative z-10 h-full max-h-[320px] w-full object-contain transition duration-500 group-hover:scale-[1.035]" />
-                  <span className={"absolute bottom-5 left-6 rounded-full px-3 py-1 text-[10px] font-semibold " + variant.badge}>{p.stock > 0 ? 'Disponible para envío' : 'Consultar disponibilidad'}</span>
-                  <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#25252B] px-4 text-[11px] font-semibold text-white shadow-lg transition group-hover:bg-black">Ver pieza <ArrowRight className="h-4 w-4" /></span>
+                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} loading="lazy" className="relative z-10 h-full max-h-[320px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.035]" />
+                  <span className="absolute bottom-5 left-6 rounded-full border border-[#1D1D1F]/25 px-3 py-1 text-[10px] font-semibold text-[#1D1D1F]">{p.stock > 0 ? 'Disponible para envío' : 'Consultar disponibilidad'}</span>
+                  <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full border border-[#1D1D1F]/25 px-4 text-[11px] font-semibold text-[#1D1D1F] transition group-hover:bg-[#1D1D1F] group-hover:text-white">Ver pieza <ArrowRight className="h-4 w-4" /></span>
                 </a>
-                <div className={"h-3 w-full " + variant.band} />
               </motion.article>
             );
           })}
+        </div>
+      </section>
+
+      <section className="pt-12" aria-labelledby="apple-showcase-heading">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
+          <div>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">INSPIRACIÓN APPLE</p>
+            <h2 id="apple-showcase-heading" className="mt-2 text-[27px] font-semibold leading-tight tracking-[-.04em] text-[#24242A] sm:text-[33px]">Conoce los modelos y accesorios más recientes.</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Imágenes de referencia enlazadas a Apple. Las refacciones disponibles y los pedidos se gestionan en esta tienda en línea.</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => scrollAppleShowcase(-1)} aria-label="Ver referencias Apple anteriores" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5 rotate-180" /></button>
+            <button type="button" onClick={() => scrollAppleShowcase(1)} aria-label="Ver más referencias Apple" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5" /></button>
+          </div>
+        </div>
+        <div ref={appleShowcaseRef} className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Carrusel de modelos y accesorios Apple">
+          {APPLE_SHOWCASE.map((item) => (
+            <a key={item.title} href={item.href} target="_blank" rel="noopener noreferrer" className="group flex w-[min(82vw,360px)] shrink-0 snap-start flex-col overflow-hidden rounded-[24px] border border-[#E5E5EA] bg-white shadow-[0_5px_22px_rgba(28,28,35,.05)] transition hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(28,28,35,.10)]">
+              <div className="aspect-[16/10] overflow-hidden bg-[#F5F5F7]">
+                <img src={item.image} alt={item.alt} loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.025]" />
+              </div>
+              <div className="flex flex-1 flex-col p-5">
+                <h3 className="text-[18px] font-semibold tracking-[-.025em] text-[#1D1D1F]">{item.title}</h3>
+                <p className="mt-1 min-h-10 text-[13px] leading-5 text-[#66666D]">{item.description}</p>
+                <span className="mt-4 inline-flex items-center gap-2 text-[12px] font-semibold text-[#8A1738]">Ver en Apple <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></span>
+              </div>
+            </a>
+          ))}
         </div>
       </section>
 
@@ -287,7 +345,7 @@ export function StorefrontView({
       <section id="productos" className="scroll-mt-24 pt-14" aria-labelledby="catalog-heading">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO TAPACHULA STORE</p>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO EN LÍNEA</p>
             <h2 id="catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Todas las refacciones.</h2>
             <p className="mt-2 text-sm text-[#66666D]">Filtra por modelo y tipo de pieza para encontrar la compatible.</p>
           </div>
