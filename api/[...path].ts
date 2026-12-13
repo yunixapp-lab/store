@@ -1344,7 +1344,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const supplierBackglassMatch = pathname.match(/^\\/api\\/supplier\\/backglass-inventory\\/([a-f0-9-]+)$/i);
+    const supplierBackglassMatch = pathname.match(/^\/api\/supplier\/backglass-inventory\/([a-f0-9-]+)$/i);
     if (supplierBackglassMatch && req.method === 'PATCH') {
       const user = await requireRole(req,res,['supplier']);
       if (!user) return;
@@ -1445,7 +1445,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
 
-    const adminBackglassListingMatch = pathname.match(/^\\/api\\/admin\\/backglass-products\\/([a-f0-9-]+)\\/listing$/i);
+    const adminBackglassListingMatch = pathname.match(/^\/api\/admin\/backglass-products\/([a-f0-9-]+)\/listing$/i);
     if (adminBackglassListingMatch && req.method === 'POST') {
       const user = await requireRole(req,res,['admin']);
       if (!user) return;
