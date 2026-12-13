@@ -482,6 +482,7 @@ export default function App() {
           stock: product.stock,
           published: product.published,
           screenInventoryId: product.screenInventoryId,
+          screenProductId: product.storeScreenProductId,
         })),
       }),
     }).catch(() => undefined);
