@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AuthSession } from '../types';
 import { AccountHistoryPanel } from './AccountHistoryPanel';
+import { APPLE_REPAIR_MODELS } from '../data/appleRepairModels';
 
 type StaffMember = {
   id: string; email: string; full_name: string; phone?: string;
@@ -366,7 +367,20 @@ export function OperationsPortalView({ session, onSignOut }: {
         <>
           <section className={card}>
             <div className="mb-4">
-              <h2 className="text-lg font-semibold text-[#1D1D1F]">Inventario de pantallas</h2>
+              <h2 className="text-lg font-semibold text-[#1D1D1F]">Catálogo maestro de modelos Apple</h2>
+              <p className="text-sm text-[#6E6E73]">Modelos habilitados para registrar inventario. El cliente verá el mismo catálogo; disponibilidad y precios dependen de las publicaciones activas.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {APPLE_REPAIR_MODELS.map(model => {
+                  const offers = (workspace?.screenInventory || []).filter(item => item.device_model === model);
+                  const published = offers.some(item => item.published && item.quantity > 0 && item.is_active !== false);
+                  return <div key={model} className="rounded-lg border border-[#E5E5EA] px-3 py-2">
+                    <p className="text-sm font-medium text-[#1D1D1F]">{model}</p>
+                    <p className="mt-1 text-[11px] text-[#6E6E73]">{published ? 'Publicado y disponible' : offers.length ? 'Registrado · revisar publicación' : 'Sin inventario registrado'}</p>
+                  </div>;
+                })}
+              </div>
+            </div>
+            <div className="mb-4">
               <p className="text-sm text-[#6E6E73]">Aquí ves los costos privados de cada proveedor. Tú preparas la ficha comercial, defines el precio de venta y decides qué variante se publica.</p>
             </div>
             <div className="flex flex-col gap-4">
@@ -692,7 +706,7 @@ export function OperationsPortalView({ session, onSignOut }: {
           </div>
           <form onSubmit={createSupplierScreenInventory} className="grid gap-3 md:grid-cols-2">
             <label className={label}>Modelo compatible
-              <input name="deviceModel" className={field} placeholder="Apple iPhone 15 Pro" minLength={3} required />
+              <select name="deviceModel" className={field} required defaultValue=""><option value="" disabled>Selecciona el modelo</option>{APPLE_REPAIR_MODELS.map(model => <option key={model} value={model}>{model}</option>)}</select>
             </label>
             <label className={label}>Tipo de pantalla
               <select name="screenType" className={field} required defaultValue="incell">
