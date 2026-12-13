@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import type { CartItem, OrderRecord, Product, StoreConfig } from '../types';
+import type { CartItem, CatalogCartPart, OrderRecord, Product, StoreConfig } from '../types';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
 import { getProductPath } from '../utils/slug';
@@ -21,6 +21,8 @@ interface StorefrontViewProps {
   onSearchChange: (value: string) => void;
   onSelectProduct: (productId: string) => void;
   onAddToCart: (productId: string, quantity?: number, withRepair?: boolean) => boolean;
+  onAddCatalogPart: (part: CatalogCartPart) => boolean;
+  onGoToCart: () => void;
 }
 
 const APPLE_SHOWCASE = [
@@ -49,7 +51,7 @@ const APPLE_SHOWCASE = [
 
 export function StorefrontView({
   products, cartItems, orders, recentProductIds, storeConfig, searchTerm,
-  onSearchChange, onSelectProduct, onAddToCart,
+  onSearchChange, onSelectProduct, onAddToCart, onAddCatalogPart, onGoToCart,
 }: StorefrontViewProps) {
     const featuredRailRef = useRef<HTMLDivElement>(null);
   const appleShowcaseRef = useRef<HTMLDivElement>(null);
@@ -290,6 +292,9 @@ export function StorefrontView({
         searchTerm={searchTerm}
         onSearchChange={onSearchChange}
         whatsappNumber={storeConfig.sellerWhatsappNumber}
+        cartItems={cartItems}
+        onAddToCart={onAddCatalogPart}
+        onGoToCart={onGoToCart}
       />
 
       <section className="mt-14 rounded-[26px] bg-[#25252B] px-6 py-8 text-white sm:px-9">
