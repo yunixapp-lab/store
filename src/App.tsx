@@ -331,7 +331,7 @@ export default function App() {
     eventType: string,
     extra: Record<string, string | number | boolean> = {}
   ) => {
-    if (typeof window === 'undefined' || authSession?.role === 'admin') return;
+    if (typeof window === 'undefined' || (authSession && authSession.role !== 'customer')) return;
     const params = new URLSearchParams(window.location.search);
     let timezone = '';
     try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { timezone = ''; }
@@ -368,11 +368,16 @@ export default function App() {
 
   // First-party analytics: anonymous visits and funnel actions; no payment is inferred here.
   useEffect(() => {
-    if (authSession?.role === 'admin') return;
+    if (authSession && authSession.role !== 'customer') return;
+    if (route === 'account' || route === 'stp-gateway') return;
     trackAnalyticsEvent('page_view');
     if (route === 'detail') trackAnalyticsEvent('product_view', { productId: selectedProductId });
-    if (route === 'checkout') trackAnalyticsEvent('begin_checkout');
   }, [route, selectedProductId, authSession?.role, trackAnalyticsEvent]);
+
+  useEffect(() => {
+    if (authSession && authSession.role !== 'customer') return;
+    if (route === 'checkout' && cart.length > 0) trackAnalyticsEvent('begin_checkout');
+  }, [route, cart.length, authSession?.role, trackAnalyticsEvent]);
 
   // Upgrade legacy hash URLs or hidden /admin path to /cuenta & handle browser back/forward
   useEffect(() => {
