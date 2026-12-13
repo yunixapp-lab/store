@@ -603,6 +603,49 @@ export default async function handler(req: any, res: any): Promise<void> {
 
 
 
+    if (pathname === '/api/admin/store-shipping-config' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const config = isPlainObject(body.config) ? body.config : {};
+      const numeric = (value: unknown, min: number, max: number) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n >= min && n <= max ? n : null;
+      };
+      const distanceTiers = Array.isArray(config.distanceTiers)
+        ? config.distanceTiers.slice(0, 20).map((tier: any) => ({
+            id: cleanString(tier?.id, 40),
+            label: cleanString(tier?.label, 80),
+            maxKm: numeric(tier?.maxKm, 0.1, 100),
+            priceMxn: numeric(tier?.priceMxn, 0, 10000),
+          })).filter((tier: any) => tier.id && tier.label && tier.maxKm !== null && tier.priceMxn !== null)
+        : [];
+      const safeConfig = {
+        express24hEnabled: config.express24hEnabled === true,
+        express24hLabel: cleanString(config.express24hLabel, 100) || 'Envío en 24 horas',
+        express24hPriceMxn: numeric(config.express24hPriceMxn, 0, 10000),
+        express24hFreeThresholdMxn: numeric(config.express24hFreeThresholdMxn, 0, 1000000),
+        tapachula1hEnabled: config.tapachula1hEnabled === true,
+        tapachula1hLabel: cleanString(config.tapachula1hLabel, 100) || 'Entrega local en Tapachula',
+        tapachulaMaxAutoKm: numeric(config.tapachulaMaxAutoKm, 0.1, 100),
+        distanceTiers,
+        repairPickupReturnFeeMxn: numeric(config.repairPickupReturnFeeMxn, 0, 10000),
+        repairPickupReturnFreeThresholdMxn: numeric(config.repairPickupReturnFreeThresholdMxn, 0, 1000000),
+      };
+      if (safeConfig.express24hPriceMxn === null || safeConfig.express24hFreeThresholdMxn === null ||
+          safeConfig.tapachulaMaxAutoKm === null || safeConfig.repairPickupReturnFeeMxn === null ||
+          safeConfig.repairPickupReturnFreeThresholdMxn === null || !distanceTiers.length) {
+        fail(res, 400, 'La configuración de tarifas contiene valores inválidos.'); return;
+      }
+      await pool.query(
+        `INSERT INTO store_shipping_settings(id,config,updated_by,updated_at)
+         VALUES('default',$1::jsonb,$2,now())
+         ON CONFLICT(id) DO UPDATE SET config=EXCLUDED.config,updated_by=EXCLUDED.updated_by,updated_at=now()`,
+        [JSON.stringify(safeConfig), user.id]
+      );
+      send(res, 200, { saved: true });
+      return;
+    }
+
     if (pathname === '/api/admin/store-catalog/sync' && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
@@ -663,12 +706,19 @@ export default async function handler(req: any, res: any): Promise<void> {
       const shippingAddress = cleanString(body.shippingAddress, 300);
       const shippingCity = cleanString(body.shippingCity, 100);
       const postalCode = cleanString(body.postalCode, 12);
-      const deliveryLabel = cleanString(body.deliveryLabel, 180);
-      const shippingCost = amount(body.shippingCost);
-      if (!customerName || !customerPhone || !shippingAddress || !shippingCity || !postalCode || !deliveryLabel || shippingCost === null) {
+      const deliveryMethod = cleanString(body.deliveryMethod, 30);
+      const distanceKm = amount(body.distanceKm);
+      const repairPickupReturnSelected = body.repairPickupReturnSelected === true;
+      if (!customerName || !customerPhone || !shippingAddress || !shippingCity || !postalCode ||
+          !['express_24h','tapachula_1h'].includes(deliveryMethod)) {
         fail(res, 400, 'Faltan datos válidos de entrega.'); return;
       }
       const order = await withTransaction(async (client) => {
+        const settingsResult = await client.query(
+          `SELECT config FROM store_shipping_settings WHERE id='default' FOR SHARE`
+        );
+        if (!settingsResult.rowCount) throw new Error('SHIPPING_CONFIG_MISSING');
+        const shippingConfig = settingsResult.rows[0].config as Record<string, any>;
         const ids = [...new Set(items.map((item: any) => cleanString(item.productId,120)).filter(Boolean))];
         const catalog = await client.query(
           `SELECT * FROM store_catalog_products WHERE product_id=ANY($1::text[]) AND published=true FOR UPDATE`, [ids]
@@ -688,12 +738,50 @@ export default async function handler(req: any, res: any): Promise<void> {
           repairTotal += repairUnitPrice * quantity;
           prepared.push({ product, quantity, repairUnitPrice, lineTotal });
         }
+        const merchandiseSubtotal = Number((subtotal + repairTotal).toFixed(2));
+        const hasStandardMerchandise = prepared.some((line: any) => line.repairUnitPrice <= 0);
+        const hasRepairService = prepared.some((line: any) => line.repairUnitPrice > 0);
+        const cityKey = shippingCity.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+        const isTapachulaCity = cityKey.startsWith('tapachula');
+        let productShippingCost = 0;
+        let serverDeliveryLabel = 'Reparación · entrega personal del equipo';
+        if (hasStandardMerchandise) {
+          if (deliveryMethod === 'express_24h') {
+            if (shippingConfig.express24hEnabled !== true) throw new Error('DELIVERY_UNAVAILABLE');
+            const free = Number(shippingConfig.express24hFreeThresholdMxn) > 0 &&
+              merchandiseSubtotal >= Number(shippingConfig.express24hFreeThresholdMxn);
+            productShippingCost = free ? 0 : Number(shippingConfig.express24hPriceMxn);
+            serverDeliveryLabel = cleanString(shippingConfig.express24hLabel,100) || 'Envío en 24 horas';
+          } else {
+            if (shippingConfig.tapachula1hEnabled !== true || !isTapachulaCity || distanceKm === null ||
+                distanceKm <= 0 || distanceKm > Number(shippingConfig.tapachulaMaxAutoKm)) {
+              throw new Error('DELIVERY_REQUIRES_QUOTE');
+            }
+            const tiers = Array.isArray(shippingConfig.distanceTiers) ? shippingConfig.distanceTiers : [];
+            const tier = [...tiers].sort((a: any,b: any) => Number(a.maxKm)-Number(b.maxKm))
+              .find((candidate: any) => distanceKm <= Number(candidate.maxKm));
+            if (!tier) throw new Error('DELIVERY_REQUIRES_QUOTE');
+            const free = Number(shippingConfig.express24hFreeThresholdMxn) > 0 &&
+              merchandiseSubtotal >= Number(shippingConfig.express24hFreeThresholdMxn);
+            productShippingCost = free ? 0 : Number(tier.priceMxn);
+            serverDeliveryLabel = (cleanString(shippingConfig.tapachula1hLabel,100) || 'Entrega local en Tapachula') + ' (' + distanceKm + ' km)';
+          }
+        }
+        let repairPickupReturnFee = 0;
+        if (repairPickupReturnSelected) {
+          if (!hasRepairService || !isTapachulaCity) throw new Error('REPAIR_PICKUP_UNAVAILABLE');
+          repairPickupReturnFee = merchandiseSubtotal > Number(shippingConfig.repairPickupReturnFreeThresholdMxn)
+            ? 0 : Number(shippingConfig.repairPickupReturnFeeMxn);
+          serverDeliveryLabel = [hasStandardMerchandise ? serverDeliveryLabel : '',
+            'Recolección y devolución a domicilio en Tapachula'].filter(Boolean).join(' · ');
+        }
+        const shippingCost = Number((productShippingCost + repairPickupReturnFee).toFixed(2));
         const total = Number((subtotal + repairTotal + shippingCost).toFixed(2));
         const orderNumber = 'TS-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
         const inserted = await client.query(
           `INSERT INTO store_orders(order_number,customer_user_id,customer_name,customer_phone,customer_email,shipping_address,shipping_city,shipping_postal_code,delivery_label,shipping_cost,subtotal,repair_total,total_amount,payment_method)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'stp') RETURNING id,order_number,created_at,total_amount,payment_status`,
-          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? (cleanString(body.customerEmail,200) || null),shippingAddress,shippingCity,postalCode,deliveryLabel,shippingCost,subtotal,repairTotal,total]
+          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? (cleanString(body.customerEmail,200) || null),shippingAddress,shippingCity,postalCode,serverDeliveryLabel,shippingCost,subtotal,repairTotal,total]
         );
         const row = inserted.rows[0];
         for (const line of prepared) {
@@ -707,7 +795,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         return { id: row.order_number, recordId: row.id, summary: prepared.map((line:any)=>line.product.name + (line.quantity>1?' (x'+line.quantity+')':'')).join(' + '),
           status:'Pendiente de pago',dateLabel:'Pedido registrado · Pago pendiente de confirmación',createdAt:new Date(row.created_at).getTime(),
-          total:Number(row.total_amount),shippingCity,deliveryLabel,shippingCost,repairTotal:Number(repairTotal),paymentMethod:'stp',items:prepared.map((line:any)=>({
+          total:Number(row.total_amount),shippingCity,deliveryLabel:serverDeliveryLabel,shippingCost,repairTotal:Number(repairTotal),
+          repairPickupReturn: repairPickupReturnSelected ? { fullName:customerName,phone:customerPhone,address:shippingAddress,city:shippingCity,postalCode,feeMxn:repairPickupReturnFee,status:'requested' } : undefined,
+          paymentMethod:'stp',items:prepared.map((line:any)=>({
             productId:line.product.product_id,name:line.product.name,quantity:line.quantity,unitPrice:Number(line.product.unit_price),
             withRepair:line.repairUnitPrice>0,repairUnitPrice:line.repairUnitPrice,
             screenInventoryId:line.product.supplier_inventory_id || undefined
