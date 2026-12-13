@@ -628,7 +628,7 @@ export default async function handler(req: any, res: any): Promise<void> {
                 COALESCE(l.image_url,'') AS image_url,
                 l.sale_price,
                 (COALESCE(l.published,false) AND l.sale_price>0) AS price_configured,
-                EXISTS (SELECT 1 FROM supplier_battery_inventory i WHERE i.battery_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+                EXISTS (SELECT 1 FROM supplier_battery_inventory i JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true WHERE i.battery_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
          FROM store_battery_products p
          JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
          LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
@@ -1126,7 +1126,7 @@ export default async function handler(req: any, res: any): Promise<void> {
                     COALESCE(l.image_url,'') AS image_url,l.sale_price,COALESCE(l.published,false) AS published,
                     COALESCE(json_agg(json_build_object('id',i.id,'supplierUserId',i.supplier_user_id,
                       'supplierName',COALESCE(sp.business_name,u.full_name),'supplierSku',i.supplier_sku,
-                      'supplierCost',i.supplier_cost,'quantity',i.quantity,'isActive',i.is_active)
+                      'supplierCost',i.supplier_cost,'quantity',i.quantity,'isActive',i.is_active,'supplierAccountActive',u.is_active)
                       ORDER BY i.supplier_cost ASC) FILTER (WHERE i.id IS NOT NULL),'[]') AS offers
              FROM store_battery_products p
              LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
