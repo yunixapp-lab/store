@@ -139,6 +139,17 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
+  const setStaffActive = async (staff: StaffMember) => {
+    await run(async () => {
+      const nextActive = !staff.is_active;
+      await request('/api/admin/staff/' + staff.id + '/status', 'PATCH', { isActive: nextActive });
+      setNotice(nextActive
+        ? 'Acceso reactivado. Se conservaron todos sus registros.'
+        : 'Acceso suspendido. Se conservaron todos sus registros.');
+      await refresh();
+    });
+  };
+
   const createOrder = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -502,7 +513,7 @@ export function OperationsPortalView({ session, onSignOut }: {
 
           <section className={card}>
             <div className="mb-4 flex items-center justify-between gap-3">
-              <div><h2 className="text-lg font-semibold text-[#1D1D1F]">Personal y proveedores</h2><p className="text-sm text-[#6E6E73]">Cada integrante solo accede al panel correspondiente a su rol.</p></div>
+              <div><h2 className="text-lg font-semibold text-[#1D1D1F]">Personal y proveedores</h2><p className="text-sm text-[#6E6E73]">Solo tú creas y suspendes cuentas. Suspender bloquea el acceso sin borrar órdenes, inventario ni historial.</p></div>
               <button className={secondary} type="button" onClick={() => void refresh()} disabled={busy}>Actualizar</button>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
@@ -514,6 +525,14 @@ export function OperationsPortalView({ session, onSignOut }: {
                   </div>
                   <p className="mt-1 text-sm text-[#6E6E73]">{s.email}</p>
                   {s.phone && <p className="text-sm text-[#6E6E73]">{s.phone}</p>}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5EA] pt-3">
+                    <span className={s.is_active ? 'text-xs font-medium text-emerald-700' : 'text-xs font-medium text-[#777780]'}>
+                      {s.is_active ? 'Acceso activo' : 'Acceso suspendido'}
+                    </span>
+                    <button type="button" className={secondary} disabled={busy} onClick={() => void setStaffActive(s)}>
+                      {s.is_active ? 'Suspender acceso' : 'Reactivar acceso'}
+                    </button>
+                  </div>
                 </article>
               ))}
               {(workspace?.staff || []).length === 0 && <p className="text-sm text-[#6E6E73]">Todavía no hay técnicos ni proveedores registrados.</p>}
