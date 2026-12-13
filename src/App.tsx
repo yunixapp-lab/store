@@ -400,6 +400,29 @@ export default function App() {
   }, [route, authSession]);
 
   useEffect(() => {
+    if (authSession?.role !== 'admin') return;
+    const controller = new AbortController();
+    fetch('/api/admin/store-catalog/sync', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
+      body: JSON.stringify({
+        products: products.map(product => ({
+          id: product.id,
+          name: product.name,
+          category: product.category,
+          price: product.price,
+          repairUnitPrice: storeConfig.repairServiceEnabled ? (storeConfig.repairPricesByCategory[product.category] ?? 0) : 0,
+          stock: product.stock,
+          published: product.published,
+          screenInventoryId: product.screenInventoryId,
+        })),
+      }),
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [authSession, products, storeConfig]);
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.products,
@@ -583,132 +606,53 @@ export default function App() {
     );
   }, []);
 
-  const handleConfirmOrder = (
+  const handleConfirmOrder = async (
     shipping: ShippingInfo
-  ): { order: OrderRecord | null; error?: string } => {
-    if (cart.length === 0) {
-      return { order: null, error: 'Tu carrito está vacío.' };
+  ): Promise<{ order: OrderRecord | null; error?: string }> => {
+    if (cart.length === 0) return { order: null, error: 'Tu carrito está vacío.' };
+    if (shipping.paymentMethod !== 'stp') {
+      return { order: null, error: 'El pago con tarjeta aún no está conectado a una pasarela real. Por ahora registra tu pedido y espera la confirmación de pago.' };
     }
-
-    const lineDescriptions: string[] = [];
-    const orderItems: OrderLineItem[] = [];
-    let orderTotal = 0;
-    let computedRepairTotal = 0;
-
-    for (const item of cart) {
-      const product = products.find((p) => p.id === item.productId);
-      if (!product || !product.published) {
-        return {
-          order: null,
-          error:
-            'Uno de los productos ya no está disponible en la tienda. Revisa tu carrito.',
-        };
-      }
-      if (product.stock < item.quantity) {
-        return {
-          order: null,
-          error: `Stock insuficiente para ${product.name} (${product.stock} disponibles).`,
-        };
-      }
-      const repairUnitPrice =
-        storeConfig.repairServiceEnabled && item.withRepair
-          ? storeConfig.repairPricesByCategory[product.category] ?? 0
-          : 0;
-
-      const qtySuffix = item.quantity > 1 ? ` (x${item.quantity})` : '';
-      const repairSuffix = repairUnitPrice > 0 ? ' + instalación' : '';
-      lineDescriptions.push(`${product.name}${qtySuffix}${repairSuffix}`);
-
-      orderItems.push({
-        productId: product.id,
-        name: product.name,
-        quantity: item.quantity,
-        unitPrice: product.price,
-        withRepair: repairUnitPrice > 0,
-        repairUnitPrice,
-        repairAssessment: item.repairAssessment,
-        screenInventoryId: product.screenInventoryId,
-        screenTechnology: product.screenTechnology,
-        deviceModel: product.deviceModel,
-      });
-
-      orderTotal += (product.price + repairUnitPrice) * item.quantity;
-      computedRepairTotal += repairUnitPrice * item.quantity;
-    }
-
-    const pickupRequested = Boolean(shipping.repairPickupReturn);
-    const hasRepairService = orderItems.some((item) => item.withRepair && (item.repairUnitPrice ?? 0) > 0);
-    if (pickupRequested && (!hasRepairService || !isTapachulaServiceCity(shipping.city))) {
-      return {
-        order: null,
-        error: 'La recolección y devolución solo está disponible para órdenes con reparación dentro de Tapachula.',
-      };
-    }
-    const safeShippingCost = Math.max(0, shipping.shippingCost || 0);
-    const safeRepairPickupFee = pickupRequested ? getRepairPickupReturnFeeMxn(orderTotal) : 0;
-    orderTotal += safeShippingCost + safeRepairPickupFee;
-
-    const maxNumericId = orders.reduce((maxId, ord) => {
-      const match = /^AR-(\d+)$/.exec(ord.id);
-      const num = match ? parseInt(match[1], 10) : 4829;
-      return Math.max(maxId, num);
-    }, 4829);
-
-    const nextNumericId = maxNumericId + 1;
-    const orderId = `AR-${nextNumericId}`;
-    const isStp = shipping.paymentMethod === 'stp';
-    const isCard = shipping.paymentMethod === 'card';
-
-    const newOrder: OrderRecord = {
-      id: orderId,
-      summary: lineDescriptions.join(' + '),
-      status: isStp ? 'Pendiente de pago' : 'Preparando envío',
-      dateLabel: isStp
-        ? `Pendiente de transferencia SPEI · ${shipping.deliveryLabel}`
-        : isCard && shipping.cardDetails
-          ? `Pago en línea acreditado · ${shipping.deliveryLabel}`
-          : shipping.deliveryLabel,
-      createdAt: Date.now(),
-      total: Number(orderTotal.toFixed(2)),
-      shippingCity: shipping.city,
-      deliveryLabel: shipping.deliveryLabel,
-      shippingCost: safeShippingCost,
-      repairTotal: Number(computedRepairTotal.toFixed(2)),
-      repairPickupReturn: pickupRequested && shipping.repairPickupReturn
-        ? { ...shipping.repairPickupReturn, feeMxn: safeRepairPickupFee, status: 'requested' }
-        : undefined,
-      paymentMethod: shipping.paymentMethod,
-      items: orderItems,
-      stpDetails: isStp
-        ? createInitialStpDetails(orderId, nextNumericId)
-        : undefined,
-      cardDetails: isCard ? shipping.cardDetails : undefined,
-    };
-
-    setOrders((prev) => [newOrder, ...prev]);
-
-    setProducts((prev) =>
-      prev.map((product) => {
-        const purchased = cart.find((c) => c.productId === product.id);
-        if (!purchased) return product;
-        return {
-          ...product,
-          stock: Math.max(0, product.stock - purchased.quantity),
-        };
-      })
-    );
-
-    if (isSignedIn) {
-      setUser((prev) => ({
-        ...prev,
-        name: shipping.fullName,
-        phone: shipping.phone,
-        address: shipping.address,
-        city: shipping.city,
+    const items = cart.map(item => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      withRepair: Boolean(item.withRepair && storeConfig.repairServiceEnabled),
+    }));
+    const response = await fetch('/api/store/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authSession?.token ? { Authorization: `Bearer ${authSession.token}` } : {}),
+      },
+      body: JSON.stringify({
+        items,
+        paymentMethod: 'stp',
+        customerName: shipping.fullName,
+        customerPhone: shipping.phone,
+        customerEmail: authSession?.email ?? '',
+        shippingAddress: shipping.address,
+        shippingCity: shipping.city,
         postalCode: shipping.postalCode,
+        deliveryLabel: shipping.deliveryLabel,
+        shippingCost: Math.max(0, shipping.shippingCost || 0) + Math.max(0, shipping.repairPickupReturn?.feeMxn || 0),
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.order) {
+      return { order: null, error: payload.error || 'No se pudo guardar el pedido en el servidor. Intenta nuevamente.' };
+    }
+    const newOrder = payload.order as OrderRecord;
+    setOrders(prev => [newOrder, ...prev.filter(order => order.id !== newOrder.id)]);
+    setProducts(prev => prev.map(product => {
+      const purchased = cart.find(item => item.productId === product.id);
+      return purchased ? { ...product, stock: Math.max(0, product.stock - purchased.quantity) } : product;
+    }));
+    if (isSignedIn) {
+      setUser(prev => ({
+        ...prev, name: shipping.fullName, phone: shipping.phone, address: shipping.address,
+        city: shipping.city, postalCode: shipping.postalCode,
       }));
     }
-
     setCart([]);
     return { order: newOrder };
   };
