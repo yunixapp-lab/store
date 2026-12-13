@@ -55,7 +55,8 @@ const SCREEN_SURVEY = [
     helper: 'Incluye lluvia, humedad, bebidas o una caída al agua.',
     options: [
       { value: 'no', label: 'No, nunca' },
-      { value: 'yes_or_unsure', label: 'Sí, se mojó o no estoy seguro' },
+      { value: 'yes', label: 'Sí, se mojó' },
+      { value: 'unsure', label: 'No estoy seguro' },
     ],
   },
   {
@@ -72,7 +73,7 @@ const SCREEN_SURVEY = [
     title: '¿Qué tipo de pantalla buscas?',
     helper: 'Queremos recomendarte una opción que se adapte a tu presupuesto y a tu forma de usar el celular.',
     options: [
-      { value: 'budget_daily_use', label: 'Una pantalla económica para uso ligero: llamadas, mensajes y consultar información' },
+      { value: 'budget_daily_use', label: 'Una pantalla económica para consultar mi información y darle un uso ligero' },
       { value: 'oled_original_like', label: 'Una Pantalla OLED con una calidad de imagen más cercana a la original' },
     ],
   },
