@@ -348,6 +348,13 @@ export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.method === 'OPTIONS') {
+    const preflightPath = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname;
+    if (preflightPath.startsWith('/api/agents/v1/')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
     res.status(204).end();
     return;
   }
@@ -570,6 +577,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+
+    if (pathname.startsWith('/api/agents/v1/') && req.method === 'GET') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    }
 
     if (pathname === '/api/agents/v1/manifest' && req.method === 'GET') {
       res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
