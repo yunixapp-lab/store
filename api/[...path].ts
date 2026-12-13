@@ -1820,7 +1820,7 @@ export default async function handler(req: any, res: any): Promise<void> {
              COALESCE(sum(amount) FILTER (WHERE occurred_at >= date_trunc('month',now())),0)::numeric(12,2) AS monthly_amount,
              count(*) FILTER (WHERE history_type='purchase')::int AS purchases,
              count(*) FILTER (WHERE history_type='repair')::int AS repairs,
-             count(*) FILTER (WHERE history_type='part_sale')::int AS parts_sold
+             COALESCE(sum(quantity) FILTER (WHERE history_type='part_sale'),0)::int AS parts_sold
            FROM account_history_entries h ${where}`,
           values
         ),
