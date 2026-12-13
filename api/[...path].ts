@@ -743,11 +743,18 @@ export default async function handler(req: any, res: any): Promise<void> {
         await client.query(`UPDATE store_orders SET payment_status='paid',order_status='preparing',payment_reference=$2,paid_at=now(),verified_by=$3,updated_at=now() WHERE id=$1`,
           [order.id,reference,user.id]);
         await client.query("SET LOCAL app.history_verified = 'true'");
-        if (order.customer_user_id) await recordAccountHistory(client,{
-          subjectUserId:order.customer_user_id,subjectRole:'customer',historyType:'purchase',sourceType:'store_order',sourceId:order.id,
-          itemLabel:'Pedido '+order.order_number,quantity:1,amount:Number(order.total_amount),
-          verificationType:'owner_verified_bank_payment',verifiedBy:user.id
-        });
+        if (order.customer_user_id) {
+          const purchasedItems = await client.query(
+            `SELECT string_agg(product_name || ' ×' || quantity, ', ' ORDER BY product_name) AS label
+             FROM store_order_lines WHERE order_id=$1`,
+            [order.id]
+          );
+          await recordAccountHistory(client,{
+            subjectUserId:order.customer_user_id,subjectRole:'customer',historyType:'purchase',sourceType:'store_order',sourceId:order.id,
+            itemLabel:'Pedido '+order.order_number+' · '+(purchasedItems.rows[0]?.label || 'Compra de tienda'),quantity:1,amount:Number(order.total_amount),
+            verificationType:'owner_verified_bank_payment',verifiedBy:user.id
+          });
+        }
         await client.query(
           `INSERT INTO account_history_entries(subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by)
            SELECT supplier_user_id,'supplier','part_sale','store_order',id,
