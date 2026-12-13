@@ -105,6 +105,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string }>>({});
   const [supplierInventoryDrafts, setSupplierInventoryDrafts] = useState<Record<string, SupplierInventoryDraft>>({});
   const [storeListingDrafts, setStoreListingDrafts] = useState<Record<string, StoreListingDraft>>({});
+  const [supplierBatteryModel, setSupplierBatteryModel] = useState('');
 
   const request = useCallback(async (path: string, method = 'GET', payload?: unknown) => {
     const response = await fetch(path, {
@@ -340,6 +341,7 @@ export function OperationsPortalView({ session, onSignOut }: {
         quantity: Number(form.get('quantity')),
       });
       formElement.reset();
+      setSupplierBatteryModel('');
       setNotice('Oferta de batería registrada o actualizada en tu inventario.');
       await refresh();
     });
@@ -921,8 +923,8 @@ export function OperationsPortalView({ session, onSignOut }: {
             <p className="text-sm text-[#6E6E73]">Registra o actualiza tus costos y existencias. No verás precios de venta ni información de otros proveedores.</p>
           </div>
           <form onSubmit={createSupplierBatteryInventory} className="grid gap-3 md:grid-cols-2">
-            <label className={label}>Modelo<select name="deviceModel" className={field} required defaultValue=""><option value="" disabled>Selecciona modelo</option>{(workspace?.appleModels || []).filter(model => !model.display_name.startsWith('iPhone SE')).map(model => <option key={model.id} value={model.display_name}>{model.display_name}</option>)}</select></label>
-            <label className={label}>Tipo de batería<select name="batteryType" className={field} required defaultValue="generic"><option value="generic">Genérica</option><option value="original_new">Original nueva</option><option value="remanufactured">Remanufacturada</option></select></label>
+            <label className={label}>Modelo<select name="deviceModel" className={field} required value={supplierBatteryModel} onChange={event => setSupplierBatteryModel(event.target.value)}><option value="" disabled>Selecciona modelo</option>{(workspace?.appleModels || []).filter(model => !model.display_name.startsWith('iPhone SE')).map(model => <option key={model.id} value={model.display_name}>{model.display_name}</option>)}</select></label>
+            <label className={label}>Tipo de batería<select name="batteryType" className={field} required defaultValue="generic"><option value="generic">Genérica</option><option value="original_new">Original nueva</option>{!/^iPhone (11|12)(?:\\s|$)/.test(supplierBatteryModel) && <option value="remanufactured">Remanufacturada</option>}</select></label>
             <label className={label}>SKU o referencia<input name="supplierSku" className={field}/></label>
             <label className={label}>Tu costo de compra (MXN)<input name="supplierCost" type="number" min="0" step="0.01" className={field} required/></label>
             <label className={label}>Existencias<input name="quantity" type="number" min="0" step="1" defaultValue="1" className={field} required/></label>
