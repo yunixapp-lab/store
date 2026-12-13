@@ -22,6 +22,8 @@ type BatteryOption = {
   priceConfigured: boolean; available: boolean;
 };
 
+type BackglassOption = { id:string; deviceModel:string; colorName:string; storeTitle:string; description:string; imageUrl:string; salePrice:number|null; priceConfigured:boolean; available:boolean; };
+
 type ScreenOption = {
   id: string;
   deviceModel: string;
@@ -142,6 +144,10 @@ export function RepairServicesView({
   const [batteryOptions, setBatteryOptions] = useState<BatteryOption[]>([]);
   const [batteryOptionsLoading, setBatteryOptionsLoading] = useState(false);
   const [selectedBatteryOptionId, setSelectedBatteryOptionId] = useState('');
+  const [selectedBackglassModel,setSelectedBackglassModel]=useState('');
+  const [backglassOptions,setBackglassOptions]=useState<BackglassOption[]>([]);
+  const [backglassLoading,setBackglassLoading]=useState(false);
+  const [selectedBackglassOptionId,setSelectedBackglassOptionId]=useState('');
   const [surveyOpen, setSurveyOpen] = useState(false);
   const [surveyStep, setSurveyStep] = useState(0);
   const [surveyAnswers, setSurveyAnswers] = useState<Record<string, string>>({});
@@ -235,6 +241,32 @@ export function RepairServicesView({
       .finally(() => { if (active) setBatteryOptionsLoading(false); });
     return () => { active = false; };
   }, [selectedBatteryModel]);
+
+
+  useEffect(()=>{
+    const eligible=screenModels.filter(model=>/^iPhone (13|14|15|16)( |$|e)/.test(model));
+    setSelectedBackglassModel(current=>current&&eligible.includes(current)?current:(eligible[0]||''));
+  },[screenModels]);
+
+  useEffect(()=>{
+    if(!selectedBackglassModel){setBackglassOptions([]);setSelectedBackglassOptionId('');return;}
+    let active=true;setBackglassLoading(true);
+    fetch('/api/storefront/backglass-options?model='+encodeURIComponent(selectedBackglassModel))
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||'No se pudieron consultar las tapas.');return Array.isArray(data.options)?data.options as BackglassOption[]:[];})
+      .then(options=>{if(!active)return;setBackglassOptions(options);setSelectedBackglassOptionId(current=>options.some(option=>option.id===current)?current:'');})
+      .catch(()=>{if(active){setBackglassOptions([]);setSelectedBackglassOptionId('');}})
+      .finally(()=>{if(active)setBackglassLoading(false);});
+    return()=>{active=false;};
+  },[selectedBackglassModel]);
+
+  const handleBackglassRequest=()=>{
+    const chosen=backglassOptions.find(option=>option.id===selectedBackglassOptionId&&option.available&&option.priceConfigured&&option.salePrice!==null);
+    if(!chosen){setFeedback('Selecciona un color de tapa publicado y disponible para solicitar la cotización.');return;}
+    const message='Hola Tapachula Store. Quiero solicitar el cambio de tapa trasera para '+selectedBackglassModel+'. Color: '+chosen.colorName+'. Precio publicado de la refacción: '+formatMxn(chosen.salePrice as number)+'. Quiero confirmar disponibilidad y costo de instalación.';
+    const phone=storeConfig.sellerWhatsappNumber.replace(/\\D/g,'');
+    if(!phone){setFeedback('El canal de atención no está configurado.');return;}
+    window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+  };
 
   const chooseProduct = (category: Category, productId: string) => {
     setSelectedModels((current) => ({ ...current, [category]: productId }));
@@ -397,16 +429,21 @@ export function RepairServicesView({
             const selected = options.find((product) => product.id === selectedId) ?? options[0];
             const isScreenService = service.category === 'Pantalla OLED';
             const isBatteryService = service.category === 'Batería';
+            const isBackglassService = service.category === 'Tapa trasera';
+            const chosenBackglass=backglassOptions.find(option=>option.id===selectedBackglassOptionId&&option.available&&option.priceConfigured&&option.salePrice!==null);
+            const availableBackglasses=backglassOptions.filter(option=>option.available&&option.priceConfigured&&option.salePrice!==null);
             const chosenBattery = batteryOptions.find(option => option.id === selectedBatteryOptionId && option.available && option.priceConfigured && option.salePrice !== null);
             const availableBatteries = batteryOptions.filter(option => option.available && option.priceConfigured && option.salePrice !== null);
             const batteryLabor = storeConfig.repairPricesByCategory['Batería'] ?? 0;
             const estimatedTotal = isScreenService
               ? minimumScreenPrice === null ? null : minimumScreenPrice + labor
               : isBatteryService ? chosenBattery ? (chosenBattery.salePrice as number) + batteryLabor : availableBatteries.length ? Math.min(...availableBatteries.map(option => option.salePrice as number)) + batteryLabor : null
+              : isBackglassService ? chosenBackglass ? (chosenBackglass.salePrice as number) + (storeConfig.repairPricesByCategory['Tapa trasera'] ?? 0) : availableBackglasses.length ? Math.min(...availableBackglasses.map(option=>option.salePrice as number)) + (storeConfig.repairPricesByCategory['Tapa trasera'] ?? 0) : null
               : selected ? selected.price + (storeConfig.repairPricesByCategory[service.category] ?? 0) : null;
             const enabled = storeConfig.repairServiceEnabled && (
               isScreenService ? hasScreenModels && !screenModelsLoading
                 : isBatteryService ? Boolean(chosenBattery) && !batteryOptionsLoading
+                : isBackglassService ? Boolean(chosenBackglass)&&!backglassLoading
                 : Boolean(selected)
             );
 
@@ -438,6 +475,19 @@ export function RepairServicesView({
                           : screenModels.map((model) => <option key={model} value={model}>{model}</option>)}
                       </select>
                       {screenInventoryError && <p className="mt-2 text-xs leading-5 text-[#8A5A28]">{screenInventoryError}</p>}
+                    </>
+
+                  ) : isBackglassService ? (
+                    <>
+                      <label className="block text-[11px] font-semibold uppercase tracking-[.1em] text-[#666A72]" htmlFor="backglass-model-select">Modelo del equipo</label>
+                      <select id="backglass-model-select" value={selectedBackglassModel} onChange={event=>{setSelectedBackglassModel(event.target.value);setSelectedBackglassOptionId('');}} disabled={screenModelsLoading}
+                        className="mt-2 min-h-11 w-full rounded-xl border border-[#D7D9DF] bg-[#FAFAFB] px-3 text-[14px] text-[#242830] outline-none focus:border-[#A8793C] disabled:opacity-50">
+                        {screenModels.filter(model=>/^iPhone (13|14|15|16)( |$|e)/.test(model)).map(model=><option key={model} value={model}>{model}</option>)}
+                      </select>
+                      {backglassLoading?<p className="mt-2 text-xs text-[#777B82]">Consultando colores…</p>:<div className="mt-3 grid grid-cols-2 gap-2">
+                        {backglassOptions.map(option=>{const selectable=option.available&&option.priceConfigured&&option.salePrice!==null;const active=selectedBackglassOptionId===option.id;return <button key={option.id} type="button" disabled={!selectable} aria-pressed={active} onClick={()=>setSelectedBackglassOptionId(option.id)} className={'flex min-h-[54px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-45 '+(active?'border-[#17212B] bg-[#F2F4F6] ring-1 ring-[#17212B]':'border-[#E3E5E9] bg-white')}><span><span className="block text-[13px] font-semibold text-[#1D1D1F]">{option.colorName}</span><span className="block text-[10px] text-[#6E6E73]">{option.available?option.priceConfigured?'Disponible':'Precio por definir':'Sin existencias'}</span></span><span className="text-xs font-semibold tabular-nums">{option.priceConfigured&&option.salePrice!==null?formatMxn(option.salePrice):'Por definir'}</span></button>;})}
+                        {!backglassOptions.length&&<p className="col-span-2 text-xs text-[#777B82]">Este modelo todavía no tiene colores registrados.</p>}
+                      </div>}
                     </>
                   ) : isBatteryService ? (
                     <>
@@ -489,17 +539,19 @@ export function RepairServicesView({
                     {isScreenService
                       ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">{screenOptions.filter(option => option.available && option.priceConfigured && option.salePrice !== null).length} variantes disponibles</p>
                       : isBatteryService && chosenBattery ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(chosenBattery.salePrice as number)}<br />Instalación {formatMxn(batteryLabor)}</p>
-                      : !isBatteryService && selected && <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(selected.price)}<br />Instalación {formatMxn(storeConfig.repairPricesByCategory[service.category] ?? 0)}</p>}
+                      : isBackglassService && chosenBackglass ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">{chosenBackglass.colorName}<br />Refacción {formatMxn(chosenBackglass.salePrice as number)}</p>
+                      : !isBatteryService && !isBackglassService && selected && <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(selected.price)}<br />Instalación {formatMxn(storeConfig.repairPricesByCategory[service.category] ?? 0)}</p>}
                   </div>
                   <button
                     type="button"
-                    disabled={!enabled || (isScreenService && screenOptionsLoading)}
-                    onClick={() => isScreenService ? startScreenSurvey() : isBatteryService ? handleBatteryRequest() : handleDirectRequest(service.category)}
+                    disabled={!enabled || (isScreenService && screenOptionsLoading) || (isBackglassService && backglassLoading)}
+                    onClick={() => isScreenService ? startScreenSurvey() : isBatteryService ? handleBatteryRequest() : isBackglassService ? handleBackglassRequest() : handleDirectRequest(service.category)}
                     className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#17212B] px-5 text-[13px] font-semibold text-white transition hover:bg-[#263747] disabled:cursor-not-allowed disabled:bg-[#D5D7DC] disabled:text-[#747881]"
                   >
                     {isScreenService
                       ? screenModelsLoading ? 'Consultando disponibilidad…' : hasScreenModels ? 'Responder 3 preguntas' : 'Sin pantallas publicadas'
                       : isBatteryService ? enabled ? 'Solicitar cambio de batería' : 'Sin batería publicada'
+                      : isBackglassService ? enabled ? 'Solicitar cambio de tapa' : 'Sin tapa publicada'
                       : enabled ? 'Solicitar esta reparación' : 'Próximamente'}
                   </button>
                 </div>
