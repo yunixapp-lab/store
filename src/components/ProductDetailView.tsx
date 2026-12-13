@@ -18,6 +18,7 @@ import { formatMxn } from '../utils/currency';
 import { getProductPricing } from '../utils/pricing';
 import { getSmartRecommendations } from '../utils/recommendations';
 import { getProductSlug } from '../utils/slug';
+import { getIPhoneModelImageUrl } from '../utils/iphoneImage';
 import { ProductImage } from './ProductImage';
 import { RecommendationStrip } from './RecommendationStrip';
 
@@ -87,7 +88,16 @@ export function ProductDetailView({
     }
   }, [maxQty, quantity]);
 
-  const currentAsset = product.gallery[selectedImageIdx] ?? product.gallery[0];
+  const uniqueGallery = useMemo(() => {
+    const seenSources = new Set<string>();
+    return product.gallery.filter((image) => {
+      const source = getIPhoneModelImageUrl(image.alt, product.name) ?? image.src;
+      if (seenSources.has(source)) return false;
+      seenSources.add(source);
+      return true;
+    });
+  }, [product.gallery, product.name]);
+  const currentAsset = uniqueGallery[selectedImageIdx] ?? uniqueGallery[0];
   const repairUnitPrice = storeConfig.repairServiceEnabled
     ? storeConfig.repairPricesByCategory[product.category] ?? 0
     : 0;
@@ -203,13 +213,13 @@ export function ProductDetailView({
             </AnimatePresence>
           </div>
 
-          {product.gallery.length > 1 && (
+          {uniqueGallery.length > 1 && (
             <div
               className="grid grid-cols-4 gap-3"
               role="group"
               aria-label="Miniaturas de la galería"
             >
-              {product.gallery.map((img, index) => {
+              {uniqueGallery.map((img, index) => {
                 const selected = index === selectedImageIdx;
                 return (
                   <button
