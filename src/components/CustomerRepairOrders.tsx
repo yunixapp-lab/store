@@ -28,6 +28,27 @@ type RatingDraft = { overallScore: number; workmanshipScore: number; cleanliness
 function formatAmount(value: string | number): string {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value || 0));
 }
+
+function formatDeliveryStatus(value?: string | null): string | null {
+  if (!value) return null;
+  const names: Record<string,string> = {
+    awaiting_advance: 'Esperando el adelanto del repartidor',
+    advance_submitted: 'Validando el adelanto',
+    pickup_pending: 'Recolección autorizada',
+    picked_up: 'Equipo recogido por el repartidor',
+    awaiting_technician_receipt: 'En traslado al técnico',
+    at_technician: 'Equipo recibido en el taller',
+    repairing: 'Reparación en proceso',
+    ready_for_return: 'Reparación lista · preparando devolución',
+    returning: 'Equipo reparado en camino a tu domicilio',
+    delivered_pending_customer: 'Entrega registrada · falta tu confirmación',
+    awaiting_settlement: 'Entrega confirmada',
+    settlement_submitted: 'Operación en liquidación',
+    settled: 'Servicio completado',
+  };
+  return names[value] || value;
+}
+
 function formatStatus(value: string): string {
   const names: Record<string, string> = {
     awaiting_payment: 'Pendiente de pago',
@@ -176,6 +197,9 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
                     <span className="text-sm text-[#6E6E73]">{order.payment_mode === 'cash_on_delivery' ? (order.payment_status === 'paid' ? 'Pago contra entrega registrado' : 'Pago al recibir') : (order.payment_status === 'paid' ? 'Pago confirmado' : 'Pago pendiente')}</span>
                     <strong className="tabular-nums text-[#1D1D1F]">{formatAmount(order.total_amount)}</strong>
                   </div>
+                  {order.payment_mode === 'cash_on_delivery' && order.delivery_status && (
+                    <p className="mt-2 rounded-xl bg-[#F5F5F7] px-3 py-2 text-xs leading-5 text-[#55555D]">{formatDeliveryStatus(order.delivery_status)}</p>
+                  )}
                   {order.payment_mode === 'cash_on_delivery' && order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && (
                     <div className="mt-4 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3">
                       <p className="text-sm font-semibold text-[#1D1D1F]">Paga cuando recibas tu equipo</p>
