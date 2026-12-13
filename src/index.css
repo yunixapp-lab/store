@@ -34,6 +34,96 @@
   --color-error-container: #FEF2F2;
 }
 
+@keyframes parts-card-enter {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes parts-border-breathe {
+  0%, 100% {
+    border-color: #8A1738;
+    box-shadow: 0 0 0 0 rgba(138, 23, 56, .06), 0 8px 22px rgba(28, 20, 25, .045);
+  }
+  50% {
+    border-color: #B65A77;
+    box-shadow: 0 0 0 3px rgba(138, 23, 56, .075), 0 12px 28px rgba(28, 20, 25, .075);
+  }
+}
+
+.parts-model-card {
+  transition: transform 260ms ease, border-color 260ms ease, box-shadow 260ms ease;
+}
+
+.parts-model-card:hover {
+  border-color: #C9A3B1;
+  box-shadow: 0 14px 32px rgba(28, 20, 25, .09);
+}
+
+.parts-option-card {
+  border: 1px solid #E2DDE1;
+  animation: parts-card-enter 420ms both;
+  transition: transform 240ms ease, border-color 240ms ease, box-shadow 240ms ease, background-color 240ms ease;
+}
+
+.parts-option-card:hover {
+  transform: translateY(-2px);
+  border-color: #C9A3B1;
+  box-shadow: 0 10px 24px rgba(28, 20, 25, .065);
+}
+
+.parts-option-card[data-selected="true"] {
+  border-color: #8A1738;
+  animation: parts-card-enter 420ms both, parts-border-breathe 2.8s ease-in-out 420ms infinite;
+}
+
+.parts-category-tab {
+  position: relative;
+  isolation: isolate;
+  transition: background-color 220ms ease, color 220ms ease, transform 220ms ease;
+}
+
+.parts-category-tab::after {
+  position: absolute;
+  right: 12px;
+  bottom: 5px;
+  left: 12px;
+  height: 2px;
+  border-radius: 999px;
+  background: #8A1738;
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 260ms ease;
+}
+
+.parts-category-tab[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+
+.parts-selection-mark {
+  transition: transform 220ms ease, background-color 220ms ease, border-color 220ms ease;
+}
+
+.parts-selection-mark[data-selected="true"] {
+  transform: scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .parts-model-card,
+  .parts-option-card,
+  .parts-category-tab,
+  .parts-category-tab::after,
+  .parts-selection-mark {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .parts-option-card:hover,
+  .parts-model-card:hover {
+    transform: none;
+  }
+}
+
 @layer base {
   html {
     font-family: var(--font-body);
