@@ -27,31 +27,31 @@ interface StorefrontViewProps {
 
 const APPLE_SHOWCASE = [
   {
-    title: 'iPhone Duo',
-    description: 'Conoce el nuevo diseño de la familia iPhone.',
-    image: 'https://www.apple.com/mx/iphone-duo/images/overview/media-hero/hero__dbnzxlb3ia2q_large.jpg',
-    alt: 'iPhone Duo plegable abierto y mostrando la pantalla interior.',
-    href: 'https://www.apple.com/mx/iphone-duo/',
-  },
-  {
-    title: 'iPhone 18 Pro',
-    description: 'Explora el modelo Pro más reciente.',
-    image: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_18_Pro.webp',
-    alt: 'iPhone 18 Pro en referencia de producto.',
-    href: 'https://www.apple.com/mx/iphone-18-pro/',
-  },
-  {
-    title: 'iPhone 18 Pro Max',
-    description: 'Conoce el modelo Pro Max de la familia iPhone 18.',
-    image: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_18_Pro_Max.webp',
-    alt: 'iPhone 18 Pro Max en referencia de producto.',
-    href: 'https://www.apple.com/mx/iphone-18-pro/',
-  },
-  {
-    title: 'Accesorios para iPhone',
-    description: 'Fundas y accesorios MagSafe para iPhone.',
+    title: 'Fundas y protección',
+    description: 'Explora fundas, protección y accesorios MagSafe para tu modelo.',
     image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/aalp-featurecard-iphone-18pro-large?.v=UXRYRmFTVWRaSHBRYWJlVlg5SXpvNFdxVkFYbzZJOVZMM0oxbnN4a0h1Q1ZkbFlVWHhFUEpmZTk1Z1hqa2h0TXRqcjkwNWFvd3pMaFJnVjExRTBpSHVaSkhWaCtWeFYybmlPdFlCMzdYR0dzaWI1Qm1tbVV4THZKdS9MSDhoOHg&fmt=p-jpg&hei=1360&qlt=80&traceId=1&wid=2520',
-    alt: 'Fundas, carteras y correas MagSafe para iPhone 18 Pro.',
+    alt: 'Fundas y carteras MagSafe para iPhone en la tienda oficial de Apple.',
+    href: 'https://www.apple.com/mx/shop/iphone/accessories',
+  },
+  {
+    title: 'Carga MagSafe',
+    description: 'Consulta cargadores magnéticos y opciones compatibles con tu iPhone.',
+    image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/MGD74?.v=cHA4NjZqTnhYNU12bDVIaFFHNUxnemV5anh5cFo1c1prUGQ5ZHBXUzY4MHhwd2F1dWM5TE1maUVxSVV1anZjQXdYczhRdkV0elVtZUJkWHRSQU9iaHc&fmt=jpeg&hei=1200&qlt=90&traceId=1&wid=1200',
+    alt: 'Cargador MagSafe de Apple.',
+    href: 'https://www.apple.com/mx/shop/iphone/accessories/magsafe',
+  },
+  {
+    title: 'Cargadores y adaptadores',
+    description: 'Revisa adaptadores USB-C y accesorios de carga en Apple México.',
+    image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/MWVV3?.v=K2gxOHVmMm8rTkNyQmllZWViWlNIVGV5anh5cFo1c1prUGQ5ZHBXUzY4MkxZRW05UENvR2I1ditwQTlTUkJwZHVBYVpQODZ2VDA1a1lBSm83UHYrTWc&fmt=jpeg&hei=1200&qlt=90&traceId=1&wid=1200',
+    alt: 'Adaptador de corriente USB-C de Apple.',
+    href: 'https://www.apple.com/mx/shop/iphone/accessories/chargers-adapters',
+  },
+  {
+    title: 'AirPods',
+    description: 'Descubre audífonos y accesorios de audio desde la tienda oficial.',
+    image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/aalp-featurecard-airpods-lifestyle-large?.v=UXRYRmFTVWRaSHBRYWJlVlg5SXpvMGYzYmh0eE84OEtob2NrZUZKMkJIOU8wOGlydTBXYW9RUUJQNDdobklqQ0p4cEZJaFRnVVBXK2ZIU2xkbXhyTFBXdlJRYjdSZWJHVUh4aFVDb0hhVVVnQ1JYbWZPcUZ6Y2o1NHVHL1Y3elA&fmt=p-jpg&hei=1360&qlt=80&traceId=1&wid=2520',
+    alt: 'Audífonos AirPods mostrados en la tienda oficial de Apple.',
     href: 'https://www.apple.com/mx/shop/iphone/accessories',
   },
 ];
@@ -242,16 +242,14 @@ export function StorefrontView({
           Encuentra la pantalla ideal para tu iPhone.
         </h2>
         <div className="mt-7 grid items-center gap-6 sm:mt-9 lg:grid-cols-[.9fr_1.1fr] lg:gap-12">
-          <div className="flex min-h-[230px] items-center justify-center sm:min-h-[320px]">
-            <img
-              src="https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/bento-grid/iphone_18_pro.png"
-              alt="iPhone Pro gris, vista frontal y posterior"
-              loading="lazy"
-              decoding="async"
-              fetchPriority="low"
-              referrerPolicy="no-referrer"
-              className="h-full max-h-[390px] w-full object-contain"
-            />
+          <div className="flex min-h-[230px] flex-col items-center justify-center rounded-[22px] border border-white/15 bg-white/[0.04] p-6 text-center sm:min-h-[320px]">
+            <p className="text-[clamp(3.5rem,9vw,7rem)] font-semibold leading-none tracking-[-.08em] text-white">OLED</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {['Soft OLED','Incell','Remanufacturada'].map((label) => (
+                <span key={label} className="rounded-full border border-white/25 px-3 py-1.5 text-xs font-medium text-white/80">{label}</span>
+              ))}
+            </div>
+            <p className="mt-5 max-w-xs text-xs leading-5 text-white/55">Opciones por modelo, sujetas a precio e inventario publicados.</p>
           </div>
           <div className="mx-auto max-w-2xl space-y-5 text-[14px] leading-6 text-white/85 sm:text-[16px] sm:leading-7">
             <p>
@@ -279,20 +277,20 @@ export function StorefrontView({
       <section className="pt-12" aria-labelledby="apple-showcase-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
           <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">REFERENCIAS DEL FABRICANTE</p>
-            <h2 id="apple-showcase-heading" className="mt-2 text-[27px] font-semibold leading-tight tracking-[-.04em] text-[#24242A] sm:text-[33px]">Conoce los modelos y accesorios más recientes.</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Imágenes y enlaces externos de referencia al fabricante. Tapachula Store opera de forma independiente y no está afiliada ni autorizada por Apple Inc.</p>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">COMPRA DIRECTAMENTE EN APPLE</p>
+            <h2 id="apple-showcase-heading" className="mt-2 text-[27px] font-semibold leading-tight tracking-[-.04em] text-[#24242A] sm:text-[33px]">Accesorios para seguir disfrutando tu iPhone.</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Explora fundas, carga MagSafe, adaptadores y audio en Apple México. La compra, el pago, la disponibilidad y la entrega se gestionan directamente con Apple; Tapachula Store no vende estos accesorios ni está afiliada ni autorizada por Apple Inc.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => scrollAppleShowcase(-1)} aria-label="Ver referencias Apple anteriores" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5 rotate-180" /></button>
-            <button type="button" onClick={() => scrollAppleShowcase(1)} aria-label="Ver más referencias Apple" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5" /></button>
+            <button type="button" onClick={() => scrollAppleShowcase(-1)} aria-label="Ver accesorios Apple anteriores" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5 rotate-180" /></button>
+            <button type="button" onClick={() => scrollAppleShowcase(1)} aria-label="Ver más accesorios Apple" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5" /></button>
           </div>
         </div>
-        <div ref={appleShowcaseRef} className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Carrusel de modelos y accesorios Apple">
+        <div ref={appleShowcaseRef} className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Accesorios disponibles en la tienda oficial de Apple">
           {APPLE_SHOWCASE.map((item) => (
             <a key={item.title} href={item.href} target="_blank" rel="noopener noreferrer" className="group flex w-[min(82vw,360px)] shrink-0 snap-start flex-col overflow-hidden rounded-[24px] border border-[#E5E5EA] bg-white shadow-[0_5px_22px_rgba(28,28,35,.05)] transition hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(28,28,35,.10)]">
               <div className="aspect-[16/10] overflow-hidden bg-[#F5F5F7]">
-                <img src={item.image} alt={item.alt} loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.025]" />
+                <img src={item.image} alt={item.alt} loading="lazy" decoding="async" fetchPriority="low" referrerPolicy="no-referrer" className="h-full w-full object-contain p-5 transition duration-500 group-hover:scale-[1.025]" />
               </div>
               <div className="flex flex-1 flex-col p-5">
                 <h3 className="text-[18px] font-semibold tracking-[-.025em] text-[#1D1D1F]">{item.title}</h3>
