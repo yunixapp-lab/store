@@ -55,9 +55,9 @@ const APPLE_SHOWCASE = [
   },
   {
     title: 'Accesorios para iPhone',
-    description: 'Fundas, MagSafe y accesorios seleccionados.',
-    image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/aalp-featurecard-iphone-18pro-large?.v=UXRYRmFTVWRaSHBRYWJlVlg5SXpvNFdxVkFYbzZJOVZMM0oxbnN4a0h1Q1ZkbFlVWHhFUEpmZTk1Z1hqa2h0TXRqcjkwNWFvd3pMaFJnVjExRTBpSHVaSkhWaCtWeFYybmlPdFlCMzdYR0dzaWI1Qm1tbVV4THZKdS9MSDhoOHg&fmt=p-jpg&hei=700&qlt=72&traceId=1&wid=1200',
-    alt: 'Selección de fundas y accesorios MagSafe para iPhone 18 Pro.',
+    description: 'Fundas y accesorios MagSafe para iPhone.',
+    image: 'https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-alp-featurecard-duo-large?.v=YnJPSjdxWEF6Sjd5Ky9Sb21NSXgwM0l3V1dxdE9iOEk1MGg4Rzg3Lzc1YzJlNysxSDA5YWU4Z1lXaGMxeGJMb3B6dFNRdlhFTUx6VFl2L0pacE5VSG9ackhJSkMxMXJmb1l6NldEb3gvVzdvRmVDQkVuaUpvMGJFT2JSVytwdUw&fmt=p-jpg&hei=1360&qlt=80&traceId=1&wid=2520',
+    alt: 'Fundas y accesorios MagSafe de la línea iPhone Duo.'
     href: 'https://www.apple.com/mx/shop/iphone/accessories',
   },
 ];
