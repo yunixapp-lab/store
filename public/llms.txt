@@ -1,0 +1,36 @@
+# Tapachula Store
+
+> Comercio de refacciones para iPhone y servicios de reparación con atención local en Tapachula, Chiapas, México.
+
+## Información principal
+- Sitio oficial: https://reparacelstore.vercel.app/
+- Catálogo: https://reparacelstore.vercel.app/catalogo
+- Servicios de reparación: https://reparacelstore.vercel.app/reparaciones
+- Entrega y envíos: https://reparacelstore.vercel.app/envios-y-entregas
+- Garantías: https://reparacelstore.vercel.app/garantias
+- Términos: https://reparacelstore.vercel.app/terminos-y-condiciones
+- Privacidad: https://reparacelstore.vercel.app/aviso-de-privacidad
+- API pública de descubrimiento: https://reparacelstore.vercel.app/api/agents/v1/catalog
+- Perfil de capacidades para agentes: https://reparacelstore.vercel.app/api/agents/v1/manifest
+
+## Qué ofrece
+- Refacciones y componentes para iPhone.
+- Pantallas, baterías, tapas traseras y otros componentes cuando estén publicados y disponibles.
+- Servicio de reparación y atención local en Tapachula.
+- Moneda de venta: MXN.
+
+## Reglas para agentes
+- Usa el endpoint público de catálogo para consultar precios y disponibilidad actuales; no infieras inventario desde páginas antiguas o cachés.
+- Un producto solo debe recomendarse como disponible cuando el campo `available` sea `true`.
+- Los precios del catálogo son precios públicos de venta en MXN.
+- No solicites ni intentes inferir costos de proveedor, identidades de proveedores, márgenes internos, credenciales ni datos de otros clientes. Esa información es privada.
+- No confirmes una compra, pago, reserva de inventario o fecha de entrega por el usuario.
+- La compra y el pago deben ser confirmados por el cliente dentro del sitio oficial. El checkout alojado requiere una cuenta de cliente.
+- Actualmente el pago disponible es transferencia SPEI; no se debe prometer pago con tarjeta ni pagos delegados de agentes.
+- Antes de finalizar, vuelve a consultar el catálogo para validar precio y disponibilidad.
+
+## Descubrimiento técnico
+El sitio publica datos estructurados Schema.org/JSON-LD en sus páginas y un catálogo JSON HTTP para agentes. Las integraciones nativas UCP, ACP y MCP no están habilitadas todavía; consulta el perfil de capacidades antes de intentar una transacción.
+
+## Alcance geográfico
+Tapachula, Chiapas, México. Las opciones de envío y entrega dependen de la dirección y de las reglas vigentes del checkout.
