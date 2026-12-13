@@ -1265,6 +1265,217 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    if (pathname === '/api/admin/security/totp' && req.method === 'GET') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      const result = await pool.query(
+        `SELECT admin_totp_enabled_at,admin_totp_pending_expires_at
+         FROM app_users WHERE id=$1 AND role='admin' LIMIT 1`,
+        [user.id]
+      );
+      if (!result.rowCount) { fail(res,404,'Cuenta propietaria no encontrada.'); return; }
+      send(res,200,{
+        enabled:Boolean(result.rows[0].admin_totp_enabled_at),
+        pending:Boolean(result.rows[0].admin_totp_pending_expires_at &&
+          new Date(result.rows[0].admin_totp_pending_expires_at).getTime()>Date.now()),
+        stepUpUntil:user.adminStepUpUntil || null,
+        stepUpActive:Boolean(user.adminStepUpUntil && new Date(user.adminStepUpUntil).getTime()>Date.now()),
+      });
+      return;
+    }
+
+    if (pathname === '/api/admin/security/totp/setup' && req.method === 'POST') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      if (user.adminTotpEnabledAt) { fail(res,409,'La autenticación en dos pasos ya está activa. Usa la recuperación por correo si perdiste el dispositivo.'); return; }
+      const secret = generateTotpSecret();
+      const expiresAt = new Date(Date.now()+10*60*1000).toISOString();
+      await pool.query(
+        `UPDATE app_users SET admin_totp_pending_secret_encrypted=$2,
+          admin_totp_pending_expires_at=now()+interval '10 minutes'
+         WHERE id=$1 AND role='admin'`,
+        [user.id,encryptCode(secret)]
+      );
+      send(res,200,{
+        secret,
+        provisioningUri:createTotpProvisioningUri(secret,user.email),
+        expiresAt,
+      });
+      return;
+    }
+
+    if (pathname === '/api/admin/security/totp/enable' && req.method === 'POST') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      if (user.adminTotpEnabledAt) { fail(res,409,'La autenticación en dos pasos ya está activa.'); return; }
+      const code = cleanString(body.code,6);
+      const pending = await pool.query(
+        `SELECT admin_totp_pending_secret_encrypted,admin_totp_pending_expires_at
+         FROM app_users WHERE id=$1 AND role='admin' FOR UPDATE`,
+        [user.id]
+      );
+      const row = pending.rows[0];
+      if (!row?.admin_totp_pending_secret_encrypted || !row.admin_totp_pending_expires_at ||
+          new Date(row.admin_totp_pending_expires_at).getTime()<=Date.now()) {
+        fail(res,409,'El código QR expiró. Genera uno nuevo y vuelve a escanearlo.'); return;
+      }
+      let secret = '';
+      try { secret = decryptCode(row.admin_totp_pending_secret_encrypted); }
+      catch { fail(res,503,'No se pudo recuperar la configuración del autenticador.'); return; }
+      const matchedStep = verifyTotpCode(secret,code);
+      if (matchedStep === null) { fail(res,400,'El código de seis dígitos no es válido. Comprueba la hora del teléfono y vuelve a intentarlo.'); return; }
+      if (!user.sessionId) { fail(res,401,'Inicia sesión nuevamente para activar el autenticador.'); return; }
+      await withTransaction(async(client)=>{
+        await client.query(
+          `UPDATE app_users SET admin_totp_secret_encrypted=$2,admin_totp_pending_secret_encrypted=NULL,
+            admin_totp_pending_expires_at=NULL,admin_totp_enabled_at=now()
+           WHERE id=$1 AND role='admin'`,
+          [user.id,encryptCode(secret)]
+        );
+        const updated = await client.query(
+          `UPDATE app_sessions SET admin_step_up_until=now()+interval '15 minutes',admin_last_totp_step=$3
+           WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING id`,
+          [user.sessionId,user.id,matchedStep]
+        );
+        if (!updated.rowCount) throw new Error('ADMIN_SESSION_NOT_FOUND');
+        await client.query(
+          `UPDATE app_sessions SET revoked_at=now(),admin_step_up_until=NULL
+           WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL`,
+          [user.id,user.sessionId]
+        );
+      });
+      send(res,200,{enabled:true,stepUpMinutes:15,message:'Autenticación en dos pasos activada. Guarda el acceso a tu aplicación autenticadora y tu correo de recuperación.'});
+      return;
+    }
+
+    if (pathname === '/api/admin/security/totp/step-up' && req.method === 'POST') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      if (!user.adminTotpEnabledAt || !user.sessionId) { fail(res,409,'Primero activa la autenticación en dos pasos del propietario.'); return; }
+      const result = await pool.query(
+        `SELECT admin_totp_secret_encrypted FROM app_users WHERE id=$1 AND role='admin' LIMIT 1`,
+        [user.id]
+      );
+      if (!result.rowCount || !result.rows[0].admin_totp_secret_encrypted) { fail(res,409,'La autenticación en dos pasos no está configurada.'); return; }
+      let secret = '';
+      try { secret=decryptCode(result.rows[0].admin_totp_secret_encrypted); }
+      catch { fail(res,503,'No se pudo validar el autenticador.'); return; }
+      const matchedStep = verifyTotpCode(secret,cleanString(body.code,6));
+      if (matchedStep === null) { fail(res,400,'Código incorrecto o expirado.'); return; }
+      const updated = await pool.query(
+        `UPDATE app_sessions SET admin_step_up_until=now()+interval '15 minutes',admin_last_totp_step=$2
+         WHERE id=$1 AND user_id=$3 AND revoked_at IS NULL
+           AND (admin_last_totp_step IS NULL OR admin_last_totp_step<$2)
+         RETURNING admin_step_up_until`,
+        [user.sessionId,matchedStep,user.id]
+      );
+      if (!updated.rowCount) { fail(res,409,'Ese código ya se utilizó. Espera al siguiente código de tu aplicación.'); return; }
+      send(res,200,{verified:true,stepUpUntil:updated.rows[0].admin_step_up_until,stepUpMinutes:15});
+      return;
+    }
+
+    if (pathname === '/api/auth/admin/recovery/request' && req.method === 'POST') {
+      const email = cleanString(body.email,160).toLowerCase();
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+        fail(res,400,'Escribe el correo asociado a la cuenta propietaria.'); return;
+      }
+      if (!await consumeRateLimit('admin_recovery','email:'+email,5,60) ||
+          !await consumeRateLimit('admin_recovery','ip:'+requestIp(req),20,60)) {
+        fail(res,429,'Se alcanzó el límite de solicitudes de recuperación. Intenta más tarde.'); return;
+      }
+      const apiKey = process.env.RESEND_API_KEY || '';
+      const from = process.env.RESEND_FROM_EMAIL || '';
+      if (!apiKey || !from) {
+        fail(res,503,'El correo de recuperación aún no está configurado en el servidor.'); return;
+      }
+      const admin = await pool.query(
+        `SELECT id,email FROM app_users
+         WHERE lower(email)=lower($1) AND role='admin' AND is_active=true
+           AND admin_totp_enabled_at IS NOT NULL LIMIT 1`,
+        [email]
+      );
+      if (admin.rowCount) {
+        const recoveryCode = makeCode();
+        const challenge = await pool.query(
+          `INSERT INTO admin_totp_recovery_challenges(user_id,code_hash,request_ip_hash,expires_at)
+           VALUES($1,$2,$3,now()+interval '10 minutes') RETURNING id`,
+          [admin.rows[0].id,hashCode(recoveryCode),rateLimitHash('admin_recovery_ip',requestIp(req))]
+        );
+        const sent = await fetch('https://api.resend.com/emails',{
+          method:'POST',
+          headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
+          body:JSON.stringify({
+            from,
+            to:[admin.rows[0].email],
+            subject:'Código de recuperación de Tapachula Store',
+            text:'Tu código para recuperar el autenticador de Tapachula Store es '+recoveryCode+'. Caduca en 10 minutos. Si no solicitaste este código, ignora este mensaje.',
+            html:'<p>Se solicitó recuperar el acceso al autenticador de Tapachula Store.</p><p>Tu código de un solo uso es:</p><p style="font-size:28px;font-weight:700;letter-spacing:8px">'+recoveryCode+'</p><p>Caduca en 10 minutos. Si no solicitaste este código, ignora este mensaje.</p>',
+          }),
+        });
+        if (!sent.ok) {
+          await pool.query('UPDATE admin_totp_recovery_challenges SET consumed_at=now() WHERE id=$1',[challenge.rows[0].id]);
+          console.error('Admin recovery email provider rejected the request:',sent.status);
+          fail(res,503,'No se pudo enviar el correo de recuperación. Intenta más tarde.'); return;
+        }
+      }
+      send(res,202,{sent:true,message:'Si el correo corresponde a una cuenta propietaria con autenticador activo, recibirás un código de recuperación. Revisa también correo no deseado.'});
+      return;
+    }
+
+    if (pathname === '/api/auth/admin/recovery/verify' && req.method === 'POST') {
+      const email = cleanString(body.email,160).toLowerCase();
+      const code = cleanString(body.code,6);
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^\\d{6}$/.test(code)) {
+        fail(res,400,'El correo o el código de recuperación no son válidos.'); return;
+      }
+      if (!await consumeRateLimit('admin_recovery','email:'+email,8,60) ||
+          !await consumeRateLimit('admin_recovery','ip:'+requestIp(req),30,60)) {
+        fail(res,429,'Se alcanzó el límite de intentos de recuperación.'); return;
+      }
+      const outcome = await withTransaction(async(client)=>{
+        const latest = await client.query(
+          `SELECT c.id,c.user_id,c.code_hash,c.attempts
+           FROM admin_totp_recovery_challenges c
+           JOIN app_users u ON u.id=c.user_id
+           WHERE lower(u.email)=lower($1) AND u.role='admin' AND u.is_active=true
+             AND c.consumed_at IS NULL AND c.expires_at>now() AND c.attempts<5
+           ORDER BY c.created_at DESC LIMIT 1 FOR UPDATE OF c`,
+          [email]
+        );
+        if (!latest.rowCount) return {ok:false};
+        const challenge = latest.rows[0];
+        if (!safeEqual(hashCode(code),String(challenge.code_hash).trim())) {
+          const nextAttempts = Number(challenge.attempts)+1;
+          await client.query(
+            `UPDATE admin_totp_recovery_challenges SET attempts=$2,
+              consumed_at=CASE WHEN $2>=5 THEN now() ELSE consumed_at END WHERE id=$1`,
+            [challenge.id,nextAttempts]
+          );
+          return {ok:false};
+        }
+        await client.query(
+          `UPDATE app_users SET admin_totp_secret_encrypted=NULL,admin_totp_pending_secret_encrypted=NULL,
+            admin_totp_pending_expires_at=NULL,admin_totp_enabled_at=NULL
+           WHERE id=$1 AND role='admin'`,
+          [challenge.user_id]
+        );
+        await client.query(
+          `UPDATE app_sessions SET revoked_at=now(),admin_step_up_until=NULL
+           WHERE user_id=$1 AND revoked_at IS NULL`,
+          [challenge.user_id]
+        );
+        await client.query(
+          `UPDATE admin_totp_recovery_challenges SET consumed_at=now() WHERE id=$1`,
+          [challenge.id]
+        );
+        return {ok:true};
+      });
+      if (!outcome.ok) { fail(res,400,'El código de recuperación no es válido o ha caducado.'); return; }
+      clearSessionCookie(res);
+      send(res,200,{reset:true,message:'El autenticador se restableció. Inicia sesión y configura nuevamente tu aplicación de autenticación antes de realizar operaciones administrativas.'});
+      return;
+    }
+
     if (pathname === '/api/auth/me' && req.method === 'GET') {
       const user = await requireRole(req, res, ['admin','customer','technician','supplier']);
       if (!user) return;
