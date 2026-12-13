@@ -4,21 +4,28 @@ import { AccountHistoryPanel } from './AccountHistoryPanel';
 import { BackglassInventoryPanel } from './BackglassInventoryPanel';
 import { StorePricingPanel } from './StorePricingPanel';
 import { SupportCenter } from './SupportCenter';
+import { DeliveryPartnerPanel } from './DeliveryPartnerPanel';
+import { uploadDeliveryEvidence } from '../utils/deliveryEvidence';
 
 type StaffMember = {
   id: string; email: string; full_name: string; phone?: string;
-  role: 'technician' | 'supplier'; business_name?: string;
+  role: 'technician' | 'supplier' | 'delivery_partner'; business_name?: string;
+  capital_limit_mxn?: string | number; reserved_capital_mxn?: string | number;
   specialties?: string[]; is_active: boolean; rating_count?: number; average_rating?: string | number | null; workmanship_rating?: string | number | null; cleanliness_rating?: string | number | null; presentation_rating?: string | number | null; communication_rating?: string | number | null;
 };
 type RepairOrder = {
   id: string; order_number: string; device_model: string; reported_issue: string;
   service_description: string; part_quality: string; parts_amount: string | number;
   labor_amount: string | number; total_amount: string | number;
-  status: string; payment_status: string; created_at: string;
+  status: string; payment_status: string; payment_mode?: string; customer_approved_at?: string | null; created_at: string;
   customer_name: string; customer_email: string; technician_name?: string;
   technician_amount?: string | number; delivery_driver_amount?: string | number;
   supplier_amount?: string | number; gross_margin?: string | number | null; net_margin?: string | number | null;
   supplier_cost_recorded?: boolean; supplier_name?: string; part_status?: string;
+  delivery_assignment_id?: string | null; delivery_status?: string | null; advance_amount_mxn?: string | number;
+  advance_submitted_amount_mxn?: string | number; advance_reference?: string | null; store_settlement_amount_mxn?: string | number | null;
+  settlement_reference?: string | null; delivery_partner_name?: string | null; pickup_address?: string | null;
+  delivery_customer_phone?: string | null; pickup_city?: string | null; customer_phone?: string | null;
 };
 type Obligation = {
   id: string; repair_order_id: string; order_number: string;
@@ -105,7 +112,8 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [supplierCodes, setSupplierCodes] = useState<Record<string, string>>({});
   const [ownerSupplierCodes, setOwnerSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
-  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string }>>({});
+  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string; deliveryPartnerId?: string; pickupAddress?: string; pickupPhone?: string; pickupCity?: string; pickupPostalCode?: string }>>({});
+  const [capitalLimits, setCapitalLimits] = useState<Record<string,string>>({});
   const [supplierInventoryDrafts, setSupplierInventoryDrafts] = useState<Record<string, SupplierInventoryDraft>>({});
   const [storeListingDrafts, setStoreListingDrafts] = useState<Record<string, StoreListingDraft>>({});
   const [supplierBatteryModel, setSupplierBatteryModel] = useState('');
@@ -155,7 +163,7 @@ export function OperationsPortalView({ session, onSignOut }: {
       await request('/api/admin/staff', 'POST', {
         role: form.get('role'), name: form.get('name'), email: form.get('email'),
         phone: form.get('phone'), password: form.get('password'),
-        businessName: form.get('businessName'), specialties,
+        businessName: form.get('businessName'), specialties, capitalLimitMxn: Number(form.get('capitalLimitMxn') || 0),
       });
       formElement.reset();
       setNotice('La cuenta del integrante del equipo quedó creada.');
@@ -185,11 +193,12 @@ export function OperationsPortalView({ session, onSignOut }: {
         issue: form.get('issue'),
         serviceDescription: form.get('serviceDescription'),
         partQuality: form.get('partQuality'),
+        paymentMode: form.get('paymentMode'),
         partsAmount: Number(form.get('partsAmount')),
         laborAmount: Number(form.get('laborAmount')),
       });
       formElement.reset();
-      setNotice('Cotización creada. El técnico y el proveedor se asignarán después de confirmar el pago.');
+      setNotice(form.get('paymentMode') === 'cash_on_delivery' ? 'Cotización creada. El cliente debe autorizar el pago al recibir desde su cuenta.' : 'Cotización creada. El técnico y el proveedor se asignarán después de confirmar el pago.');
       await refresh();
     });
   };
@@ -208,7 +217,7 @@ export function OperationsPortalView({ session, onSignOut }: {
 
   const assignOrder = async (order: RepairOrder) => {
     await run(async () => {
-      const draft = assignments[order.id] || { technicianId: '', technicianAmount: '0', supplierId: '', supplierAmount: '0', deliveryDriverAmount: '0', partDescription: order.service_description };
+      const draft = assignments[order.id] || { technicianId: '', technicianAmount: '0', supplierId: '', supplierAmount: '0', deliveryDriverAmount: '0', partDescription: order.service_description, deliveryPartnerId: '', pickupAddress: '', pickupPhone: order.customer_phone || '', pickupCity: 'Tapachula', pickupPostalCode: '' };
       if (!draft.technicianId) throw new Error('Selecciona al técnico que realizará la reparación.');
       const data = await request('/api/admin/repair-orders/' + order.id + '/assign', 'POST', {
         technicianId: draft.technicianId,
@@ -217,10 +226,60 @@ export function OperationsPortalView({ session, onSignOut }: {
         supplierId: draft.supplierId || null,
         supplierAmount: Number(draft.supplierAmount || 0),
         partDescription: draft.partDescription,
+        deliveryPartnerId: draft.deliveryPartnerId,
+        pickupAddress: draft.pickupAddress,
+        pickupPhone: draft.pickupPhone,
+        pickupCity: draft.pickupCity,
+        pickupPostalCode: draft.pickupPostalCode,
       });
-      setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
-      setNotice('Orden asignada. Comparte el código A con el cliente para que lo presente al técnico.');
+      if (data.customerCodeA) setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
+      setNotice(data.advanceRequired ? 'Repartidor asignado. Espera su adelanto y verifícalo antes de autorizar la recolección.' : 'Orden asignada. Comparte el código A con el cliente para que lo presente al técnico.');
       await refresh();
+    });
+  };
+
+  const verifyDeliveryAdvance = async (order: RepairOrder) => {
+    await run(async () => {
+      if (!order.delivery_assignment_id) throw new Error('No encontramos la asignación del repartidor.');
+      const data = await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/verify-advance', 'POST', {});
+      setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
+      setNotice('Adelanto verificado. Comparte el código A con el cliente y autoriza la recolección.');
+      await refresh();
+    });
+  };
+
+  const verifyDeliverySettlement = async (order: RepairOrder) => {
+    await run(async () => {
+      if (!order.delivery_assignment_id) throw new Error('No encontramos la asignación del repartidor.');
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/verify-settlement', 'POST', {});
+      setNotice('Liquidación del repartidor verificada y operación cerrada.');
+      await refresh();
+    });
+  };
+
+  const savePartnerCapital = async (staff: StaffMember) => {
+    await run(async () => {
+      const limit = Number(capitalLimits[staff.id] ?? staff.capital_limit_mxn ?? 0);
+      if (!Number.isFinite(limit) || limit < 0) throw new Error('Indica un límite de capital válido.');
+      await request('/api/admin/delivery-partners/' + staff.id + '/capital', 'PATCH', { capitalLimitMxn: limit });
+      setNotice('Límite de capital del repartidor actualizado.');
+      await refresh();
+    });
+  };
+
+  const confirmTechnicianReceipt = async (order: RepairOrder) => {
+    await run(async () => {
+      await request('/api/technician/orders/' + order.id + '/confirm-receipt', 'POST', {});
+      setNotice('Recepción del equipo documentada. Ya puedes validar el código A.');
+      await refresh();
+    });
+  };
+
+  const uploadTechnicianEvidence = async (order: RepairOrder, evidenceType: string, file?: File) => {
+    if (!file || !order.delivery_assignment_id) return;
+    await run(async () => {
+      await uploadDeliveryEvidence(order.delivery_assignment_id, evidenceType, file);
+      setNotice('Fotografía guardada de forma privada.');
     });
   };
 
@@ -410,7 +469,10 @@ export function OperationsPortalView({ session, onSignOut }: {
   const heading = session.role === 'admin' ? 'Operación de reparaciones'
     : session.role === 'technician' ? 'Panel de técnico'
     : session.role === 'supplier' ? 'Panel de proveedor'
+    : session.role === 'delivery_partner' ? 'Panel de repartidor'
     : 'Mis reparaciones';
+
+  if (session.role === 'delivery_partner') return <DeliveryPartnerPanel session={session} onSignOut={onSignOut} />;
 
   if (loading && !workspace) {
     return <div className="mx-auto max-w-5xl py-16 text-center text-sm text-[#6E6E73]">Cargando espacio de trabajo…</div>;
@@ -580,6 +642,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                 <select name="role" className={field} required>
                   <option value="technician">Técnico</option>
                   <option value="supplier">Proveedor</option>
+                  <option value="delivery_partner">Repartidor</option>
                 </select>
               </label>
               <label className={label}>Nombre o razón social
@@ -593,6 +656,9 @@ export function OperationsPortalView({ session, onSignOut }: {
               </label>
               <label className={label}>Contraseña temporal (mínimo 12 caracteres)
                 <input name="password" type="password" minLength={12} autoComplete="new-password" className={field} required />
+              </label>
+              <label className={label}>Límite de capital del repartidor (MXN; 0 significa sin autorización)
+                <input name="capitalLimitMxn" type="number" min="0" step="0.01" defaultValue="0" className={field} />
               </label>
               <label className={label}>Nombre comercial (proveedores)
                 <input name="businessName" className={field} placeholder="Opcional" />
@@ -633,8 +699,14 @@ export function OperationsPortalView({ session, onSignOut }: {
               <label className={label}>Mano de obra al cliente (MXN)
                 <input name="laborAmount" type="number" min="0" step="0.01" className={field} required />
               </label>
+              <label className={label}>Forma de pago
+                <select name="paymentMode" className={field} defaultValue="prepaid">
+                  <option value="prepaid">Prepago · confirmar transferencia antes de asignar</option>
+                  <option value="cash_on_delivery">Pago al recibir · repartidor adelanta costos</option>
+                </select>
+              </label>
               <p className="md:col-span-2 rounded-xl bg-[#F5F5F7] px-3.5 py-3 text-sm text-[#55555D]">
-                La asignación del técnico y la reserva de piezas se realizan después de verificar el pago del cliente.
+                En pago al recibir, el cliente autoriza la cotización desde su cuenta; después se asigna un repartidor con capital suficiente. La recolección se libera al verificar el adelanto.
               </p>
               <div className="md:col-span-2">
                 <button className={button} type="submit" disabled={busy}>Guardar cotización</button>
@@ -652,9 +724,16 @@ export function OperationsPortalView({ session, onSignOut }: {
                 <article className="rounded-xl border border-[#E5E5EA] p-4" key={s.id}>
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-[#1D1D1F]">{s.business_name || s.full_name}</p>
-                    <span className="rounded-full bg-[#F5F5F7] px-2.5 py-1 text-xs text-[#55555D]">{s.role === 'technician' ? 'Técnico' : 'Proveedor'}</span>
+                    <span className="rounded-full bg-[#F5F5F7] px-2.5 py-1 text-xs text-[#55555D]">{s.role === 'technician' ? 'Técnico' : s.role === 'supplier' ? 'Proveedor' : 'Repartidor'}</span>
                   </div>
                   <p className="mt-1 text-sm text-[#6E6E73]">{s.email}</p>
+                  {s.role === 'delivery_partner' && (
+                    <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">Capital operativo</p>
+                      <div className="mt-2 grid grid-cols-2 gap-2 text-sm"><span>Comprometido: <strong>{mxn(s.reserved_capital_mxn || 0)}</strong></span><span>Disponible: <strong>{mxn(Number(s.capital_limit_mxn || 0)-Number(s.reserved_capital_mxn || 0))}</strong></span></div>
+                      <div className="mt-2 flex gap-2"><input className={field} type="number" min="0" step="0.01" aria-label="Límite de capital" value={capitalLimits[s.id] ?? String(s.capital_limit_mxn || 0)} onChange={e=>setCapitalLimits(p=>({...p,[s.id]:e.target.value}))}/><button type="button" className={secondary} disabled={busy} onClick={()=>void savePartnerCapital(s)}>Actualizar límite</button></div>
+                    </div>
+                  )}
                   {s.role === 'technician' && (
                     <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">Reputación de servicio</p>
@@ -686,7 +765,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                   </div>
                 </article>
               ))}
-              {(workspace?.staff || []).length === 0 && <p className="text-sm text-[#6E6E73]">Todavía no hay técnicos ni proveedores registrados.</p>}
+              {(workspace?.staff || []).length === 0 && <p className="text-sm text-[#6E6E73]">Todavía no hay personal registrado.</p>}
             </div>
           </section>
 
@@ -753,13 +832,13 @@ export function OperationsPortalView({ session, onSignOut }: {
                   </div>
                   <p className="mt-1 text-xs text-[#6E6E73]">Pago del cliente: {order.payment_status === 'paid' ? 'Confirmado' : 'Pendiente'}</p>
                   <p className="mt-2 text-xs text-[#6E6E73]">Técnico: {order.technician_name || 'Sin asignar'} · Proveedor: {order.supplier_name || 'Sin asignar'} · Pieza: {prettyStatus(order.part_status || 'not_requested')}</p>
-                  {order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && (
+                  {order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && order.payment_mode !== 'cash_on_delivery' && (
                     <div className="mt-3 flex flex-col gap-2 border-t border-[#E5E5EA] pt-3 sm:flex-row">
                       <input className={field} placeholder="Referencia del cobro del cliente verificado" value={paymentRefs[order.id] || ''} onChange={e => setPaymentRefs(p => ({ ...p, [order.id]: e.target.value }))} />
                       <button className={button} type="button" disabled={busy} onClick={() => void confirmCustomerPayment(order)}>Confirmar pago y generar código A</button>
                     </div>
                   )}
-                  {order.status === 'paid' && order.payment_status === 'paid' && !order.technician_name && (
+                  {((order.status === 'paid' && order.payment_status === 'paid' && order.payment_mode !== 'cash_on_delivery') || (order.status === 'customer_approved' && order.payment_mode === 'cash_on_delivery')) && !order.technician_name && (
                     <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#E5E5EA] pt-3 md:grid-cols-2">
                       <label className={label}>Técnico
                         <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
@@ -786,10 +865,13 @@ export function OperationsPortalView({ session, onSignOut }: {
                         <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: e.target.value } }))} />
                       </label>
                       <div className="md:col-span-2">
-                        <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>Asignar y generar código A</button>
+                        <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>{order.payment_mode === 'cash_on_delivery' ? 'Asignar repartidor y reservar capital' : 'Asignar y generar código A'}</button>
                       </div>
                     </div>
                   )}
+                  {order.delivery_status === 'advance_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliveryAdvance(order)}>Verificar adelanto y liberar recolección</button>}
+                  {order.delivery_status === 'settlement_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliverySettlement(order)}>Verificar liquidación del repartidor</button>}
+                  {order.delivery_assignment_id && order.delivery_status && <p className="mt-2 text-xs text-[#6E6E73]">Repartidor: {order.delivery_partner_name || 'Pendiente'} · Etapa: {prettyStatus(order.delivery_status)}</p>}
                   {ownerCodes[order.id] && (
                     <div className="mt-3 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3">
                       <p className="text-xs font-semibold text-[#174A7A]">Código A para entregar al cliente · visible solo durante esta sesión</p>
@@ -857,10 +939,16 @@ export function OperationsPortalView({ session, onSignOut }: {
                 <p className="mt-1 text-sm text-[#55555D]">{order.reported_issue}</p>
                 <p className="mt-1 text-sm text-[#6E6E73]">{order.service_description}</p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5EA] pt-3"><span className="text-sm text-[#6E6E73]">Tu pago acordado: {mxn(order.technician_amount || 0)}</span><span className="text-xs text-[#6E6E73]">El proveedor y sus costos permanecen ocultos</span></div>
-                {order.status === 'assigned' && (
+                {order.status === 'assigned' && order.payment_mode !== 'cash_on_delivery' && (
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <input className={field} inputMode="numeric" maxLength={6} placeholder="Código A del cliente" value={techCodes[order.id] || ''} onChange={e => setTechCodes(p => ({ ...p, [order.id]: e.target.value.replace(/\D/g, '').slice(0, 6) }))} />
                     <button type="button" className={button} disabled={busy} onClick={() => void verifyCustomerCode(order)}>Validar código A</button>
+                  </div>
+                )}
+                {order.delivery_status === 'awaiting_technician_receipt' && order.delivery_assignment_id && (
+                  <div className="mt-3 space-y-2">
+                    <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-[#B8B8C0] px-3 text-sm font-semibold text-[#45454D]">Fotografiar recepción del equipo<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const file=e.target.files?.[0];void uploadTechnicianEvidence(order,'technician_receipt',file);e.currentTarget.value='';}}/></label>
+                    <button type="button" className={button+' w-full'} disabled={busy} onClick={()=>void confirmTechnicianReceipt(order)}>Confirmar recepción del equipo</button>
                   </div>
                 )}
                 {supplierCodes[order.id] && (
