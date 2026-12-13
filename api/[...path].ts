@@ -1129,13 +1129,14 @@ export default async function handler(req: any, res: any): Promise<void> {
                       'supplierCost',i.supplier_cost,'quantity',i.quantity,'isActive',i.is_active,'supplierAccountActive',u.is_active)
                       ORDER BY i.supplier_cost ASC) FILTER (WHERE i.id IS NOT NULL),'[]') AS offers
              FROM store_battery_products p
+             JOIN apple_device_models m ON m.id=p.device_model_id
              LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
              LEFT JOIN supplier_battery_inventory i ON i.battery_product_id=p.id
              LEFT JOIN app_users u ON u.id=i.supplier_user_id
              LEFT JOIN supplier_profiles sp ON sp.user_id=i.supplier_user_id
              WHERE p.status<>'archived'
-             GROUP BY p.id,l.id
-             ORDER BY p.device_model_id,CASE p.battery_type WHEN 'generic' THEN 1 WHEN 'original_new' THEN 2 ELSE 3 END`
+             GROUP BY p.id,l.id,m.sort_order
+             ORDER BY m.sort_order,CASE p.battery_type WHEN 'generic' THEN 1 WHEN 'original_new' THEN 2 ELSE 3 END`
           ),
           pool.query(
             `SELECT o.id,o.order_number,o.customer_name,o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,o.payment_status,o.order_status,o.created_at,
