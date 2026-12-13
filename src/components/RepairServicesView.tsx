@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Category, Product, RepairAssessment, ScreenTechnology, StoreConfig } from '../types';
 import { SCREEN_TECHNOLOGY_LABELS } from '../types';
-import { APPLE_REPAIR_MODELS } from '../data/appleRepairModels';
 import { formatMxn } from '../utils/currency';
 
 interface RepairServicesViewProps {
@@ -24,7 +23,8 @@ type ScreenOption = {
   storeTitle: string;
   description: string;
   imageUrl: string;
-  salePrice: number;
+  salePrice: number | null;
+  priceConfigured: boolean;
   available: boolean;
 };
 
@@ -101,9 +101,9 @@ function toStoreProduct(option: ScreenOption): Product {
     brand: 'Apple',
     series,
     category: 'Pantalla OLED',
-    price: option.salePrice,
+    price: option.salePrice ?? 0,
     stock: option.available ? 1 : 0,
-    published: option.available,
+    published: option.available && option.priceConfigured && option.salePrice !== null,
     shortNote: option.description,
     gallery: [{ src: option.imageUrl, alt: option.storeTitle }],
     specs: [
@@ -150,15 +150,15 @@ export function RepairServicesView({
       })
       .then((models: string[]) => {
         if (!active) return;
-        setScreenModels(models.length ? models : [...APPLE_REPAIR_MODELS]);
-        setSelectedScreenModel((current) => current && models.includes(current) ? current : (models[0] || APPLE_REPAIR_MODELS[0] || ''));
-        setScreenInventoryError('Selecciona tu modelo. Las variantes y precios aparecerán cuando exista inventario publicado y disponible.');
+        setScreenModels(models);
+        setSelectedScreenModel((current) => current && models.includes(current) ? current : (models[0] || ''));
+        setScreenInventoryError(models.length ? 'Selecciona tu modelo. Las variantes existen en el catálogo; el precio y la disponibilidad dependen de las ofertas registradas.' : 'El catálogo no contiene modelos activos en este momento.');
       })
       .catch((error) => {
         if (!active) return;
-        setScreenModels([...APPLE_REPAIR_MODELS]);
-        setSelectedScreenModel((current) => current || APPLE_REPAIR_MODELS[0]);
-        setScreenInventoryError('No se pudo consultar la disponibilidad en este momento. El catálogo de modelos sigue disponible.');
+        setScreenModels([]);
+        setSelectedScreenModel('');
+        setScreenInventoryError('No se pudo consultar el catálogo de modelos. Intenta nuevamente más tarde.');
       })
       .finally(() => {
         if (active) setScreenModelsLoading(false);
@@ -185,7 +185,7 @@ export function RepairServicesView({
         setScreenOptions(options);
         setScreenInventoryError(options.length
           ? ''
-          : 'Todavía no hay pantallas publicadas para este modelo. Puedes consultarnos y te avisaremos cuando haya disponibilidad.');
+          : 'No se encontraron variantes del modelo en el catálogo.');
       })
       .catch((error) => {
         if (!active) return;
@@ -231,7 +231,7 @@ export function RepairServicesView({
     onGoToCart();
   };
 
-  const chosenOffer = screenOptions.find((option) => option.id === surveyAnswers.screenOfferId);
+  const chosenOffer = screenOptions.find((option) => option.id === surveyAnswers.screenOfferId && option.available && option.priceConfigured && option.salePrice !== null);
   const needsDiagnostic =
     surveyAnswers.liquid !== 'no' ||
     surveyAnswers.display_touch !== 'image_and_touch_work';
@@ -273,8 +273,8 @@ export function RepairServicesView({
     : null;
 
   const selectedStoreProduct = chosenOffer ? toStoreProduct(chosenOffer) : undefined;
-  const minimumScreenPrice = screenOptions.filter((option) => option.available).reduce<number | null>(
-    (min, option) => min === null || option.salePrice < min ? option.salePrice : min,
+  const minimumScreenPrice = screenOptions.filter((option) => option.available && option.priceConfigured && option.salePrice !== null).reduce<number | null>(
+    (min, option) => min === null || (option.salePrice as number) < min ? option.salePrice : min,
     null
   );
   const hasScreenModels = screenModels.length > 0;
@@ -334,7 +334,7 @@ export function RepairServicesView({
             <h2 className="mt-2 text-[28px] font-semibold tracking-[-.045em] text-[#17212B] sm:text-[34px]">¿Qué necesita tu celular?</h2>
           </div>
           <p className="max-w-md text-[13px] leading-6 text-[#686B72]">
-            El catálogo conserva los nombres reales de las piezas. Las opciones de pantalla aparecen según el inventario que el proveedor registre y el propietario publique.
+            El catálogo de modelos es permanente. Las variantes aparecen aunque no tengan existencias; el precio se muestra cuando Tapachula Store lo define y publica.
           </p>
         </div>
 
@@ -376,7 +376,7 @@ export function RepairServicesView({
                         className="mt-2 min-h-11 w-full rounded-xl border border-[#D7D9DF] bg-[#FAFAFB] px-3 text-[14px] text-[#242830] outline-none focus:border-[#A8793C] disabled:opacity-50"
                       >
                         {screenModels.length === 0
-                          ? <option value="">{screenModelsLoading ? 'Consultando inventario…' : 'Sin modelos publicados'}</option>
+                          ? <option value="">{screenModelsLoading ? 'Consultando catálogo…' : 'Catálogo no disponible'}</option>
                           : screenModels.map((model) => <option key={model} value={model}>{model}</option>)}
                       </select>
                       {screenInventoryError && <p className="mt-2 text-xs leading-5 text-[#8A5A28]">{screenInventoryError}</p>}
@@ -493,32 +493,32 @@ export function RepairServicesView({
                     <div className="mt-5 grid gap-3">
                       {SCREEN_TYPES.map((screenType) => {
                         const variants = screenOptions.filter((option) => option.screenType === screenType);
-                        const availableVariants = variants.filter((option) => option.available);
+                        const availableVariants = variants.filter((option) => option.available && option.priceConfigured && option.salePrice !== null);
                         return (
                           <div key={screenType} className="rounded-xl border border-[#E5E5EA] p-3">
                             <div className="flex items-center justify-between gap-3">
                               <p className="text-sm font-semibold text-[#1D1D1F]">{SCREEN_TECHNOLOGY_LABELS[screenType]}</p>
-                              <span className="text-xs text-[#6E6E73]">{availableVariants.length ? 'Disponible' : 'No disponible'}</span>
+                              <span className="text-xs text-[#6E6E73]">{availableVariants.length ? 'Disponible' : variants.some(option => option.available) ? 'Precio por definir' : 'Sin existencias'}</span>
                             </div>
                             {variants.length ? (
                               <div className="mt-2 grid gap-2">
                                 {variants.map((option) => {
                                   const active = surveyAnswers.screenOfferId === option.id;
                                   return (
-                                    <button key={option.id} type="button" disabled={!option.available} aria-pressed={active}
+                                    <button key={option.id} type="button" disabled={!option.available || !option.priceConfigured || option.salePrice === null} aria-pressed={active}
                                       onClick={() => setSurveyAnswers((current) => ({ ...current, screenOfferId: option.id }))}
                                       className={'flex min-h-[62px] items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ' +
                                         (active ? 'border-[#17212B] bg-[#F2F4F6] ring-1 ring-[#17212B]' : 'border-[#E3E5E9] bg-white hover:border-[#9CA3AF]')}>
                                       <span className="flex min-w-0 items-center gap-3">
-                                        <img src={option.imageUrl} alt={option.storeTitle} className="h-14 w-14 shrink-0 rounded-lg border border-[#E5E5EA] bg-[#F5F5F7] object-contain p-1" />
+                                        {option.imageUrl ? <img src={option.imageUrl} alt={option.storeTitle} className="h-14 w-14 shrink-0 rounded-lg border border-[#E5E5EA] bg-[#F5F5F7] object-contain p-1" /> : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-[#E5E5EA] bg-[#F5F5F7] text-[10px] text-[#777B82]">Pantalla</span>}
                                         <span className="min-w-0">
                                           <span className="block text-[13px] font-semibold text-[#1D1D1F]">{option.storeTitle}</span>
-                                          <span className="mt-0.5 block text-[11px] leading-4 text-[#6E6E73]">{option.description}</span>
+                                          <span className="mt-0.5 block text-[11px] leading-4 text-[#6E6E73]">{option.description || 'Información comercial pendiente.'}</span>
                                         </span>
                                       </span>
                                       <span className="shrink-0 text-right">
-                                        <span className="block text-[14px] font-semibold tabular-nums text-[#1D1D1F]">{formatMxn(option.salePrice)}</span>
-                                        <span className="block text-[10px] text-[#6E6E73]">{option.available ? 'Disponible' : 'Agotada'}</span>
+                                        <span className="block text-[14px] font-semibold tabular-nums text-[#1D1D1F]">{option.priceConfigured && option.salePrice !== null ? formatMxn(option.salePrice) : 'Precio por definir'}</span>
+                                        <span className="block text-[10px] text-[#6E6E73]">{option.available ? option.priceConfigured ? 'Disponible' : 'Precio pendiente' : 'Sin existencias'}</span>
                                       </span>
                                     </button>
                                   );
