@@ -21,22 +21,6 @@ CREATE INDEX IF NOT EXISTS account_history_type_recent_idx ON account_history_en
 DROP TRIGGER IF EXISTS account_history_append_only ON account_history_entries;
 CREATE TRIGGER account_history_append_only BEFORE UPDATE OR DELETE ON account_history_entries FOR EACH ROW EXECUTE FUNCTION reject_audit_mutation();
 
-CREATE OR REPLACE FUNCTION guard_account_history_insert() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF current_setting('app.history_verified', true) IS DISTINCT FROM 'true' THEN
-    RAISE EXCEPTION 'Account history entries require a verified backend operation';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-DROP TRIGGER IF EXISTS account_history_verified_insert ON account_history_entries;
-CREATE TRIGGER account_history_verified_insert BEFORE INSERT ON account_history_entries
-FOR EACH ROW EXECUTE FUNCTION guard_account_history_insert();
-DROP TRIGGER IF EXISTS account_history_no_truncate ON account_history_entries;
-CREATE TRIGGER account_history_no_truncate BEFORE TRUNCATE ON account_history_entries
-FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_mutation();
-
 INSERT INTO schema_migrations(version) VALUES ('010_account_history_ledger') ON CONFLICT (version) DO NOTHING;
 -- Backfill only operations already confirmed by the existing workflow.
 INSERT INTO account_history_entries
@@ -69,3 +53,20 @@ JOIN part_requests pr ON pr.id=o.part_request_id
 WHERE o.payee_role='supplier' AND o.status='paid'
   AND pr.status='paid' AND o.part_request_id IS NOT NULL
 ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING;
+
+-- Enforce the verified-write gate after the one-time verified backfill.
+CREATE OR REPLACE FUNCTION guard_account_history_insert() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF current_setting('app.history_verified', true) IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Account history entries require a verified backend operation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS account_history_verified_insert ON account_history_entries;
+CREATE TRIGGER account_history_verified_insert BEFORE INSERT ON account_history_entries
+FOR EACH ROW EXECUTE FUNCTION guard_account_history_insert();
+DROP TRIGGER IF EXISTS account_history_no_truncate ON account_history_entries;
+CREATE TRIGGER account_history_no_truncate BEFORE TRUNCATE ON account_history_entries
+FOR EACH STATEMENT EXECUTE FUNCTION reject_audit_mutation();
