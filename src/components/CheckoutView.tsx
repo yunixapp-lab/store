@@ -85,7 +85,6 @@ export function CheckoutView({
   onAddToCart,
   onSelectProduct,
   onConfirmOrder,
-  onOpenStpGateway,
   onGoToCatalog,
   onGoToAccount,
 }: CheckoutViewProps) {
@@ -965,7 +964,6 @@ export function CheckoutView({
                 </a>
               </div>
             )}
-          </section>
           </section>
         </div>
 
