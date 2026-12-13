@@ -582,9 +582,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         currency: 'MXN',
         areaServed: { city: 'Tapachula', region: 'Chiapas', country: 'MX' },
         discovery: { catalog: baseUrl + '/api/agents/v1/catalog', documentation: baseUrl + '/llms.txt' },
-        capabilities: ['public_product_discovery','live_availability','public_prices','merchant_hosted_checkout_handoff'],
+        capabilities: ['public_product_discovery','live_availability','public_prices','merchant_website_checkout'],
         protocols: { schemaOrgJsonLd: true, httpJsonCatalog: true, universalCommerceProtocol: 'not_yet_integrated', agenticCommerceProtocol: 'not_yet_integrated', modelContextProtocol: 'not_yet_integrated' },
-        checkout: { mode: 'merchant_hosted', url: baseUrl + '/carrito', requiresCustomerAccount: true, directAgentPayment: false, paymentMethods: ['SPEI'], note: 'El cliente confirma su pedido y pago en el sitio oficial. No se aceptan pagos ni autorizaciones delegadas de agentes externos todavía.' },
+        checkout: { mode: 'merchant_website', url: baseUrl + '/carrito', requiresCustomerAccount: true, agentCartHandoff: false, directAgentPayment: false, paymentMethods: ['SPEI'], note: 'El cliente confirma su pedido y pago en el sitio oficial. No se aceptan pagos ni autorizaciones delegadas de agentes externos todavía.' },
         privacy: { supplierIdentityPublic: false, supplierCostsPublic: false, internalMarginsPublic: false, customerDataPublic: false },
         updatedAt: new Date().toISOString()
       });
