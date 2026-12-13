@@ -22,6 +22,7 @@ type Obligation = {
 type ScreenInventoryItem = {
   id: string;
   supplier_user_id?: string;
+  store_product_id?: string;
   supplier_name?: string;
   device_model: string;
   screen_type: 'incell' | 'oled' | 'soft_oled' | 'remanufactured';
@@ -312,6 +313,17 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
+  const adminScreenProducts = (() => {
+    const grouped = new Map<string, { item: ScreenInventoryItem; offers: ScreenInventoryItem[] }>();
+    for (const offer of workspace?.screenInventory || []) {
+      const key = offer.store_product_id || offer.id;
+      const current = grouped.get(key);
+      if (current) current.offers.push(offer);
+      else grouped.set(key, { item: offer, offers: [offer] });
+    }
+    return Array.from(grouped.values());
+  })();
+
   const heading = session.role === 'admin' ? 'Operación de reparaciones'
     : session.role === 'technician' ? 'Panel de técnico'
     : session.role === 'supplier' ? 'Panel de proveedor'
@@ -343,7 +355,7 @@ export function OperationsPortalView({ session, onSignOut }: {
               <p className="text-sm text-[#6E6E73]">Aquí ves los costos privados de cada proveedor. Tú preparas la ficha comercial, defines el precio de venta y decides qué variante se publica.</p>
             </div>
             <div className="flex flex-col gap-4">
-              {(workspace?.screenInventory || []).map(item => {
+              {adminScreenProducts.map(({ item, offers }) => {
                 const draft = storeListingDrafts[item.id] || {
                   storeTitle: item.store_title || '',
                   salesDescription: item.sales_description || '',
@@ -359,13 +371,20 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold text-[#1D1D1F]">{item.device_model} · {technologyLabel}</p>
-                        <p className="mt-1 text-xs text-[#6E6E73]">Proveedor: {item.supplier_name || 'Sin razón social'} {item.supplier_sku ? '· SKU: ' + item.supplier_sku : ''}</p>
+                        <p className="mt-1 text-xs text-[#6E6E73]">Un producto comercial · {offers.length} {offers.length === 1 ? 'proveedor' : 'proveedores'}</p>
                       </div>
-                      <div className="rounded-lg bg-[#F5F5F7] px-3 py-2 text-right">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6E6E73]">Costo privado del proveedor</p>
-                        <strong className="text-base tabular-nums text-[#1D1D1F]">{mxn(item.supplier_cost)}</strong>
-                        <p className="text-xs text-[#6E6E73]">Existencias: {item.quantity}</p>
+                    </div>
+                    <div className="mt-3 rounded-lg bg-[#F5F5F7] p-3">
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#6E6E73]">Ofertas privadas de abastecimiento</p>
+                      <div className="space-y-2">
+                        {offers.map(offer => (
+                          <div key={offer.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span className="font-medium text-[#303038]">{offer.supplier_name || 'Proveedor'}{offer.supplier_sku ? ' · ' + offer.supplier_sku : ''}</span>
+                            <span className="tabular-nums text-[#55555D]">{mxn(offer.supplier_cost)} · {offer.quantity} piezas</span>
+                          </div>
+                        ))}
                       </div>
+                    </div>
                     </div>
                     <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={event => { event.preventDefault(); void saveStoreScreenListing(item); }}>
                       <label className={label + ' md:col-span-2'}>Nombre comercial de la tienda
@@ -398,7 +417,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                   </article>
                 );
               })}
-              {(workspace?.screenInventory || []).length === 0 && (
+              {adminScreenProducts.length === 0 && (
                 <p className="rounded-xl bg-[#F5F5F7] px-4 py-5 text-sm text-[#6E6E73]">Aún no hay pantallas registradas por proveedores. Cuando un proveedor las cargue, podrás fijar su precio de venta y preparar su publicación.</p>
               )}
             </div>
