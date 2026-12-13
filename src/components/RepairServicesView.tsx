@@ -151,7 +151,7 @@ export function RepairServicesView({
       .then((models: string[]) => {
         if (!active) return;
         setScreenModels(models.length ? models : [...APPLE_REPAIR_MODELS]);
-        setSelectedScreenModel((current) => current && models.includes(current) ? current : (models[0] || ''));
+        setSelectedScreenModel((current) => current && models.includes(current) ? current : (models[0] || APPLE_REPAIR_MODELS[0] || ''));
         setScreenInventoryError('Selecciona tu modelo. Las variantes y precios aparecerán cuando exista inventario publicado y disponible.');
       })
       .catch((error) => {
