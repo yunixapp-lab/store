@@ -1042,6 +1042,29 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    const staffStatusMatch = pathname.match(/^\/api\/admin\/staff\/([a-f0-9-]{36})\/status$/i);
+    if (staffStatusMatch && req.method === 'PATCH') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      if (staffStatusMatch[1] === user.id) { fail(res, 400, 'No puedes suspender tu propia cuenta de administrador.'); return; }
+      if (typeof body.isActive !== 'boolean') { fail(res, 400, 'Indica si la cuenta debe permanecer activa.'); return; }
+      const updated = await pool.query(
+        `UPDATE app_users
+         SET is_active=$2
+         WHERE id=$1 AND role IN ('technician','supplier')
+         RETURNING id,email,full_name,role,is_active`,
+        [staffStatusMatch[1], body.isActive]
+      );
+      if (!updated.rowCount) { fail(res, 404, 'No encontramos esa cuenta de técnico o proveedor.'); return; }
+      send(res, 200, {
+        staff: updated.rows[0],
+        message: body.isActive
+          ? 'Acceso reactivado. La cuenta conserva su inventario e historial.'
+          : 'Acceso suspendido. Se conservan el inventario, las órdenes y el historial.'
+      });
+      return;
+    }
+
     if (pathname === '/api/admin/repair-orders' && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
