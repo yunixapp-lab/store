@@ -16,7 +16,6 @@ import {
   Truck,
 } from 'lucide-react';
 import {
-  ConektaBnplProvider,
   CartItem,
   OrderRecord,
   Product,
@@ -96,33 +95,7 @@ export function CheckoutView({
   const [postalCode, setPostalCode] = useState(
     isSignedIn ? user.postalCode : '30700'
   );
-  const [conektaProviders, setConektaProviders] = useState<Array<{ id: ConektaBnplProvider; label: string }>>([]);
-  const [selectedConektaProvider, setSelectedConektaProvider] = useState<ConektaBnplProvider | null>(null);
   const [repairPickupReturnSelected, setRepairPickupReturnSelected] = useState(false);
-  useEffect(() => {
-    let active = true;
-    fetch('/api/payments/conekta/config', {
-      credentials: 'same-origin',
-      cache: 'no-store',
-    })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => {
-        if (!active || data?.enabled !== true || !Array.isArray(data.providers)) return;
-        const allowed = data.providers.filter((item: unknown): item is { id: ConektaBnplProvider; label: string } => {
-          if (!item || typeof item !== 'object') return false;
-          const candidate = item as { id?: unknown; label?: unknown };
-          return typeof candidate.id === 'string' &&
-            ['azteca_bnpl','aplazo_bnpl','coppel_bnpl','creditea_bnpl'].includes(candidate.id) &&
-            typeof candidate.label === 'string';
-        });
-        setConektaProviders(allowed);
-        setSelectedConektaProvider(allowed[0]?.id ?? null);
-      })
-      .catch(() => {
-        // Do not display financing options when server activation cannot be verified.
-      });
-    return () => { active = false; };
-  }, []);
 
   const [isLocating, setIsLocating] = useState(false);
   const [geoFeedback, setGeoFeedback] = useState<{
