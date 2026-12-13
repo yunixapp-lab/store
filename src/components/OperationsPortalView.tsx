@@ -24,7 +24,7 @@ type RepairOrder = {
   delivery_assignment_id?: string | null; delivery_status?: string | null; advance_amount_mxn?: string | number;
   advance_submitted_amount_mxn?: string | number; advance_reference?: string | null; advance_payment_method?: string | null; advance_notes?: string | null; advance_verified_at?: string | null; whatsapp_posted_at?: string | null; courier_accepted_at?: string | null;
   store_settlement_amount_mxn?: string | number | null; settlement_reference?: string | null; settlement_method?: string | null;
-  delivery_partner_name?: string | null; courier_phone?: string | null; pickup_zone?: string | null; pickup_address?: string | null;
+  courier_name?: string | null; courier_phone?: string | null; pickup_zone?: string | null; pickup_address?: string | null;
   delivery_customer_phone?: string | null; pickup_city?: string | null; collected_amount_mxn?: string | number | null; collection_method?: string | null; collection_reference?: string | null; customer_phone?: string | null;
   courier_paid_total?: string | number; courier_payments?: { id:string; courierName:string; amount:string | number; method:string; reference?:string | null; paidAt:string; notes?:string | null }[];
 };
@@ -164,7 +164,7 @@ export function OperationsPortalView({ session, onSignOut }: {
       await request('/api/admin/staff', 'POST', {
         role: form.get('role'), name: form.get('name'), email: form.get('email'),
         phone: form.get('phone'), password: form.get('password'),
-        businessName: form.get('businessName'), specialties, capitalLimitMxn: Number(form.get('capitalLimitMxn') || 0),
+        businessName: form.get('businessName'), specialties,
       });
       formElement.reset();
       setNotice('La cuenta del integrante del equipo quedó creada.');
@@ -995,7 +995,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                         <p className="text-sm font-semibold text-[#1D1D1F]">Coordinación del mandadito por WhatsApp</p>
                         <span className="text-xs text-[#6E6E73]">{prettyStatus(order.delivery_status || '')}</span>
                       </div>
-                      <p className="mt-1 text-sm text-[#55555D]">Mandadito: {order.delivery_partner_name || 'Aún no acepta'}{order.courier_phone ? ' · ' + order.courier_phone : ''}</p>
+                      <p className="mt-1 text-sm text-[#55555D]">Mandadito: {order.courier_name || 'Aún no acepta'}{order.courier_phone ? ' · ' + order.courier_phone : ''}</p>
                       {order.delivery_status === 'awaiting_advance' && !order.whatsapp_posted_at && (
                         <div className="mt-3 space-y-2">
                           <p className="text-xs leading-5 text-[#6E6E73]">La publicación no contiene nombre, teléfono ni domicilio exacto del cliente. Abre WhatsApp, selecciona manualmente el grupo y envía la solicitud.</p>
@@ -1005,7 +1005,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                       {order.delivery_status === 'awaiting_advance' && !order.whatsapp_posted_at && (
                         <button type="button" className={secondary+' mt-2 w-full'} disabled={busy} onClick={()=>void markWhatsAppRequestPosted(order)}>Ya publiqué la solicitud en el grupo</button>
                       )}
-                      {order.delivery_status === 'awaiting_advance' && order.whatsapp_posted_at && !order.delivery_partner_name && (
+                      {order.delivery_status === 'awaiting_advance' && order.whatsapp_posted_at && !order.courier_name && (
                         <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void registerExternalCourier(order,e)}>
                           <p className="sm:col-span-2 text-xs text-[#6E6E73]">Registra solo al primero cuya aceptación hayas comprobado en el grupo.</p>
                           <label className={label}>Nombre del mandadito<input className={field} name="courierName" minLength={2} maxLength={120} required /></label>
@@ -1013,7 +1013,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                           <button className={button+' sm:col-span-2'} type="submit" disabled={busy}>Registrar mandadito que aceptó</button>
                         </form>
                       )}
-                      {order.delivery_status === 'awaiting_advance' && order.delivery_partner_name && (
+                      {order.delivery_status === 'awaiting_advance' && order.courier_name && (
                         <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void recordExternalAdvance(order,e)}>
                           <p className="sm:col-span-2 text-xs text-[#6E6E73]">Adelanto esperado: <strong>{mxn(order.advance_amount_mxn || 0)}</strong>. Captura el pago después de recibirlo realmente.</p>
                           <label className={label}>Importe recibido (MXN)<input className={field} name="amountMxn" type="number" min="0.01" step="0.01" defaultValue={Number(order.advance_amount_mxn || 0).toFixed(2)} required /></label>
