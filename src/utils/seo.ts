@@ -2,6 +2,7 @@ import { IMAGE_URLS } from '../data/initialStore';
 import { AppRoute, Product } from '../types';
 import { getProductPath, getProductSlug } from './slug';
 import { SCREEN_INSTALLATION_FAQ } from '../components/ScreenInstallationFaq';
+import { POST_PURCHASE_FAQ } from '../data/postPurchaseFaq';
 
 const FALLBACK_IMAGE = IMAGE_URLS.backCoverIphone14;
 
@@ -301,7 +302,7 @@ export function applyRouteSeo({
         },
         {
           '@type': 'FAQPage',
-          mainEntity: SCREEN_INSTALLATION_FAQ.map((item) => ({
+          mainEntity: [...SCREEN_INSTALLATION_FAQ, ...POST_PURCHASE_FAQ].map((item) => ({
             '@type': 'Question',
             name: item.question,
             acceptedAnswer: { '@type': 'Answer', text: item.answer },
