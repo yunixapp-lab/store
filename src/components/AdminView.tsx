@@ -1394,7 +1394,7 @@ export function AdminView({
                       aria-hidden="true"
                     />
                     <h3 className="font-headline text-[18px] font-semibold text-[#1D1D1F]">
-                      Visitas por país y ciudad
+                      Cobertura geográfica
                     </h3>
                   </div>
                   <span className="text-[13px] font-medium text-[#6E6E73] tabular-nums">
@@ -1409,7 +1409,7 @@ export function AdminView({
                   </span>
                   {!analytics || analytics.countries.length === 0 ? (
                     <p className="text-[14px] text-[#6E6E73]">
-                      Aún no se registran visitas de tienda en esta sesión del servidor.
+                      La ubicación por país y ciudad no está activada. No recopilamos GPS ni ubicación precisa.
                     </p>
                   ) : (
                     <div className="flex flex-col gap-3">
@@ -1463,7 +1463,7 @@ export function AdminView({
                   </div>
                   {!analytics || analytics.cities.length === 0 ? (
                     <p className="text-[14px] text-[#6E6E73]">
-                      Sin visitas registradas por ciudad todavía.
+                      No se recopilan ciudades en esta fase.
                     </p>
                   ) : (
                     <div className="flex flex-col gap-3">
