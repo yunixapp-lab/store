@@ -2394,6 +2394,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const subject = cleanString(body.subject,160);
       const message = cleanString(body.message,5000);
       const orderReference = cleanString(body.orderId,120);
+      const contactPhone = cleanString(body.contactPhone,40);
       if (!categories.includes(category) || subject.length < 4 || message.length < 10) {
         fail(res,400,'Selecciona el tipo de solicitud e indica un asunto y una explicación de al menos 10 caracteres.'); return;
       }
@@ -2401,7 +2402,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         let order: any = null;
         if (orderReference) {
           const orderResult = await client.query(
-            `SELECT o.id,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city,
+            `SELECT o.id,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city,o.customer_phone,
               COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'unitPrice',l.unit_price))
                 FILTER (WHERE l.id IS NOT NULL),'[]') AS items
              FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
@@ -2415,7 +2416,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           `INSERT INTO support_tickets(ticket_number,customer_user_id,store_order_id,category,subject,customer_message,
              customer_name_snapshot,customer_email_snapshot,customer_phone_snapshot,order_snapshot)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id,ticket_number,created_at,status`,
-          [ticketNumber,user.id,order?.id||null,category,subject,message,user.name,user.email,null,
+          [ticketNumber,user.id,order?.id||null,category,subject,message,user.name,user.email,contactPhone || order?.customer_phone || null,
            order ? JSON.stringify({orderNumber:order.order_number,total:order.total_amount,shippingCost:order.shipping_cost,
              status:order.order_status,deliveryLabel:order.delivery_label,shippingCity:order.shipping_city,items:order.items}) : null]);
         return {ticket:inserted.rows[0]};
