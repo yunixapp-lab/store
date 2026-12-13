@@ -117,6 +117,17 @@ export function StpGatewayView({
     );
   }
 
+  if (stp.bankName.toLowerCase().includes('simulado') || stp.reference === 'NO OPERATIVA' || stp.beneficiary.includes('PRUEBA')) {
+    return (
+      <section className="mx-auto max-w-xl rounded-[20px] border border-[#E5E5EA] bg-white p-7 text-center flex flex-col items-center gap-4">
+        <AlertCircle className="h-8 w-8 text-[#6E6E73]" strokeWidth={1.75} aria-hidden="true" />
+        <h1 className="text-xl font-semibold text-[#1D1D1F]">Instrucciones de pago no disponibles</h1>
+        <p className="text-sm leading-relaxed text-[#6E6E73]">Esta ficha pertenece al entorno de pruebas. No realices transferencias ni introduzcas datos de tarjeta. El pago solo se reconocerá cuando el administrador confirme el abono real desde su panel.</p>
+        <button type="button" onClick={onGoToAccount} className="min-h-11 rounded-full bg-[#1D1D1F] px-5 text-sm font-medium text-white">Volver a mi cuenta</button>
+      </section>
+    );
+  }
+
   const remainingMs = Math.max(0, stp.expiresAt - nowMs);
   const isPaidByCard =
     order.paymentMethod === 'card' && Boolean(order.cardDetails);
