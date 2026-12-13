@@ -176,11 +176,26 @@ export interface RepairAssessment {
   completedAt: number;
 }
 
+export type CatalogCartPartKind = 'screen' | 'battery' | 'backglass';
+
+export interface CatalogCartPart {
+  catalogProductId: string;
+  kind: CatalogCartPartKind;
+  deviceModel: string;
+  variant: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  unitPrice: number;
+  availableAtSelection: boolean;
+}
+
 export interface CartItem {
   productId: string;
   quantity: number;
   withRepair?: boolean;
   repairAssessment?: RepairAssessment;
+  catalogPart?: CatalogCartPart;
 }
 
 export interface CardPaymentInput {
