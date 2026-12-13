@@ -276,8 +276,6 @@ export function StorefrontView({
         onGoToCart={onGoToCart}
       />
 
-      />
-
       <section className="pt-12" aria-labelledby="apple-showcase-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
           <div>
