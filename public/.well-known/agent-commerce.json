@@ -15,7 +15,8 @@
     "llms_txt": "/llms.txt",
     "catalog_api": "/api/agents/v1/catalog",
     "capabilities_api": "/api/agents/v1/manifest",
-    "sitemap": "/sitemap.xml"
+    "sitemap": "/sitemap.xml",
+    "openapi": "/agent-api.openapi.yaml"
   },
   "capabilities": {
     "public_product_discovery": true,
@@ -45,6 +46,8 @@
     "mode": "merchant_website",
     "customer_account_required": true,
     "agent_cart_handoff": false,
-    "payment_methods": ["SPEI"]
+    "payment_methods": [
+      "SPEI"
+    ]
   }
 }
