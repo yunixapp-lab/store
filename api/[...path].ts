@@ -662,7 +662,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         const catalog = await client.query(
           `SELECT * FROM store_catalog_products WHERE product_id=ANY($1::text[]) AND published=true FOR UPDATE`, [ids]
         );
-        const byId = new Map(catalog.rows.map((row: any) => [row.product_id,row]));
+        const byId = new Map<string, any>();
+        for (const row of catalog.rows) byId.set(row.product_id, row);
         const prepared: any[] = [];
         let subtotal = 0, repairTotal = 0;
         for (const item of items) {
