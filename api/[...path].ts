@@ -1225,7 +1225,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (user.role === 'admin') {
         const [staff, orders, obligations, screenInventory, appleModels, batteryCatalog, backglassCatalog, storeOrders] = await Promise.all([
           pool.query(
-            `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
+            `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name,COALESCE(rating.rating_count,0)::int AS rating_count,rating.average_rating FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN LATERAL (SELECT count(*)::int AS rating_count,round(avg(overall_score)::numeric,2) AS average_rating FROM technician_service_ratings WHERE technician_user_id=u.id) rating ON true WHERE u.role IN ('technician','supplier') ORDER BY CASE WHEN u.role='technician' THEN 0 ELSE 1 END, rating.average_rating DESC NULLS LAST, rating.rating_count DESC, u.created_at DESC`
           ),
           pool.query(
             `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.technician_amount,r.delivery_driver_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,
@@ -1356,7 +1356,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
 
       const result = await pool.query(
-        `SELECT id,order_number,device_model,reported_issue,service_description,status,payment_status,total_amount,created_at,delivered_at FROM repair_orders WHERE customer_user_id=$1 ORDER BY created_at DESC LIMIT 100`,
+        `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.status,r.payment_status,r.total_amount,r.created_at,r.delivered_at,rt.id AS rating_id,rt.overall_score,rt.workmanship_score,rt.cleanliness_score,rt.presentation_score,rt.communication_score,rt.comment AS rating_comment FROM repair_orders r LEFT JOIN technician_service_ratings rt ON rt.repair_order_id=r.id WHERE r.customer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
         [user.id]
       );
       send(res, 200, { role: user.role, orders: result.rows });
@@ -2171,6 +2171,45 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, result);
+      return;
+    }
+
+    const technicianRatingMatch = pathname.match(/^\/api\/customer\/repair-orders\/([a-f0-9-]+)\/rating$/i);
+    if (technicianRatingMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['customer']);
+      if (!user) return;
+      const scores = {
+        overall: Number(body.overallScore),
+        workmanship: Number(body.workmanshipScore),
+        cleanliness: Number(body.cleanlinessScore),
+        presentation: Number(body.presentationScore),
+        communication: Number(body.communicationScore),
+      };
+      const comment = cleanString(body.comment, 1200) || null;
+      if (Object.values(scores).some(score => !Number.isInteger(score) || score < 1 || score > 5)) {
+        fail(res, 400, 'Califica cada aspecto del 1 al 5.'); return;
+      }
+      const result = await withTransaction(async (client) => {
+        const order = await client.query(
+          `SELECT id,order_number,assigned_technician_id,status FROM repair_orders
+           WHERE id=$1 AND customer_user_id=$2 FOR UPDATE`, [technicianRatingMatch[1],user.id]);
+        if (!order.rowCount) return { error:'No encontramos esa orden en tu cuenta.', status:404 };
+        const row = order.rows[0];
+        if (row.status !== 'delivered' || !row.assigned_technician_id) return { error:'Podrás evaluar al técnico cuando hayas recibido tu equipo.', status:409 };
+        const existing = await client.query('SELECT id FROM technician_service_ratings WHERE repair_order_id=$1',[row.id]);
+        if (existing.rowCount) return { error:'Esta orden ya tiene una evaluación registrada.', status:409 };
+        await client.query(
+          `INSERT INTO technician_service_ratings(repair_order_id,customer_user_id,technician_user_id,overall_score,workmanship_score,cleanliness_score,presentation_score,communication_score,comment)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [row.id,user.id,row.assigned_technician_id,scores.overall,scores.workmanship,scores.cleanliness,scores.presentation,scores.communication,comment]);
+        await event(client,row.id,user,'technician_service_rated',{
+          overallScore:scores.overall,workmanshipScore:scores.workmanship,cleanlinessScore:scores.cleanliness,
+          presentationScore:scores.presentation,communicationScore:scores.communication
+        });
+        return { saved:true,orderNumber:row.order_number };
+      });
+      if ('error' in result && result.error) { fail(res,(result as any).status || 409,result.error); return; }
+      send(res,201,result);
       return;
     }
 
