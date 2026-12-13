@@ -22,6 +22,7 @@ import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
 import { CustomerRepairOrders } from './CustomerRepairOrders';
 import { AccountHistoryPanel } from './AccountHistoryPanel';
+import { SupportCenter } from './SupportCenter';
 
 interface AccountViewProps {
   session: AuthSession | null;
@@ -60,7 +61,6 @@ export function AccountView({
   const [addressDraft, setAddressDraft] = useState(user.address);
   const [cityDraft, setCityDraft] = useState(user.city);
   const [postalDraft, setPostalDraft] = useState(user.postalCode);
-  const [showWarrantyGuide, setShowWarrantyGuide] = useState(false);
 
   useEffect(() => {
     setAddressDraft(user.address);
@@ -808,60 +808,7 @@ export function AccountView({
                 )}
               </div>
 
-              <div className="w-full bg-white rounded-[18px] p-5 flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowWarrantyGuide((v) => !v)}
-                  aria-expanded={showWarrantyGuide}
-                  className="w-full min-h-[44px] flex items-start justify-between gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
-                >
-                  <div className="flex items-start gap-3">
-                    <Wrench
-                      className="w-5 h-5 text-[#0071E3] shrink-0 mt-0.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-[15px] font-semibold text-[#1D1D1F]">
-                        Garantía y soporte técnico
-                      </span>
-                      <span className="text-[14px] text-[#6E6E73]">
-                        Guía para probar pantallas antes de instalar
-                      </span>
-                    </div>
-                  </div>
-                  {showWarrantyGuide ? (
-                    <ChevronUp
-                      className="w-5 h-5 text-[#6E6E73] shrink-0 mt-0.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <ChevronDown
-                      className="w-5 h-5 text-[#6E6E73] shrink-0 mt-0.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
 
-                {showWarrantyGuide && (
-                  <div className="pt-3 border-t border-[#E5E5EA] text-[14px] leading-relaxed text-[#6E6E73] flex flex-col gap-2">
-                    <p>
-                      1. Desconecta la batería antes de acoplar el flex de la
-                      pantalla nueva.
-                    </p>
-                    <p>
-                      2. Verifica imagen, brillo y respuesta táctil sin retirar
-                      las micas protectoras ni aplicar adhesivo.
-                    </p>
-                    <p className="font-medium text-[#B45309] bg-[#FFFBEB] px-3 py-2 rounded-[10px]">
-                      {storeConfig.installedScreenWarrantyNotice}
-                    </p>
-                    <p>{storeConfig.warrantyGeneralText}</p>
-                  </div>
-                )}
-              </div>
             </div>
           </section>
 
@@ -1007,6 +954,7 @@ export function AccountView({
           )}
         </section>
       </div>
+      {session?.role === 'customer' && <SupportCenter session={session} orders={orders} />}
       <CustomerRepairOrders session={session} />
       {session?.role === 'customer' && <AccountHistoryPanel session={session} />}
     </div>
