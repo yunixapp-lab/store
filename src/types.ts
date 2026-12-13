@@ -38,6 +38,19 @@ export interface MonthlyUsersMetric {
   totalUsers: number;
 }
 
+export interface AnalyticsCampaignMetric {
+  source: string;
+  medium: string;
+  campaign: string;
+  visits: number;
+  uniqueVisitors: number;
+}
+
+export interface AnalyticsEventMetric {
+  eventType: string;
+  total: number;
+}
+
 export interface SiteAnalyticsSnapshot {
   totalVisits: number;
   uniqueVisitors: number;
@@ -46,6 +59,8 @@ export interface SiteAnalyticsSnapshot {
   countries: GeoMetricEntry[];
   cities: GeoMetricEntry[];
   routes: RouteMetricEntry[];
+  campaigns?: AnalyticsCampaignMetric[];
+  eventCounts?: AnalyticsEventMetric[];
   lastUpdatedAt: number;
 }
 
