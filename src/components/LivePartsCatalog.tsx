@@ -64,7 +64,8 @@ function normalizeColor(value: string): string {
 }
 function colorSwatch(value: string): string {
   const key = normalizeColor(value);
-  if (SWATCHES[key]) return SWATCHES[key];
+  const exact = Object.entries(SWATCHES).find(([name]) => normalizeColor(name) === key);
+  if (exact) return exact[1];
   if (key.includes('rojo')) return '#C93543';
   if (key.includes('verde')) return '#6F9279';
   if (key.includes('azul')) return '#6687B6';
