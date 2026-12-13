@@ -1414,10 +1414,10 @@ export default async function handler(req: any, res: any): Promise<void> {
       const note = cleanString(body.note,500) || null;
       const dataUrl = typeof body.imageData === 'string' ? body.imageData : '';
       const parsed = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
-      const allowedEvidence = ['advance_transfer','device_pickup','technician_handover','technician_receipt','ready_device_pickup','customer_delivery','store_settlement'];
+      const allowedEvidence = ['advance_transfer','device_pickup','technician_handover','technician_receipt','ready_device_pickup','customer_delivery','customer_payment','store_settlement'];
       if (!parsed || !allowedEvidence.includes(evidenceType)) { fail(res,400,'Adjunta una fotografía JPG, PNG o WEBP y selecciona el tipo de evidencia.'); return; }
       if (user.role === 'technician' && !['technician_receipt','ready_device_pickup'].includes(evidenceType)) { fail(res,403,'El técnico solo puede adjuntar evidencia de recepción o devolución.'); return; }
-      if (user.role === 'delivery_partner' && !['advance_transfer','device_pickup','technician_handover','ready_device_pickup','customer_delivery','store_settlement'].includes(evidenceType)) { fail(res,403,'Esta evidencia no corresponde a una etapa del repartidor.'); return; }
+      if (user.role === 'delivery_partner' && !['advance_transfer','device_pickup','technician_handover','ready_device_pickup','customer_delivery','customer_payment','store_settlement'].includes(evidenceType)) { fail(res,403,'Esta evidencia no corresponde a una etapa del repartidor.'); return; }
       const imageData = Buffer.from(parsed[2],'base64'), mime = parsed[1];
       if (!imageData.length || imageData.length > 1258291 ||
           (mime === 'image/jpeg' && !(imageData[0]===0xff && imageData[1]===0xd8 && imageData[2]===0xff)) ||
@@ -1468,7 +1468,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const assignment = row.rows[0];
         if (assignment.status !== 'awaiting_advance') return {error:'Esta asignación no está esperando un adelanto.'};
         if (Number(assignment.advance_amount_mxn) !== advanceAmount) return {error:'El importe debe coincidir exactamente con el adelanto solicitado.'};
-        const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='advance_transfer' LIMIT 1",[assignment.id]);
+        const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='advance_transfer' AND actor_role='delivery_partner' AND actor_user_id=$2 LIMIT 1",[assignment.id,user.id]);
         if (!proof.rowCount) return {error:'Carga primero el comprobante del adelanto.'};
         await client.query("UPDATE repair_delivery_assignments SET status='advance_submitted',advance_submitted_amount_mxn=$2,advance_reference=$3,advance_submitted_at=now(),updated_at=now() WHERE id=$1",[assignment.id,advanceAmount,reference]);
         await client.query(
@@ -1497,7 +1497,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (!row.rowCount) return {error:'Asignación no encontrada.'};
         const assignment = row.rows[0];
         if (assignment.status !== stage.from) return {error:'Esta etapa todavía no está disponible.'};
-        const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type=$2 LIMIT 1",[assignment.id,stage.evidence]);
+        const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type=$2 AND actor_role='delivery_partner' AND actor_user_id=$3 LIMIT 1",[assignment.id,stage.evidence,user.id]);
         if (!proof.rowCount) return {error:'Carga primero la fotografía de esta etapa.'};
         await client.query("UPDATE repair_delivery_assignments SET status=$2,updated_at=now() WHERE id=$1",[assignment.id,stage.to]);
         await event(client,assignment.repair_order_id,user,stage.event,{evidenceType:stage.evidence});
@@ -1524,8 +1524,12 @@ export default async function handler(req: any, res: any): Promise<void> {
         const assignment = row.rows[0];
         if (assignment.status !== 'returning') return {error:'Primero recoge el equipo reparado y registra su evidencia.'};
         if (Number(assignment.total_amount) !== collectedAmount) return {error:'Debes registrar el importe total exacto autorizado al cliente.'};
-        const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='customer_delivery' LIMIT 1",[assignment.id]);
+        const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='customer_delivery' AND actor_role='delivery_partner' AND actor_user_id=$2 LIMIT 1",[assignment.id,user.id]);
         if (!proof.rowCount) return {error:'Carga primero la fotografía de entrega al cliente.'};
+        if (method === 'transfer') {
+          const paymentProof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='customer_payment' AND actor_role='delivery_partner' AND actor_user_id=$2 LIMIT 1",[assignment.id,user.id]);
+          if (!paymentProof.rowCount) return {error:'Adjunta el comprobante de la transferencia que recibiste del cliente.'};
+        }
         const settlement = Number((collectedAmount - Number(assignment.advance_amount_mxn) - Number(assignment.delivery_driver_amount || 0)).toFixed(2));
         if (settlement < 0) return {error:'La distribución financiera requiere revisión administrativa.'};
         await client.query(
@@ -1556,7 +1560,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (assignment.status !== 'awaiting_settlement') return {error:'La orden todavía no está lista para liquidarse.'};
         if (Number(assignment.store_settlement_amount_mxn) !== submittedAmount) return {error:'El importe debe coincidir exactamente con el saldo pendiente de entregar a la tienda.'};
         if (submittedAmount > 0) {
-          const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='store_settlement' LIMIT 1",[assignment.id]);
+          const proof = await client.query("SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='store_settlement' AND actor_role='delivery_partner' AND actor_user_id=$2 LIMIT 1",[assignment.id,user.id]);
           if (!proof.rowCount) return {error:'Carga primero el comprobante de liquidación.'};
         }
         await client.query("UPDATE repair_delivery_assignments SET status='settlement_submitted',settlement_reference=$2,settlement_submitted_at=now(),updated_at=now() WHERE id=$1",[assignment.id,reference || 'NO_SETTLEMENT_DUE']);
@@ -2530,12 +2534,21 @@ export default async function handler(req: any, res: any): Promise<void> {
       const nextStatus = body.status;
       if (nextStatus !== 'ready') { fail(res, 400, 'El técnico solo puede marcar el equipo como listo después de validar el código A.'); return; }
       const result = await withTransaction(async (client) => {
-        const locked = await client.query(`SELECT status FROM repair_orders WHERE id=$1 AND assigned_technician_id=$2 FOR UPDATE`, [techStatusMatch[1], user.id]);
+        const locked = await client.query(`SELECT status,payment_mode FROM repair_orders WHERE id=$1 AND assigned_technician_id=$2 FOR UPDATE`, [techStatusMatch[1], user.id]);
         if (!locked.rowCount) return { error: 'Orden no asignada a tu cuenta.' };
         if (nextStatus === 'ready') {
           if (locked.rows[0].status !== 'repairing') return { error: 'Primero valida el código A del cliente para iniciar la reparación.' };
           const pending = await client.query(`SELECT id FROM part_requests WHERE repair_order_id=$1 AND status NOT IN ('delivered','payment_pending','paid') LIMIT 1`, [techStatusMatch[1]]);
           if (pending.rowCount) return { error: 'La pieza aún no está confirmada como entregada.' };
+          if (locked.rows[0].payment_mode === 'cash_on_delivery') {
+            const assignment = await client.query(`SELECT id FROM repair_delivery_assignments WHERE repair_order_id=$1 AND status='repairing' LIMIT 1`,[techStatusMatch[1]]);
+            if (!assignment.rowCount) return { error: 'No encontramos la cadena de custodia del repartidor.' };
+            const proof = await client.query(
+              `SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='ready_device_pickup' AND actor_role='technician' AND actor_user_id=$2 LIMIT 1`,
+              [assignment.rows[0].id,user.id]
+            );
+            if (!proof.rowCount) return { error: 'Documenta con fotografías el equipo reparado antes de entregarlo al repartidor.' };
+          }
         }
         await client.query(`UPDATE repair_orders SET status=$2,updated_at=now() WHERE id=$1`, [techStatusMatch[1], nextStatus]);
         await client.query(`UPDATE repair_delivery_assignments SET status='ready_for_return',updated_at=now() WHERE repair_order_id=$1 AND status='repairing'`,[techStatusMatch[1]]);
@@ -2992,3 +3005,5 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
   }
 }
+
+export const config = { api: { bodyParser: { sizeLimit: '2mb' } } };
