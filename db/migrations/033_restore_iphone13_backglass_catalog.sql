@@ -24,6 +24,15 @@ FROM (VALUES
 ) AS v(model_name,color_name)
 WHERE p.device_model=v.model_name AND p.color_name=v.color_name AND p.status='archived';
 
+-- Keep one canonical spelling for the Sierra Blue finish; the duplicate has no supplier inventory.
+UPDATE store_backglass_products
+SET status='archived',updated_at=now()
+WHERE device_model='iPhone 13 Pro' AND color_name='Azul sierra'
+  AND EXISTS (
+    SELECT 1 FROM store_backglass_products canonical
+    WHERE canonical.device_model='iPhone 13 Pro' AND canonical.color_name='Azul Sierra'
+  );
+
 INSERT INTO schema_migrations(version)
 VALUES('033_restore_iphone13_backglass_catalog')
 ON CONFLICT(version) DO NOTHING;
