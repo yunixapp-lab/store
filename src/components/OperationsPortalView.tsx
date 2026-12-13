@@ -90,6 +90,11 @@ function prettyStatus(value: string): string {
   const labels: Record<string, string> = {
     quote_pending: 'Cotización pendiente', awaiting_payment: 'Pendiente de pago', customer_approved: 'Cotización autorizada', awaiting_delivery_advance: 'Adelanto pendiente',
     paid: 'Pagada', assigned: 'Asignada', repairing: 'En reparación',
+    awaiting_advance: 'Esperando aceptación y adelanto', advance_submitted: 'Adelanto registrado · por verificar',
+    pickup_pending: 'Listo para recoger', picked_up: 'Equipo recogido', awaiting_technician_receipt: 'En traslado al técnico',
+    at_technician: 'Recibido por el técnico', ready_for_return: 'Listo para devolución', returning: 'En camino al cliente',
+    delivered_pending_customer: 'Entregado · falta confirmación', awaiting_settlement: 'Liquidación pendiente',
+    settlement_submitted: 'Liquidación por verificar', settled: 'Logística liquidada',
     ready: 'Lista para entrega', delivered: 'Entregada', cancelled: 'Cancelada',
     warranty_review: 'Revisión de garantía', requested: 'Solicitada',
     code_issued: 'Código emitido', payment_pending: 'Entrega confirmada · pago pendiente',
