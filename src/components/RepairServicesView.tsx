@@ -505,9 +505,12 @@ export function RepairServicesView({
                                       onClick={() => setSurveyAnswers((current) => ({ ...current, screenOfferId: option.id }))}
                                       className={'flex min-h-[62px] items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45 ' +
                                         (active ? 'border-[#17212B] bg-[#F2F4F6] ring-1 ring-[#17212B]' : 'border-[#E3E5E9] bg-white hover:border-[#9CA3AF]')}>
-                                      <span className="min-w-0">
-                                        <span className="block text-[13px] font-semibold text-[#1D1D1F]">{option.storeTitle}</span>
-                                        <span className="mt-0.5 block text-[11px] leading-4 text-[#6E6E73]">{option.description}</span>
+                                      <span className="flex min-w-0 items-center gap-3">
+                                        <img src={option.imageUrl} alt={option.storeTitle} className="h-14 w-14 shrink-0 rounded-lg border border-[#E5E5EA] bg-[#F5F5F7] object-contain p-1" />
+                                        <span className="min-w-0">
+                                          <span className="block text-[13px] font-semibold text-[#1D1D1F]">{option.storeTitle}</span>
+                                          <span className="mt-0.5 block text-[11px] leading-4 text-[#6E6E73]">{option.description}</span>
+                                        </span>
                                       </span>
                                       <span className="shrink-0 text-right">
                                         <span className="block text-[14px] font-semibold tabular-nums text-[#1D1D1F]">{formatMxn(option.salePrice)}</span>
