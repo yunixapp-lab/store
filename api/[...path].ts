@@ -1396,6 +1396,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       );
       if (admin.rowCount) {
         const recoveryCode = makeCode();
+        await pool.query(
+          `UPDATE admin_totp_recovery_challenges SET consumed_at=now()
+           WHERE user_id=$1 AND consumed_at IS NULL`,
+          [admin.rows[0].id]
+        );
         const challenge = await pool.query(
           `INSERT INTO admin_totp_recovery_challenges(user_id,code_hash,request_ip_hash,expires_at)
            VALUES($1,$2,$3,now()+interval '10 minutes') RETURNING id`,
