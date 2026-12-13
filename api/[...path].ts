@@ -1137,13 +1137,13 @@ export default async function handler(req: any, res: any): Promise<void> {
           `SELECT id,display_name,model_key FROM apple_device_models WHERE model_key=$1 AND is_active=true LIMIT 1`,
           [deviceModelKey]
         );
-        if (!model.rowCount) throw new Error('El modelo no existe en el catálogo maestro.');
+        if (!model.rowCount) return null;
         const canonicalModel = model.rows[0];
         const product = await client.query(
           `SELECT id FROM store_screen_products WHERE device_model_id=$1 AND screen_type=$2 LIMIT 1`,
           [canonicalModel.id, screenType]
         );
-        if (!product.rowCount) throw new Error('La variante no existe en el catálogo maestro.');
+        if (!product.rowCount) return null;
         const result = await client.query(
           `INSERT INTO supplier_screen_inventory(supplier_user_id,device_model,device_model_key,device_model_id,screen_type,supplier_sku,supplier_cost,quantity,store_product_id)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -1163,6 +1163,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         return row;
       });
+      if (!saved) { fail(res, 400, 'El modelo o la variante no existen en el catálogo maestro. Actualiza el catálogo e inténtalo nuevamente.'); return; }
       send(res, 201, { item: saved, message: 'Inventario enviado. El propietario revisará y preparará su publicación en la tienda.' });
       return;
     }
