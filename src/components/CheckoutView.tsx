@@ -301,6 +301,33 @@ export function CheckoutView({
     () => buildSellerContactHref(storeConfig, paymentContactMessage),
     [storeConfig, paymentContactMessage]
   );
+  const catalogQuoteMessage = useMemo(() => {
+    const lines = resolvedLines.map((line) => {
+      const cartEntry = items.find((item) => item.productId === line.product.id);
+      const part = cartEntry?.catalogPart;
+      const variantNote = part
+        ? part.deviceModel + ' · ' + part.variant
+        : line.product.deviceModel || line.product.series || '';
+      const installationNote = line.withRepair && line.repairUnitPrice > 0
+        ? ' + instalación ' + formatMxn(line.repairUnitPrice * line.quantity)
+        : '';
+      return line.quantity + ' × ' + line.product.name +
+        (variantNote ? ' (' + variantNote + ')' : '') +
+        ' — ' + formatMxn(line.product.price * line.quantity) + installationNote;
+    });
+    return [
+      'Hola ' + storeConfig.sellerName + '. Quiero continuar con esta selección de Tapachula Store:',
+      ...lines,
+      'Subtotal de piezas: ' + formatMxn(partsSubtotal),
+      ...(repairTotal > 0 ? ['Instalación estimada: ' + formatMxn(repairTotal)] : []),
+      'Estimado antes de entrega: ' + formatMxn(merchandiseSubtotal),
+      'Confirmen existencia real, compatibilidad, proveedor asignado, instalación y costo de entrega. Entiendo que esta solicitud no es un pedido confirmado ni un pago.',
+    ].join('\\n');
+  }, [resolvedLines, items, storeConfig.sellerName, partsSubtotal, repairTotal, merchandiseSubtotal]);
+  const catalogQuoteHref = useMemo(
+    () => buildSellerContactHref(storeConfig, catalogQuoteMessage),
+    [storeConfig, catalogQuoteMessage]
+  );
   const requiresCheckoutAdvisor = requiresSellerContact || conektaProviders.length === 0 || hasCatalogParts;
 
   const checkoutUpsell = useMemo(
@@ -451,7 +478,7 @@ export function CheckoutView({
           </h1>
           <p className="text-[15px] text-[#6E6E73]">
             {items.length === 0
-              ? 'Agrega repuestos Apple desde la tienda antes de confirmar tu envío.'
+              ? 'Agrega repuestos iPhone desde la tienda antes de continuar.'
               : 'Revisa tu bolsa para ajustar cantidades o quitar productos pausados.'}
           </p>
         </div>
@@ -474,6 +501,95 @@ export function CheckoutView({
           </button>
         </div>
       </section>
+    );
+  }
+
+  if (hasCatalogParts) {
+    return (
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-10">
+        <header className="flex flex-col gap-3 border-b border-[#E5E5EA] pb-5">
+          <button
+            type="button"
+            onClick={onBackToCart}
+            className="inline-flex min-h-10 w-fit items-center gap-2 rounded-full px-3 text-sm font-semibold text-[#66666D] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738]"
+          >
+            <ArrowLeft className="h-4 w-4"/> Volver a mi bolsa
+          </button>
+          <p className="text-[10px] font-semibold uppercase tracking-[.15em] text-[#8A1738]">REVISIÓN DE TU SELECCIÓN · PASO 2 DE 3</p>
+          <h1 className="text-2xl font-semibold tracking-[-.035em] text-[#25252B] sm:text-3xl">Tu selección está lista para confirmar.</h1>
+          <p className="max-w-2xl text-sm leading-6 text-[#68656B]">
+            Revisamos contigo las piezas elegidas antes de registrar un pedido. Un asesor confirmará existencia real, compatibilidad y proveedor.
+          </p>
+          <ol aria-label="Avance de compra" className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#6F6A70]">
+            <li className="inline-flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#16804A] text-white"><CheckCircle2 className="h-4 w-4"/></span> Selección</li>
+            <li aria-hidden="true" className="text-[#C7C2C6]">—</li>
+            <li className="inline-flex items-center gap-2 text-[#8A1738]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#8A1738] text-white">2</span> Confirmación</li>
+            <li aria-hidden="true" className="text-[#C7C2C6]">—</li>
+            <li className="inline-flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F0EEF0]">3</span> Pedido y pago</li>
+          </ol>
+        </header>
+
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <section aria-label="Piezas seleccionadas" className="flex flex-col gap-3">
+            {resolvedLines.map((line) => {
+              const cartEntry = items.find((item) => item.productId === line.product.id);
+              const part = cartEntry?.catalogPart;
+              return (
+                <article key={line.product.id} className="flex items-center gap-3 rounded-2xl border border-[#E6E1E4] bg-white p-3 sm:gap-4 sm:p-4">
+                  <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F5F5F7] p-2">
+                    {line.product.gallery[0]?.src ? (
+                      <img src={line.product.gallery[0].src} alt={line.product.name} loading="lazy" decoding="async" className="h-full w-full object-contain"/>
+                    ) : (
+                      <ShoppingBag className="h-7 w-7 text-[#9B969B]"/>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-sm font-semibold leading-5 text-[#25252B]">{line.product.name}</h2>
+                    <p className="mt-1 text-xs leading-5 text-[#777078]">
+                      {part ? part.deviceModel + ' · ' + part.variant : line.product.deviceModel || line.product.series || 'Refacción'}
+                      {line.withRepair ? ' · Instalación solicitada' : ''}
+                    </p>
+                    <p className="mt-1 text-xs font-semibold tabular-nums text-[#25252B]">
+                      {line.quantity} × {formatMxn(line.product.price)} = {formatMxn(line.product.price * line.quantity)}
+                    </p>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+
+          <aside className="h-fit rounded-2xl border border-[#E7D8DE] bg-white p-5 shadow-[0_8px_28px_rgba(34,22,27,.045)]">
+            <div className="flex items-center gap-2 text-[#16804A]">
+              <CheckCircle2 className="h-5 w-5"/>
+              <span className="text-xs font-semibold">Selección guardada en tu bolsa</span>
+            </div>
+            <h2 className="mt-3 text-lg font-semibold text-[#25252B]">Resumen</h2>
+            <div className="mt-4 flex flex-col gap-2 border-b border-[#ECE8EA] pb-4 text-sm">
+              <div className="flex items-center justify-between gap-3"><span className="text-[#6E6870]">Piezas</span><strong className="tabular-nums text-[#25252B]">{formatMxn(partsSubtotal)}</strong></div>
+              {repairTotal > 0 && <div className="flex items-center justify-between gap-3"><span className="text-[#6E6870]">Instalación estimada</span><strong className="tabular-nums text-[#25252B]">{formatMxn(repairTotal)}</strong></div>}
+              <div className="flex items-center justify-between gap-3 pt-2"><span className="font-semibold text-[#25252B]">Estimado antes de entrega</span><strong className="tabular-nums text-[#25252B]">{formatMxn(merchandiseSubtotal)}</strong></div>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-[#6F6870]">
+              No es un pedido confirmado ni un cobro. El costo de entrega y la disponibilidad final se confirman contigo.
+            </p>
+            <a
+              href={catalogQuoteHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-sm font-semibold text-white transition hover:bg-[#72132E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738] focus-visible:ring-offset-2"
+            >
+              <MessageCircle className="h-4 w-4"/> Solicitar confirmación por WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={onGoToCatalog}
+              className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-[#DAD4D8] px-5 text-sm font-semibold text-[#5F5960] hover:bg-[#F8F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738]"
+            >
+              Seguir explorando piezas
+            </button>
+          </aside>
+        </div>
+      </div>
     );
   }
 
