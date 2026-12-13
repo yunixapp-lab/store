@@ -30,14 +30,6 @@ const CATEGORIES: { category: Category; label: string; detail: string }[] = [
 ];
 
 const SERIES: AppleSeries[] = ['iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12'];
-const CARD_SURFACES = [
-  'bg-[#F6C16B]',
-  'bg-[#F2C4D6]',
-  'bg-[#BFD9EC]',
-  'bg-[#D0C4EB]',
-  'bg-[#B9DCC5]',
-];
-
 const APPLE_SHOWCASE = [
   {
     title: 'iPhone Duo',
@@ -203,7 +195,7 @@ export function StorefrontView({
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
               viewport={{ once: true, amount: .15 }}
-              className={"group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + CARD_SURFACES[0] + " shadow-[0_9px_28px_rgba(28,28,35,.08)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.14)]"}
+              className="group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-transparent transition-transform duration-300 hover:-translate-y-1"
             >
               <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -231,7 +223,7 @@ export function StorefrontView({
                   alt={spotlight.gallery[0]?.alt ?? spotlight.name}
                   fallbackLabel={spotlight.name}
                   loading="eager"
-                  className="h-full max-h-[330px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.035]"
+                  className="h-full max-h-[390px] w-full object-contain transition duration-500 group-hover:scale-[1.025]"
                 />
                 <span className="absolute bottom-5 left-6 rounded-full border border-[#1D1D1F]/25 px-3 py-1 text-[10px] font-semibold text-[#1D1D1F]">
                   {spotlight.stock > 0 ? 'Disponible' : 'Consultar disponibilidad'}
@@ -246,7 +238,6 @@ export function StorefrontView({
           {railProducts.map((p, index) => {
             const compatible = p.specs.find(s => s.label.toLowerCase().includes('compatibilidad'))?.value;
             const productHref = getProductPath(p);
-            const surface = CARD_SURFACES[(index + 1) % CARD_SURFACES.length];
             return (
               <motion.article
                 key={p.id}
@@ -254,7 +245,7 @@ export function StorefrontView({
                 whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: .15 }}
                 transition={{ duration: .3, delay: Math.min(index * .035, .18) }}
-                className={"group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] " + surface + " shadow-[0_9px_28px_rgba(28,28,35,.07)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.13)]"}
+                className="group relative flex min-h-[560px] w-[min(88vw,420px)] shrink-0 snap-start flex-col overflow-hidden rounded-[26px] bg-transparent transition-transform duration-300 hover:-translate-y-1"
               >
                 <div className="relative z-10 px-6 pt-6 sm:px-7 sm:pt-7">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -277,7 +268,7 @@ export function StorefrontView({
                   className="relative mt-auto flex min-h-[315px] flex-1 items-center justify-center overflow-hidden px-6 pb-12 pt-3"
                   aria-label={"Ver " + p.name}
                 >
-                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} loading="lazy" className="relative z-10 h-full max-h-[320px] w-full object-contain mix-blend-multiply transition duration-500 group-hover:scale-[1.035]" />
+                  <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} loading="lazy" className="relative z-10 h-full max-h-[390px] w-full object-contain transition duration-500 group-hover:scale-[1.025]" />
                   <span className="absolute bottom-5 left-6 rounded-full border border-[#1D1D1F]/25 px-3 py-1 text-[10px] font-semibold text-[#1D1D1F]">{p.stock > 0 ? 'Disponible para envío' : 'Consultar disponibilidad'}</span>
                   <span className="absolute bottom-4 right-5 inline-flex h-11 items-center gap-2 rounded-full border border-[#1D1D1F]/25 px-4 text-[11px] font-semibold text-[#1D1D1F] transition group-hover:bg-[#1D1D1F] group-hover:text-white">Ver pieza <ArrowRight className="h-4 w-4" /></span>
                 </a>
@@ -390,8 +381,8 @@ export function StorefrontView({
                 }
               };
               return (
-                <motion.article key={p.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }} viewport={{ once: true, amount: .12 }} transition={{ duration: .28, delay: (index % 3) * .04 }} className="group flex flex-col overflow-hidden rounded-[22px] border border-[#E7E7EB] bg-white shadow-[0_7px_26px_rgba(28,28,35,.045)] transition duration-200 hover:-translate-y-1 hover:border-[#D9C3CC] hover:shadow-[0_18px_38px_rgba(28,28,35,.09)]">
-                  <a href={href} onClick={open} className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-gradient-to-br from-[#F7F7F9] to-[#ECEEF2] p-7">
+                <motion.article key={p.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }} viewport={{ once: true, amount: .12 }} transition={{ duration: .28, delay: (index % 3) * .04 }} className="group flex flex-col overflow-hidden rounded-[22px] border border-transparent bg-transparent shadow-none transition duration-200 hover:-translate-y-1 hover:border-[#E7E7EB]">
+                  <a href={href} onClick={open} className="relative flex aspect-[3/4] items-center justify-center overflow-hidden bg-transparent p-2 sm:p-4">
                     <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.04]" />
                     <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[10px] font-semibold text-[#5F5F67]">{p.series ?? 'Apple'}</span>
                   </a>

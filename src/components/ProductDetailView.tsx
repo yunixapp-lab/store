@@ -184,7 +184,7 @@ export function ProductDetailView({
           aria-label="Galería del repuesto"
           className="lg:col-span-6 flex flex-col gap-4 lg:sticky lg:top-20"
         >
-          <div className="w-full aspect-square bg-white rounded-[24px] overflow-hidden flex items-center justify-center p-6 md:p-10 shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
+          <div className="w-full aspect-square bg-transparent rounded-[24px] overflow-hidden flex items-center justify-center p-2 md:p-4">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`${currentAsset?.src ?? ''}-${selectedImageIdx}`}
@@ -218,7 +218,7 @@ export function ProductDetailView({
                     aria-pressed={selected}
                     aria-label={img.alt}
                     onClick={() => setSelectedImageIdx(index)}
-                    className={`aspect-square rounded-[14px] bg-white p-2 overflow-hidden cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${
+                    className={`aspect-square rounded-[14px] bg-transparent p-2 overflow-hidden cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${
                       selected
                         ? 'border-2 border-[#0071E3]'
                         : 'border border-[#D2D2D7] hover:border-[#86868B]'

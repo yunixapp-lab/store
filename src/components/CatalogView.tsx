@@ -263,7 +263,7 @@ export function CatalogView({
                   className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[#F5F5F7] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-[10px] bg-[#F5F5F7] p-1.5 shrink-0 overflow-hidden">
+                    <div className="w-11 h-11 rounded-[10px] bg-transparent p-1.5 shrink-0 overflow-hidden">
                       <ProductImage
                         src={item.gallery[0]?.src ?? ''}
                         alt={item.name}
@@ -485,7 +485,7 @@ export function CatalogView({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.98 }}
                   transition={{ duration: 0.24, ease: [0.25, 0.1, 0.25, 1] }}
-                  className="w-full bg-white rounded-[18px] p-5 md:p-6 flex flex-col justify-between gap-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.06)]"
+                  className="w-full rounded-[18px] p-5 md:p-6 flex flex-col justify-between gap-5 transition-transform duration-200 hover:-translate-y-0.5"
                 >
                   <div className="flex flex-col gap-4">
                     {/* Clean Aspect 4/3 Image Stage */}
@@ -493,7 +493,7 @@ export function CatalogView({
                       href={productHref}
                       onClick={handleProductLink}
                       aria-label={`Ver imagen de ${product.name}`}
-                      className="w-full aspect-[4/3] rounded-[14px] bg-[#F5F5F7] p-5 overflow-hidden flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+                      className="w-full aspect-[3/4] rounded-none bg-transparent p-1 overflow-hidden flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
                     >
                       <ProductImage
                         src={product.gallery[0]?.src ?? ''}
