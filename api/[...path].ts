@@ -575,8 +575,11 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/auth/login' && req.method === 'POST') {
       const email = cleanString(body.email, 160).toLowerCase();
       const password = typeof body.password === 'string' ? body.password.slice(0,128) : '';
-      const loginKey = requestIp(req) + ':' + email;
-      if (!await consumeRateLimit('login',loginKey,8,15)) { fail(res,429,'Demasiados intentos de acceso. Espera 15 minutos antes de volver a intentarlo.'); return; }
+      const loginKey = email;
+      if (!await consumeRateLimit('login',loginKey,8,15) ||
+          !await consumeRateLimit('login_ip',requestIp(req),30,15)) {
+        fail(res,429,'Demasiados intentos de acceso. Espera 15 minutos antes de volver a intentarlo.'); return;
+      }
       const result = await pool.query(
         `SELECT id,email,full_name,password_hash,role FROM app_users WHERE lower(email)=lower($1) AND is_active=true LIMIT 1`,
         [email]
