@@ -680,7 +680,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const inserted = await client.query(
           `INSERT INTO store_orders(order_number,customer_user_id,customer_name,customer_phone,customer_email,shipping_address,shipping_city,shipping_postal_code,delivery_label,shipping_cost,subtotal,repair_total,total_amount,payment_method)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'stp') RETURNING id,order_number,created_at,total_amount,payment_status`,
-          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? cleanString(body.customerEmail,200) || null,shippingAddress,shippingCity,postalCode,deliveryLabel,shippingCost,subtotal,repairTotal,total]
+          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? (cleanString(body.customerEmail,200) || null),shippingAddress,shippingCity,postalCode,deliveryLabel,shippingCost,subtotal,repairTotal,total]
         );
         const row = inserted.rows[0];
         for (const line of prepared) {
