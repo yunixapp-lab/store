@@ -596,6 +596,167 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
 
+
+    if (pathname === '/api/admin/store-catalog/sync' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const products = Array.isArray(body.products) ? body.products.slice(0, 1000) : [];
+      if (!products.length) { fail(res, 400, 'No se recibieron productos para sincronizar.'); return; }
+      await withTransaction(async (client) => {
+        for (const product of products) {
+          const productId = cleanString(product.id, 120);
+          const name = cleanString(product.name, 240);
+          const category = cleanString(product.category, 80);
+          const unitPrice = amount(product.price);
+          const repairUnitPrice = amount(product.repairUnitPrice) ?? 0;
+          const stock = Number.isInteger(product.stock) && product.stock >= 0 ? Math.min(product.stock, 100000) : null;
+          if (!productId || !name || !category || unitPrice === null || stock === null) continue;
+          const inventoryId = cleanString(product.screenInventoryId, 64);
+          let supplierUserId: string | null = null;
+          let supplierCost = 0;
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(inventoryId)) {
+            const inventory = await client.query(
+              `SELECT supplier_user_id,supplier_cost FROM supplier_screen_inventory WHERE id=$1 AND is_active=true`,
+              [inventoryId]
+            );
+            if (inventory.rowCount) {
+              supplierUserId = inventory.rows[0].supplier_user_id;
+              supplierCost = Number(inventory.rows[0].supplier_cost);
+            }
+          }
+          await client.query(
+            `INSERT INTO store_catalog_products(product_id,name,category,unit_price,repair_unit_price,stock,published,supplier_inventory_id,supplier_user_id,supplier_unit_cost,updated_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+             ON CONFLICT(product_id) DO UPDATE SET name=EXCLUDED.name,category=EXCLUDED.category,unit_price=EXCLUDED.unit_price,
+              repair_unit_price=EXCLUDED.repair_unit_price,stock=EXCLUDED.stock,published=EXCLUDED.published,
+              supplier_inventory_id=EXCLUDED.supplier_inventory_id,supplier_user_id=EXCLUDED.supplier_user_id,
+              supplier_unit_cost=EXCLUDED.supplier_unit_cost,updated_at=now()`,
+            [productId,name,category,unitPrice,repairUnitPrice,stock,product.published===true, supplierUserId ? inventoryId : null,supplierUserId,supplierCost]
+          );
+        }
+      });
+      send(res, 200, { synced: products.length });
+      return;
+    }
+
+    if (pathname === '/api/store/orders' && req.method === 'POST') {
+      let customer: SessionUser | null = null;
+      try { customer = await authenticate(req); } catch { fail(res, 503, 'No se pudo validar la sesión.'); return; }
+      if (customer && customer.role !== 'customer') { fail(res, 403, 'Solo los clientes pueden crear pedidos.'); return; }
+      if (body.paymentMethod !== 'stp') { fail(res, 409, 'El pago con tarjeta no está conectado a una pasarela real. Selecciona transferencia SPEI.'); return; }
+      const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
+      if (!items.length) { fail(res, 400, 'El pedido no contiene productos.'); return; }
+      const customerName = cleanString(body.customerName, 160);
+      const customerPhone = cleanString(body.customerPhone, 40);
+      const shippingAddress = cleanString(body.shippingAddress, 300);
+      const shippingCity = cleanString(body.shippingCity, 100);
+      const postalCode = cleanString(body.postalCode, 12);
+      const deliveryLabel = cleanString(body.deliveryLabel, 180);
+      const shippingCost = amount(body.shippingCost);
+      if (!customerName || !customerPhone || !shippingAddress || !shippingCity || !postalCode || !deliveryLabel || shippingCost === null) {
+        fail(res, 400, 'Faltan datos válidos de entrega.'); return;
+      }
+      const order = await withTransaction(async (client) => {
+        const ids = [...new Set(items.map((item: any) => cleanString(item.productId,120)).filter(Boolean))];
+        const catalog = await client.query(
+          `SELECT * FROM store_catalog_products WHERE product_id=ANY($1::text[]) AND published=true FOR UPDATE`, [ids]
+        );
+        const byId = new Map(catalog.rows.map((row: any) => [row.product_id,row]));
+        const prepared: any[] = [];
+        let subtotal = 0, repairTotal = 0;
+        for (const item of items) {
+          const product = byId.get(cleanString(item.productId,120));
+          const quantity = Number(item.quantity);
+          if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) throw new Error('PRODUCT_UNAVAILABLE');
+          if (Number(product.stock) < quantity) throw new Error('INSUFFICIENT_STOCK:' + product.name);
+          const repairUnitPrice = item.withRepair === true ? Number(product.repair_unit_price) : 0;
+          const lineTotal = (Number(product.unit_price) + repairUnitPrice) * quantity;
+          subtotal += Number(product.unit_price) * quantity;
+          repairTotal += repairUnitPrice * quantity;
+          prepared.push({ product, quantity, repairUnitPrice, lineTotal });
+        }
+        const total = Number((subtotal + repairTotal + shippingCost).toFixed(2));
+        const orderNumber = 'TS-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+        const inserted = await client.query(
+          `INSERT INTO store_orders(order_number,customer_user_id,customer_name,customer_phone,customer_email,shipping_address,shipping_city,shipping_postal_code,delivery_label,shipping_cost,subtotal,repair_total,total_amount,payment_method)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'stp') RETURNING id,order_number,created_at,total_amount,payment_status`,
+          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? cleanString(body.customerEmail,200) || null,shippingAddress,shippingCity,postalCode,deliveryLabel,shippingCost,subtotal,repairTotal,total]
+        );
+        const row = inserted.rows[0];
+        for (const line of prepared) {
+          const p = line.product;
+          await client.query(
+            `INSERT INTO store_order_lines(order_id,product_id,product_name,category,quantity,unit_price,repair_unit_price,supplier_user_id,supplier_inventory_id,supplier_unit_cost,line_total)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [row.id,p.product_id,p.name,p.category,line.quantity,p.unit_price,line.repairUnitPrice,p.supplier_user_id,p.supplier_inventory_id,p.supplier_unit_cost,line.lineTotal]
+          );
+          await client.query('UPDATE store_catalog_products SET stock=stock-$2,updated_at=now() WHERE product_id=$1',[p.product_id,line.quantity]);
+        }
+        return { id: row.order_number, recordId: row.id, summary: prepared.map((line:any)=>line.product.name + (line.quantity>1?' (x'+line.quantity+')':'')).join(' + '),
+          status:'Pendiente de pago',dateLabel:'Pedido registrado · Pago pendiente de confirmación',createdAt:new Date(row.created_at).getTime(),
+          total:Number(row.total_amount),shippingCity,deliveryLabel,shippingCost,repairTotal:Number(repairTotal),paymentMethod:'stp',items:prepared.map((line:any)=>({
+            productId:line.product.product_id,name:line.product.name,quantity:line.quantity,unitPrice:Number(line.product.unit_price),
+            withRepair:line.repairUnitPrice>0,repairUnitPrice:line.repairUnitPrice,
+            screenInventoryId:line.product.supplier_inventory_id || undefined
+          })) };
+      });
+      send(res, 201, { order });
+      return;
+    }
+
+    if (pathname === '/api/admin/store/orders' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const result = await pool.query(
+        `SELECT o.id,o.order_number,o.customer_name,o.customer_phone,o.customer_email,o.shipping_city,o.shipping_address,
+          o.total_amount,o.payment_status,o.created_at,
+          COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'lineTotal',l.line_total)) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
+         FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
+         WHERE o.payment_status='pending' GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`
+      );
+      send(res, 200, { orders: result.rows });
+      return;
+    }
+
+    const confirmStorePaymentMatch = pathname.match(/^\/api\/admin\/store\/orders\/([0-9a-f-]{36})\/confirm-payment$/i);
+    if (confirmStorePaymentMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const reference = cleanString(body.reference, 120);
+      const receivedAmount = amount(body.receivedAmount);
+      if (!reference || receivedAmount === null) { fail(res, 400, 'Indica la referencia bancaria y el importe recibido.'); return; }
+      const result = await withTransaction(async (client) => {
+        const orderResult = await client.query('SELECT * FROM store_orders WHERE id=$1 FOR UPDATE',[confirmStorePaymentMatch[1]]);
+        if (!orderResult.rowCount) return { error:'Pedido no encontrado.' };
+        const order = orderResult.rows[0];
+        if (order.payment_status !== 'pending') return { error:'Este pedido ya fue procesado.' };
+        if (Math.abs(Number(order.total_amount)-receivedAmount) > 0.01) return { error:'El importe recibido no coincide con el total del pedido.' };
+        await client.query(`UPDATE store_orders SET payment_status='paid',order_status='preparing',payment_reference=$2,paid_at=now(),verified_by=$3,updated_at=now() WHERE id=$1`,
+          [order.id,reference,user.id]);
+        await client.query("SET LOCAL app.history_verified = 'true'");
+        if (order.customer_user_id) await recordAccountHistory(client,{
+          subjectUserId:order.customer_user_id,subjectRole:'customer',historyType:'purchase',sourceType:'store_order',sourceId:order.id,
+          itemLabel:'Pedido '+order.order_number,quantity:1,amount:Number(order.total_amount),
+          verificationType:'owner_verified_bank_payment',verifiedBy:user.id
+        });
+        await client.query(
+          `INSERT INTO account_history_entries(subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by)
+           SELECT supplier_user_id,'supplier','part_sale','store_order',$1,
+             string_agg(product_name,', ' ORDER BY product_name),sum(quantity)::int,
+             sum(supplier_unit_cost*quantity),'owner_verified_customer_payment', $2
+           FROM store_order_lines WHERE order_id=$1 AND supplier_user_id IS NOT NULL
+           GROUP BY supplier_user_id
+           ON CONFLICT(subject_user_id,history_type,source_type,source_id) DO NOTHING`,
+          [order.id,user.id]
+        );
+        return { paid:true,orderNumber:order.order_number };
+      });
+      if ('error' in result) { fail(res,409,result.error); return; }
+      send(res,200,result);
+      return;
+    }
+
+
     if ((pathname === '/api/account/history' || pathname === '/api/admin/account-history') && req.method === 'GET') {
       const isAdminRoute = pathname === '/api/admin/account-history';
       const user = await requireRole(req, res, isAdminRoute ? ['admin'] : ['customer','technician','supplier']);
