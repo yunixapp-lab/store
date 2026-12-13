@@ -1,7 +1,7 @@
 import { IMAGE_URLS } from '../data/initialStore';
 import { AppRoute, Product } from '../types';
 import { getProductPath, getProductSlug } from './slug';
-import { SCREEN_INSTALLATION_FAQ } from '../components/ScreenInstallationFaq';
+import { SCREEN_INSTALLATION_FAQ } from '../data/screenInstallationFaq';
 import { POST_PURCHASE_FAQ } from '../data/postPurchaseFaq';
 
 const FALLBACK_IMAGE = IMAGE_URLS.backCoverIphone14;
