@@ -36,8 +36,15 @@ const APPLE_SHOWCASE = [
   {
     title: 'iPhone 18 Pro',
     description: 'Explora el modelo Pro más reciente.',
-    image: 'https://www.apple.com/v/iphone-18-pro/d/images/overview/media-hero/hero_endframe__fbxsnz8txcia_large.jpg',
-    alt: 'iPhone 18 Pro borgoña visto de perfil.',
+    image: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_18_Pro.webp',
+    alt: 'iPhone 18 Pro en referencia de producto.',
+    href: 'https://www.apple.com/mx/iphone-18-pro/',
+  },
+  {
+    title: 'iPhone 18 Pro Max',
+    description: 'Conoce el modelo Pro Max de la familia iPhone 18.',
+    image: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_18_Pro_Max.webp',
+    alt: 'iPhone 18 Pro Max en referencia de producto.',
     href: 'https://www.apple.com/mx/iphone-18-pro/',
   },
   {
@@ -260,6 +267,17 @@ export function StorefrontView({
         </div>
       </section>
 
+      <LivePartsCatalog
+        searchTerm={searchTerm}
+        onSearchChange={onSearchChange}
+        whatsappNumber={storeConfig.sellerWhatsappNumber}
+        cartItems={cartItems}
+        onAddToCart={onAddCatalogPart}
+        onGoToCart={onGoToCart}
+      />
+
+      />
+
       <section className="pt-12" aria-labelledby="apple-showcase-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
           <div>
@@ -287,15 +305,6 @@ export function StorefrontView({
           ))}
         </div>
       </section>
-
-      <LivePartsCatalog
-        searchTerm={searchTerm}
-        onSearchChange={onSearchChange}
-        whatsappNumber={storeConfig.sellerWhatsappNumber}
-        cartItems={cartItems}
-        onAddToCart={onAddCatalogPart}
-        onGoToCart={onGoToCart}
-      />
 
       <section className="mt-14 rounded-[26px] bg-[#25252B] px-6 py-8 text-white sm:px-9">
         <div className="grid items-center gap-5 lg:grid-cols-[1fr_auto]">
