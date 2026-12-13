@@ -116,7 +116,7 @@ function isScreenType(value: unknown): value is ScreenType {
   return typeof value === 'string' && SCREEN_TYPES.includes(value as ScreenType);
 }
 function normalizeDeviceModel(value: string): string {
-  return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/\\s+/g, ' ').trim();
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 function isSafeImageUrl(value: string): boolean {
   return value.startsWith('/') || /^https:\/\//i.test(value) || /^http:\/\//i.test(value);
@@ -455,7 +455,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const supplierInventoryMatch = pathname.match(/^\\/api\\/supplier\\/screen-inventory\\/([a-f0-9-]+)$/i);
+    const supplierInventoryMatch = pathname.match(/^\/api\/supplier\/screen-inventory\/([a-f0-9-]+)$/i);
     if (supplierInventoryMatch && req.method === 'PATCH') {
       const user = await requireRole(req, res, ['supplier']);
       if (!user) return;
@@ -487,7 +487,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const adminListingMatch = pathname.match(/^\\/api\\/admin\\/screen-inventory\\/([a-f0-9-]+)\\/listing$/i);
+    const adminListingMatch = pathname.match(/^\/api\/admin\/screen-inventory\/([a-f0-9-]+)\/listing$/i);
     if (adminListingMatch && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
