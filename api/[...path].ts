@@ -2366,7 +2366,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       if ('advanceRequired' in result && result.advanceRequired) {
         send(res, 200, { advanceRequired:true, advanceAmount:result.advanceAmount, assignmentId:result.assignmentId, orderNumber:result.orderNumber,
-          message:'Repartidor asignado. Debe transferir el adelanto y cargar el comprobante antes de iniciar la recolección.' });
+          message:'Orden preparada. Publica la solicitud en el grupo de WhatsApp y registra al mandadito que adelante el importe acordado.' });
         return;
       }
       send(res, 200, { customerCodeA: result.customerCode, orderNumber: result.orderNumber, message: 'Orden asignada. Entrega el código A al cliente; caduca en 24 horas.' });
@@ -2415,11 +2415,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
       const result = await withTransaction(async (client) => {
-        const order = await client.query(`SELECT status,payment_status,assigned_technician_id,order_number FROM repair_orders WHERE id=$1 FOR UPDATE`, [rotateCustomerCodeMatch[1]]);
+        const order = await client.query(`SELECT r.status,r.payment_status,r.payment_mode,r.assigned_technician_id,r.order_number,
+          EXISTS(SELECT 1 FROM repair_delivery_assignments da WHERE da.repair_order_id=r.id AND da.advance_verified_at IS NOT NULL AND da.status NOT IN ('cancelled','settled')) AS cod_advance_verified
+          FROM repair_orders r WHERE r.id=$1 FOR UPDATE`, [rotateCustomerCodeMatch[1]]);
         if (!order.rowCount) return { error: 'Orden no encontrada.' };
         const row = order.rows[0];
-        if (row.payment_status !== 'paid' || row.status !== 'assigned' || !row.assigned_technician_id) {
-          return { error: 'La orden debe estar pagada y asignada para emitir el código A.' };
+        const paidOrderReady = row.payment_status === 'paid';
+        const cashOnDeliveryReady = row.payment_mode === 'cash_on_delivery' && row.cod_advance_verified === true;
+        if (row.status !== 'assigned' || !row.assigned_technician_id || (!paidOrderReady && !cashOnDeliveryReady)) {
+          return { error: 'La orden debe estar pagada o tener el adelanto COD verificado, y permanecer asignada para emitir el código A.' };
         }
         await client.query(
           `UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type='customer_authorization' AND used_at IS NULL AND revoked_at IS NULL`,
