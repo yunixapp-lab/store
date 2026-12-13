@@ -571,8 +571,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/storefront/screen-models' && req.method === 'GET') {
-      const models = ["iPhone 11","iPhone 11 Pro","iPhone 11 Pro Max","iPhone SE (2.ª generación)","iPhone 12 mini","iPhone 12","iPhone 12 Pro","iPhone 12 Pro Max","iPhone 13 mini","iPhone 13","iPhone 13 Pro","iPhone 13 Pro Max","iPhone SE (3.ª generación)","iPhone 14","iPhone 14 Plus","iPhone 14 Pro","iPhone 14 Pro Max","iPhone 15","iPhone 15 Plus","iPhone 15 Pro","iPhone 15 Pro Max","iPhone 16e","iPhone 16","iPhone 16 Plus","iPhone 16 Pro","iPhone 16 Pro Max","iPhone 17e","iPhone 17","iPhone Air","iPhone 17 Pro","iPhone 17 Pro Max","iPhone 18 Pro","iPhone 18 Pro Max"];
-      send(res, 200, { models });
+      const result = await pool.query(`SELECT display_name FROM apple_device_models WHERE is_active=true ORDER BY sort_order,display_name`);
+      send(res, 200, { models: result.rows.map((row: any) => row.display_name) });
       return;
     }
 
@@ -582,13 +582,19 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!model) { fail(res, 400, 'Selecciona el modelo del dispositivo.'); return; }
       const modelKey = normalizeDeviceModel(model);
       const result = await pool.query(
-        `SELECT p.id, p.device_model, p.screen_type,
-                l.store_title, l.sales_description, l.image_url, l.sale_price,
+        `SELECT p.id,p.device_model,p.screen_type,
+                CASE WHEN COALESCE(l.published,false) THEN l.store_title
+                     ELSE 'Pantalla ' || CASE p.screen_type WHEN 'soft_oled' THEN 'Soft OLED' WHEN 'remanufactured' THEN 'Remanufacturada' WHEN 'incell' THEN 'Incell' ELSE 'OLED' END END AS store_title,
+                CASE WHEN COALESCE(l.published,false) THEN l.sales_description ELSE '' END AS sales_description,
+                CASE WHEN COALESCE(l.published,false) THEN l.image_url ELSE NULL END AS image_url,
+                CASE WHEN COALESCE(l.published,false) AND l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
+                (COALESCE(l.published,false) AND l.sale_price>0) AS price_configured,
                 EXISTS (SELECT 1 FROM supplier_screen_inventory i WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
          FROM store_screen_products p
-         JOIN store_screen_product_listings l ON l.product_id=p.id
-         WHERE p.device_model_key=$1 AND p.status='active' AND l.published=true
-         ORDER BY l.sale_price ASC, p.screen_type ASC`,
+         JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
+         LEFT JOIN store_screen_product_listings l ON l.product_id=p.id
+         WHERE p.device_model_key=$1
+         ORDER BY p.screen_type ASC`,
         [modelKey]
       );
       send(res, 200, {
@@ -599,8 +605,9 @@ export default async function handler(req: any, res: any): Promise<void> {
           screenType: row.screen_type,
           storeTitle: row.store_title,
           description: row.sales_description,
-          imageUrl: row.image_url,
-          salePrice: Number(row.sale_price),
+          imageUrl: row.image_url || '',
+          salePrice: row.sale_price === null ? null : Number(row.sale_price),
+          priceConfigured: Boolean(row.price_configured),
           available: Boolean(row.available),
         })),
       });
@@ -1035,7 +1042,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
 
       if (user.role === 'admin') {
-        const [staff, orders, obligations, screenInventory] = await Promise.all([
+        const [staff, orders, obligations, screenInventory, appleModels] = await Promise.all([
           pool.query(
             `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
           ),
@@ -1053,12 +1060,13 @@ export default async function handler(req: any, res: any): Promise<void> {
                     COALESCE(l.published,false) AS published
              FROM supplier_screen_inventory i
              JOIN app_users u ON u.id=i.supplier_user_id
-             LEFT JOIN supplier_profiles sp ON sp.user_id=u.id
+             LEFT JOIN supplier_profiles sp ON sp.user_id=i.supplier_user_id
              LEFT JOIN store_screen_product_listings l ON l.product_id=i.store_product_id
              ORDER BY i.updated_at DESC LIMIT 300`
           ),
+          pool.query(`SELECT id,display_name,sort_order FROM apple_device_models WHERE is_active=true ORDER BY sort_order`),
         ]);
-        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows });
+        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows });
         return;
       }
 
@@ -1102,34 +1110,38 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/supplier/screen-inventory' && req.method === 'POST') {
       const user = await requireRole(req, res, ['supplier']);
       if (!user) return;
-      const deviceModel = cleanString(body.deviceModel, 120);
-      const deviceModelKey = normalizeDeviceModel(deviceModel);
+      const requestedModel = cleanString(body.deviceModel, 120);
+      const deviceModelKey = normalizeDeviceModel(requestedModel);
       const screenType = body.screenType;
       const supplierSku = cleanString(body.supplierSku, 100) || null;
       const supplierCost = amount(body.supplierCost);
       const quantity = Number(body.quantity);
-      if (deviceModel.length < 3 || !isScreenType(screenType) || supplierCost === null ||
+      if (requestedModel.length < 3 || !isScreenType(screenType) || supplierCost === null ||
           !Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
         fail(res, 400, 'Completa un modelo válido, tipo de pantalla, costo de compra y existencias.'); return;
       }
       const saved = await withTransaction(async (client) => {
-        const product = await client.query(
-          `INSERT INTO store_screen_products(device_model,device_model_key,screen_type,status)
-           VALUES($1,$2,$3,'pending')
-           ON CONFLICT (device_model_key,screen_type) DO UPDATE SET updated_at=now()
-           RETURNING id`,
-          [deviceModel, deviceModelKey, screenType]
+        const model = await client.query(
+          `SELECT id,display_name,model_key FROM apple_device_models WHERE model_key=$1 AND is_active=true LIMIT 1`,
+          [deviceModelKey]
         );
+        if (!model.rowCount) throw new Error('El modelo no existe en el catálogo maestro.');
+        const canonicalModel = model.rows[0];
+        const product = await client.query(
+          `SELECT id FROM store_screen_products WHERE device_model_id=$1 AND screen_type=$2 LIMIT 1`,
+          [canonicalModel.id, screenType]
+        );
+        if (!product.rowCount) throw new Error('La variante no existe en el catálogo maestro.');
         const result = await client.query(
-          `INSERT INTO supplier_screen_inventory(supplier_user_id,device_model,device_model_key,screen_type,supplier_sku,supplier_cost,quantity,store_product_id)
-           VALUES($1,$2,$3,$4,$5,$6,$7,
-             (SELECT id FROM store_screen_products WHERE device_model_key=$3 AND screen_type=$4))
+          `INSERT INTO supplier_screen_inventory(supplier_user_id,device_model,device_model_key,device_model_id,screen_type,supplier_sku,supplier_cost,quantity,store_product_id)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
            ON CONFLICT (supplier_user_id,device_model_key,screen_type)
-           DO UPDATE SET device_model=EXCLUDED.device_model,supplier_sku=EXCLUDED.supplier_sku,
-                         supplier_cost=EXCLUDED.supplier_cost,quantity=EXCLUDED.quantity,
-                         store_product_id=EXCLUDED.store_product_id,is_active=true,updated_at=now()
+           DO UPDATE SET device_model=EXCLUDED.device_model,device_model_id=EXCLUDED.device_model_id,
+                         supplier_sku=EXCLUDED.supplier_sku,supplier_cost=EXCLUDED.supplier_cost,
+                         quantity=EXCLUDED.quantity,store_product_id=EXCLUDED.store_product_id,
+                         is_active=true,updated_at=now()
            RETURNING id,device_model,screen_type,supplier_cost,quantity,store_product_id`,
-          [user.id, deviceModel, deviceModelKey, screenType, supplierSku, supplierCost, quantity]
+          [user.id, canonicalModel.display_name, canonicalModel.model_key, canonicalModel.id, screenType, supplierSku, supplierCost, quantity, product.rows[0].id]
         );
         const row = result.rows[0];
         await client.query(
@@ -1175,7 +1187,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const adminListingMatch = pathname.match(/^\/api\/admin\/screen-inventory\/([a-f0-9-]+)\/listing$/i);
+    const adminListingMatch = pathname.match(/^\/api\/admin\/screen-products\/([a-f0-9-]+)\/listing$/i);
     if (adminListingMatch && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
@@ -1191,8 +1203,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const saved = await withTransaction(async (client) => {
         const result = await client.query(
           `INSERT INTO store_screen_product_listings(product_id,store_title,sales_description,image_url,sale_price,published,published_by)
-           SELECT i.store_product_id,$2,$3,NULLIF($4,''),$5,$6,$7
-           FROM supplier_screen_inventory i WHERE i.id=$1 AND i.is_active=true
+           SELECT id,$2,$3,NULLIF($4,''),$5,$6,$7 FROM store_screen_products WHERE id=$1
            ON CONFLICT (product_id) DO UPDATE
              SET store_title=EXCLUDED.store_title,sales_description=EXCLUDED.sales_description,
                  image_url=EXCLUDED.image_url,sale_price=EXCLUDED.sale_price,
@@ -1202,10 +1213,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         if (!result.rowCount) return null;
         const item = result.rows[0];
-        await client.query(
-          `UPDATE store_screen_products SET status=$2,updated_at=now() WHERE id=$1`,
-          [item.product_id, published ? 'active' : 'pending']
-        );
+        await client.query(`UPDATE store_screen_products SET status=$2,updated_at=now() WHERE id=$1`, [item.product_id, published ? 'active' : 'pending']);
         await client.query(
           `INSERT INTO screen_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
            SELECT id,$2,'admin','storefront_listing_updated',$3::jsonb FROM supplier_screen_inventory WHERE store_product_id=$1`,
@@ -1213,7 +1221,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         return item;
       });
-      if (!saved) { fail(res, 404, 'La oferta del proveedor ya no está disponible.'); return; }
+      if (!saved) { fail(res, 404, 'La variante no existe en el catálogo maestro.'); return; }
       send(res, 200, { item: saved, message: published ? 'La variante quedó publicada en la tienda.' : 'La ficha comercial quedó guardada como borrador.' });
       return;
     }
