@@ -235,6 +235,9 @@ export interface OrderLineItem {
   withRepair?: boolean;
   repairUnitPrice?: number;
   repairAssessment?: RepairAssessment;
+  screenInventoryId?: string;
+  screenTechnology?: ScreenTechnology;
+  deviceModel?: string;
 }
 
 export interface OrderRecord {
