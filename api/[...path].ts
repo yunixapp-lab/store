@@ -254,6 +254,12 @@ async function checkCodeRateLimit(
 }
 
 export default async function handler(req: any, res: any): Promise<void> {
+  // Private API responses must never be stored by browsers, proxies, or shared caches.
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return;
@@ -647,6 +653,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (body.paymentMethod !== 'stp') { fail(res, 409, 'El pago con tarjeta no está conectado a una pasarela real. Selecciona transferencia SPEI.'); return; }
       const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
       if (!items.length) { fail(res, 400, 'El pedido no contiene productos.'); return; }
+      const submittedIds = items.map((item: any) => cleanString(item?.productId, 120));
+      if (submittedIds.some((id: string) => !id) || new Set(submittedIds).size !== submittedIds.length) {
+        fail(res, 400, 'El pedido contiene productos repetidos o identificadores inválidos. Actualiza tu carrito e inténtalo nuevamente.');
+        return;
+      }
       const customerName = cleanString(body.customerName, 160);
       const customerPhone = cleanString(body.customerPhone, 40);
       const shippingAddress = cleanString(body.shippingAddress, 300);
