@@ -94,7 +94,7 @@ function toStoreProduct(option: ScreenOption): Product {
   const series = seriesMatch ? ('iPhone ' + seriesMatch[1]) as Product['series'] : undefined;
   return {
     id: 'screen-inventory-' + option.id,
-    screenInventoryId: option.id,
+    storeScreenProductId: option.id,
     screenTechnology: option.screenType,
     deviceModel: option.deviceModel,
     name: option.storeTitle,
@@ -246,7 +246,7 @@ export function RepairServicesView({
         outcome: needsDiagnostic ? 'diagnostic_required' : 'preliminary_quote',
         preference,
         screenTechnology: chosenOffer?.screenType,
-        screenInventoryId: chosenOffer?.id,
+        screenProductId: chosenOffer?.id,
         summary: needsDiagnostic
           ? 'Tus respuestas indican que primero debemos revisar el equipo. No confirmaremos el cambio de pantalla sin comprobar su estado.'
           : chosenOffer
