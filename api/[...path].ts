@@ -872,56 +872,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       // Public catalogue is independent from supplier stock and owner publication.
       // Only public prices and a boolean availability flag leave the server.
       res.setHeader('Cache-Control', 'public, s-maxage=5, stale-while-revalidate=15');
-      const [models,screens,batteries,backglasses,otherProducts,services,bundleOffer] = await Promise.all([
+      const [models,otherProducts,services,bundleOffer] = await Promise.all([
         pool.query(`SELECT id,display_name,generation,sort_order
           FROM apple_device_models WHERE is_active=true ORDER BY sort_order,display_name`),
-        pool.query(`SELECT p.id,p.device_model,p.screen_type,
-          COALESCE(NULLIF(l.store_title,''),'Pantalla ' ||
-            CASE p.screen_type WHEN 'soft_oled' THEN 'Soft OLED'
-              WHEN 'remanufactured' THEN 'Remanufacturada'
-              WHEN 'incell' THEN 'Incell' ELSE 'OLED' END || ' para ' || p.device_model) AS title,
-          COALESCE(l.sales_description,'') AS description,COALESCE(l.image_url,'') AS image_url,
-          CASE WHEN l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
-          COALESCE(l.sale_price,0)>0 AS price_configured,COALESCE(l.published,false) AS published,
-          EXISTS(SELECT 1 FROM supplier_screen_inventory i
-            JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
-            WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available,
-          m.sort_order
-          FROM store_screen_products p
-          JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
-          LEFT JOIN store_screen_product_listings l ON l.product_id=p.id
-          WHERE p.status<>'archived'
-          ORDER BY m.sort_order,CASE p.screen_type WHEN 'incell' THEN 1 WHEN 'oled' THEN 2 WHEN 'soft_oled' THEN 3 ELSE 4 END`),
-        pool.query(`SELECT p.id,p.device_model,p.battery_type,
-          COALESCE(NULLIF(l.store_title,''),'Batería ' ||
-            CASE p.battery_type WHEN 'original_new' THEN 'Original nueva'
-              WHEN 'remanufactured' THEN 'Remanufacturada' ELSE 'Genérica' END || ' para ' || p.device_model) AS title,
-          COALESCE(l.sales_description,'') AS description,COALESCE(l.image_url,'') AS image_url,
-          CASE WHEN l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
-          COALESCE(l.sale_price,0)>0 AS price_configured,COALESCE(l.published,false) AS published,
-          EXISTS(SELECT 1 FROM supplier_battery_inventory i
-            JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
-            WHERE i.battery_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available,
-          m.sort_order
-          FROM store_battery_products p
-          JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
-          LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
-          WHERE p.status<>'archived'
-          ORDER BY m.sort_order,CASE p.battery_type WHEN 'generic' THEN 1 WHEN 'original_new' THEN 2 ELSE 3 END`),
-        pool.query(`SELECT p.id,p.device_model,p.color_name,
-          COALESCE(NULLIF(l.store_title,''),'Tapa trasera ' || p.color_name || ' para ' || p.device_model) AS title,
-          COALESCE(l.sales_description,'') AS description,COALESCE(l.image_url,'') AS image_url,
-          CASE WHEN l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
-          COALESCE(l.sale_price,0)>0 AS price_configured,COALESCE(l.published,false) AS published,
-          EXISTS(SELECT 1 FROM supplier_backglass_inventory i
-            JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
-            WHERE i.backglass_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available,
-          m.sort_order
-          FROM store_backglass_products p
-          JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
-          LEFT JOIN store_backglass_product_listings l ON l.product_id=p.id
-          WHERE p.status<>'archived'
-          ORDER BY m.sort_order,p.color_name`),
         pool.query(`SELECT product_id,name,category,unit_price,stock,published
           FROM store_catalog_products ORDER BY category,name LIMIT 1000`),
         pool.query(`SELECT id,category,device_model,variant,service_name,price
@@ -930,21 +883,11 @@ export default async function handler(req: any, res: any): Promise<void> {
         pool.query(`SELECT active,screen_backglass_discount_mxn
           FROM store_repair_bundle_settings WHERE id='default' LIMIT 1`)
       ]);
-      const mapVariant=(row:any,variant:string)=>({
-        id:String(row.id),deviceModel:row.device_model,variant,title:row.title,
-        description:row.description||'',imageUrl:row.image_url||'',
-        salePrice:row.sale_price===null?null:Number(row.sale_price),
-        priceConfigured:Boolean(row.price_configured),published:Boolean(row.published),
-        available:Boolean(row.available)
-      });
       send(res,200,{
         models:models.rows.map((row:any)=>({
           id:String(row.id),displayName:row.display_name,
           generation:Number(row.generation),sortOrder:Number(row.sort_order)
         })),
-        screens:screens.rows.map((row:any)=>mapVariant(row,row.screen_type)),
-        batteries:batteries.rows.map((row:any)=>mapVariant(row,row.battery_type)),
-        backglasses:backglasses.rows.map((row:any)=>mapVariant(row,row.color_name)),
         otherProducts:otherProducts.rows.map((row:any)=>({
           id:String(row.product_id),name:row.name,category:row.category,
           description:row.name+' · '+row.category,
@@ -961,6 +904,77 @@ export default async function handler(req: any, res: any): Promise<void> {
           discountMxn:Number(bundleOffer.rows[0]?.screen_backglass_discount_mxn||0)
         },
         updatedAt:new Date().toISOString()
+      });
+      return;
+    }
+
+    if (pathname === '/api/storefront/model-catalog' && req.method === 'GET') {
+      const parsedUrl=new URL(req.url||'/','https://tapachulastore.invalid');
+      const model=cleanString(parsedUrl.searchParams.get('model'),120);
+      if(!model){fail(res,400,'Selecciona un modelo de iPhone.');return;}
+      res.setHeader('Cache-Control','public, s-maxage=5, stale-while-revalidate=15');
+      const modelResult=await pool.query(
+        `SELECT id,display_name,model_key FROM apple_device_models
+         WHERE is_active=true AND model_key=$1 LIMIT 1`,
+        [normalizeDeviceModel(model)]
+      );
+      if(!modelResult.rowCount){fail(res,404,'No encontramos ese modelo en el catálogo.');return;}
+      const modelRow=modelResult.rows[0];
+      const [screens,batteries,backglasses]=await Promise.all([
+        pool.query(`SELECT p.id,p.device_model,p.screen_type,
+          COALESCE(NULLIF(l.store_title,''),'Pantalla ' ||
+            CASE p.screen_type WHEN 'soft_oled' THEN 'Soft OLED'
+              WHEN 'remanufactured' THEN 'Remanufacturada'
+              WHEN 'incell' THEN 'Incell' ELSE 'OLED' END || ' para ' || p.device_model) AS title,
+          COALESCE(l.sales_description,'') AS description,COALESCE(l.image_url,'') AS image_url,
+          CASE WHEN l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
+          COALESCE(l.sale_price,0)>0 AS price_configured,COALESCE(l.published,false) AS published,
+          EXISTS(SELECT 1 FROM supplier_screen_inventory i
+            JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
+            WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+          FROM store_screen_products p
+          LEFT JOIN store_screen_product_listings l ON l.product_id=p.id
+          WHERE p.device_model_id=$1 AND p.status<>'archived'
+          ORDER BY CASE p.screen_type WHEN 'incell' THEN 1 WHEN 'oled' THEN 2 WHEN 'soft_oled' THEN 3 ELSE 4 END`,[modelRow.id]),
+        pool.query(`SELECT p.id,p.device_model,p.battery_type,
+          COALESCE(NULLIF(l.store_title,''),'Batería ' ||
+            CASE p.battery_type WHEN 'original_new' THEN 'Original nueva'
+              WHEN 'remanufactured' THEN 'Remanufacturada' ELSE 'Genérica' END || ' para ' || p.device_model) AS title,
+          COALESCE(l.sales_description,'') AS description,COALESCE(l.image_url,'') AS image_url,
+          CASE WHEN l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
+          COALESCE(l.sale_price,0)>0 AS price_configured,COALESCE(l.published,false) AS published,
+          EXISTS(SELECT 1 FROM supplier_battery_inventory i
+            JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
+            WHERE i.battery_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+          FROM store_battery_products p
+          LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
+          WHERE p.device_model_id=$1 AND p.status<>'archived'
+          ORDER BY CASE p.battery_type WHEN 'generic' THEN 1 WHEN 'original_new' THEN 2 ELSE 3 END`,[modelRow.id]),
+        pool.query(`SELECT p.id,p.device_model,p.color_name,
+          COALESCE(NULLIF(l.store_title,''),'Tapa trasera ' || p.color_name || ' para ' || p.device_model) AS title,
+          COALESCE(l.sales_description,'') AS description,COALESCE(l.image_url,'') AS image_url,
+          CASE WHEN l.sale_price>0 THEN l.sale_price ELSE NULL END AS sale_price,
+          COALESCE(l.sale_price,0)>0 AS price_configured,COALESCE(l.published,false) AS published,
+          EXISTS(SELECT 1 FROM supplier_backglass_inventory i
+            JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
+            WHERE i.backglass_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+          FROM store_backglass_products p
+          LEFT JOIN store_backglass_product_listings l ON l.product_id=p.id
+          WHERE p.device_model_id=$1 AND p.status<>'archived'
+          ORDER BY p.color_name`,[modelRow.id])
+      ]);
+      const mapVariant=(row:any,variant:string)=>({
+        id:String(row.id),deviceModel:row.device_model,variant,title:row.title,
+        description:row.description||'',imageUrl:row.image_url||'',
+        salePrice:row.sale_price===null?null:Number(row.sale_price),
+        priceConfigured:Boolean(row.price_configured),published:Boolean(row.published),
+        available:Boolean(row.available)
+      });
+      send(res,200,{
+        model:{id:String(modelRow.id),displayName:modelRow.display_name},
+        screens:screens.rows.map((row:any)=>mapVariant(row,row.screen_type)),
+        batteries:batteries.rows.map((row:any)=>mapVariant(row,row.battery_type)),
+        backglasses:backglasses.rows.map((row:any)=>mapVariant(row,row.color_name))
       });
       return;
     }
