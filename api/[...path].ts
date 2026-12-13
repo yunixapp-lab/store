@@ -2148,6 +2148,19 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
       if (staffStatusMatch[1] === user.id) { fail(res, 400, 'No puedes suspender tu propia cuenta de administrador.'); return; }
       if (typeof body.isActive !== 'boolean') { fail(res, 400, 'Indica si la cuenta debe permanecer activa.'); return; }
+      if (!body.isActive) {
+        const activeCapital = await pool.query(
+          `SELECT a.reserved_capital_mxn,
+            (SELECT count(*)::int FROM repair_delivery_assignments da
+             WHERE da.delivery_partner_user_id=a.user_id AND da.status NOT IN ('settled','cancelled')) AS active_assignments
+           FROM delivery_partner_accounts a WHERE a.user_id=$1 LIMIT 1`,
+          [staffStatusMatch[1]]
+        );
+        if (activeCapital.rowCount && (Number(activeCapital.rows[0].reserved_capital_mxn)>0 || Number(activeCapital.rows[0].active_assignments)>0)) {
+          fail(res,409,'No puedes suspender al repartidor mientras tenga capital comprometido o servicios sin liquidar.');
+          return;
+        }
+      }
       const updated = await withTransaction(async (client) => {
         const row = await client.query(
           `UPDATE app_users SET is_active=$2 WHERE id=$1 AND role IN ('technician','supplier','delivery_partner') RETURNING id,email,full_name,role,is_active`,
@@ -2262,6 +2275,8 @@ export default async function handler(req: any, res: any): Promise<void> {
           if (!deliveryPartnerId || !pickupAddress || !pickupPhone || !pickupCity) {
             return { error: 'Para pago al recibir debes asignar repartidor y registrar dirección, ciudad y teléfono.' };
           }
+          const pickupCityKey = pickupCity.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase();
+          if (!pickupCityKey.startsWith('tapachula')) return { error: 'El servicio de pago al recibir con repartidor solo está habilitado dentro de Tapachula.' };
           const partner = await client.query(
             `SELECT a.capital_limit_mxn,a.reserved_capital_mxn
              FROM delivery_partner_accounts a JOIN app_users u ON u.id=a.user_id
