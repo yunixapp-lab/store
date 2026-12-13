@@ -8,6 +8,7 @@ import { getSmartRecommendations } from '../utils/recommendations';
 import { getProductPath } from '../utils/slug';
 import { ProductImage } from './ProductImage';
 import { RecommendationStrip } from './RecommendationStrip';
+import { ScreenInstallationFaq } from './ScreenInstallationFaq';
 
 interface StorefrontViewProps {
   products: Product[];
@@ -380,6 +381,8 @@ export function StorefrontView({
       </section>
 
       {notice && <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#25252B] px-5 py-3 text-xs font-semibold text-white shadow-xl">{notice}</div>}
+
+      <ScreenInstallationFaq />
 
       <div className="mt-10">
         <RecommendationStrip title={cartItems.length ? 'Completa tu reparación' : 'Más piezas para explorar'} subtitle="Sugerencias de refacciones relacionadas con tu actividad en la tienda." recommendations={recommendations} storeConfig={storeConfig} onSelectProduct={onSelectProduct} onAddToCart={onAddToCart} />
