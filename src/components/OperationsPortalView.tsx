@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AuthSession } from '../types';
 import { AccountHistoryPanel } from './AccountHistoryPanel';
+import { BackglassInventoryPanel } from './BackglassInventoryPanel';
 
 type StaffMember = {
   id: string; email: string; full_name: string; phone?: string;
@@ -428,6 +429,15 @@ export function OperationsPortalView({ session, onSignOut }: {
       {notice && <div role="status" className="rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] px-4 py-3 text-sm text-[#174A7A]">{notice}</div>}
 
       <AccountHistoryPanel session={session} admin={session.role === 'admin'} />
+      {(session.role === 'admin' || session.role === 'supplier') && (
+        <BackglassInventoryPanel
+          session={session}
+          models={workspace?.appleModels || []}
+          catalog={(workspace as any)?.backglassCatalog || []}
+          inventory={(workspace as any)?.backglassInventory || []}
+          onRefresh={refresh}
+        />
+      )}
 
       {session.role === 'admin' && (
         <>
