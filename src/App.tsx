@@ -490,11 +490,19 @@ export default function App() {
     productId: string,
     quantity = 1,
     withRepair = false,
-    repairAssessment?: RepairAssessment
+    repairAssessment?: RepairAssessment,
+    productOverride?: Product
   ): boolean => {
-    const product = products.find((p) => p.id === productId);
+    const product = products.find((p) => p.id === productId) ??
+      (productOverride?.id === productId ? productOverride : undefined);
     if (!product || !product.published || product.stock <= 0 || quantity <= 0) {
       return false;
+    }
+
+    if (!products.some((item) => item.id === productId)) {
+      setProducts((previous) => previous.some((item) => item.id === productId)
+        ? previous
+        : [...previous, product]);
     }
 
     const existing = cart.find((item) => item.productId === productId);
@@ -619,6 +627,9 @@ export default function App() {
         withRepair: repairUnitPrice > 0,
         repairUnitPrice,
         repairAssessment: item.repairAssessment,
+        screenInventoryId: product.screenInventoryId,
+        screenTechnology: product.screenTechnology,
+        deviceModel: product.deviceModel,
       });
 
       orderTotal += (product.price + repairUnitPrice) * item.quantity;
