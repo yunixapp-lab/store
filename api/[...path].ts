@@ -1187,15 +1187,6 @@ export default async function handler(req: any, res: any): Promise<void> {
           await client.query(`UPDATE part_requests SET status='paid',updated_at=now() WHERE id=$1 AND status='payment_pending'`, [obligation.part_request_id]);
         }
         await event(client, obligation.repair_order_id, user, 'internal_payment_marked_paid', { obligationId: obligation.id, amount: paidAmount, reference, supplierCodeId });
-        if (obligation.payee_role === 'technician') {
-          const repair = await client.query(`SELECT device_model,service_description FROM repair_orders WHERE id=$1`, [obligation.repair_order_id]);
-          await recordAccountHistory(client, {
-            subjectUserId: obligation.payee_user_id, subjectRole: 'technician', historyType: 'repair',
-            sourceType: 'technician_payment', sourceId: entry.rows[0].id,
-            itemLabel: repair.rows[0].device_model + ' · ' + repair.rows[0].service_description,
-            amount: paidAmount, verificationType: 'owner_payment_confirmed', verifiedBy: user.id,
-          });
-        }
         if (obligation.payee_role === 'supplier' && obligation.part_request_id) {
           const part = await client.query(`SELECT part_description,quantity FROM part_requests WHERE id=$1`, [obligation.part_request_id]);
           await recordAccountHistory(client, {
