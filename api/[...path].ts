@@ -782,9 +782,17 @@ export default async function handler(req: any, res: any): Promise<void> {
           const stock = Number.isInteger(product.stock) && product.stock >= 0 ? Math.min(product.stock, 100000) : null;
           if (!productId || !name || !category || unitPrice === null || stock === null) continue;
           const inventoryId = cleanString(product.screenInventoryId, 64);
+          const screenProductId = cleanString(product.screenProductId, 64);
           let supplierUserId: string | null = null;
           let supplierCost = 0;
-          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(inventoryId)) {
+          let canonicalScreenProductId: string | null = null;
+          if (screenProductId) {
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(screenProductId)) continue;
+            const screenProduct = await client.query(`SELECT id FROM store_screen_products WHERE id=$1`, [screenProductId]);
+            if (!screenProduct.rowCount) continue;
+            canonicalScreenProductId = screenProduct.rows[0].id;
+          }
+          if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(inventoryId)) {
             const inventory = await client.query(
               `SELECT supplier_user_id,supplier_cost FROM supplier_screen_inventory WHERE id=$1 AND is_active=true`,
               [inventoryId]
@@ -795,13 +803,13 @@ export default async function handler(req: any, res: any): Promise<void> {
             }
           }
           await client.query(
-            `INSERT INTO store_catalog_products(product_id,name,category,unit_price,repair_unit_price,stock,published,supplier_inventory_id,supplier_user_id,supplier_unit_cost,updated_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+            `INSERT INTO store_catalog_products(product_id,name,category,unit_price,repair_unit_price,stock,published,supplier_inventory_id,supplier_user_id,supplier_unit_cost,screen_product_id,updated_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now())
              ON CONFLICT(product_id) DO UPDATE SET name=EXCLUDED.name,category=EXCLUDED.category,unit_price=EXCLUDED.unit_price,
               repair_unit_price=EXCLUDED.repair_unit_price,stock=EXCLUDED.stock,published=EXCLUDED.published,
               supplier_inventory_id=EXCLUDED.supplier_inventory_id,supplier_user_id=EXCLUDED.supplier_user_id,
-              supplier_unit_cost=EXCLUDED.supplier_unit_cost,updated_at=now()`,
-            [productId,name,category,unitPrice,repairUnitPrice,stock,product.published===true, supplierUserId ? inventoryId : null,supplierUserId,supplierCost]
+              supplier_unit_cost=EXCLUDED.supplier_unit_cost,screen_product_id=EXCLUDED.screen_product_id,updated_at=now()`,
+            [productId,name,category,unitPrice,repairUnitPrice,stock,product.published===true, supplierUserId ? inventoryId : null,supplierUserId,supplierCost,canonicalScreenProductId]
           );
         }
       });
@@ -908,9 +916,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         for (const line of prepared) {
           const p = line.product;
           await client.query(
-            `INSERT INTO store_order_lines(order_id,product_id,product_name,category,quantity,unit_price,repair_unit_price,supplier_user_id,supplier_inventory_id,supplier_unit_cost,line_total)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-            [row.id,p.product_id,p.name,p.category,line.quantity,p.unit_price,line.repairUnitPrice,p.supplier_user_id,p.supplier_inventory_id,p.supplier_unit_cost,line.lineTotal]
+            `INSERT INTO store_order_lines(order_id,product_id,product_name,category,quantity,unit_price,repair_unit_price,supplier_user_id,supplier_inventory_id,supplier_unit_cost,screen_product_id,line_total)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+            [row.id,p.product_id,p.name,p.category,line.quantity,p.unit_price,line.repairUnitPrice,p.supplier_user_id,p.supplier_inventory_id,p.supplier_unit_cost,p.screen_product_id,line.lineTotal]
           );
           await client.query('UPDATE store_catalog_products SET stock=stock-$2,updated_at=now() WHERE product_id=$1',[p.product_id,line.quantity]);
         }
