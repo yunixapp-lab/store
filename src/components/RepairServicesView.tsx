@@ -16,6 +16,12 @@ interface RepairServicesViewProps {
   onGoToCart: () => void;
 }
 
+type BatteryOption = {
+  id: string; deviceModel: string; batteryType: 'generic' | 'original_new' | 'remanufactured';
+  storeTitle: string; description: string; imageUrl: string; salePrice: number | null;
+  priceConfigured: boolean; available: boolean;
+};
+
 type ScreenOption = {
   id: string;
   deviceModel: string;
@@ -132,6 +138,10 @@ export function RepairServicesView({
   const [screenModelsLoading, setScreenModelsLoading] = useState(true);
   const [screenOptionsLoading, setScreenOptionsLoading] = useState(false);
   const [screenInventoryError, setScreenInventoryError] = useState('');
+  const [selectedBatteryModel, setSelectedBatteryModel] = useState('');
+  const [batteryOptions, setBatteryOptions] = useState<BatteryOption[]>([]);
+  const [batteryOptionsLoading, setBatteryOptionsLoading] = useState(false);
+  const [selectedBatteryOptionId, setSelectedBatteryOptionId] = useState('');
   const [surveyOpen, setSurveyOpen] = useState(false);
   const [surveyStep, setSurveyStep] = useState(0);
   const [surveyAnswers, setSurveyAnswers] = useState<Record<string, string>>({});
@@ -152,6 +162,8 @@ export function RepairServicesView({
         if (!active) return;
         setScreenModels(models);
         setSelectedScreenModel((current) => current && models.includes(current) ? current : (models[0] || ''));
+        const batteryModels = models.filter(model => !model.startsWith('iPhone SE'));
+        setSelectedBatteryModel(current => current && batteryModels.includes(current) ? current : (batteryModels[0] || ''));
         setScreenInventoryError(models.length ? 'Selecciona tu modelo. Las variantes existen en el catálogo; el precio y la disponibilidad dependen de las ofertas registradas.' : 'El catálogo no contiene modelos activos en este momento.');
       })
       .catch((error) => {
@@ -198,6 +210,32 @@ export function RepairServicesView({
     return () => { active = false; };
   }, [selectedScreenModel]);
 
+  useEffect(() => {
+    if (!selectedBatteryModel) {
+      setBatteryOptions([]);
+      setSelectedBatteryOptionId('');
+      return;
+    }
+    let active = true;
+    setBatteryOptionsLoading(true);
+    fetch('/api/storefront/battery-options?model=' + encodeURIComponent(selectedBatteryModel))
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudieron consultar las baterías.');
+        return Array.isArray(data.options) ? data.options as BatteryOption[] : [];
+      })
+      .then(options => {
+        if (!active) return;
+        setBatteryOptions(options);
+        setSelectedBatteryOptionId(current => options.some(option => option.id === current) ? current : '');
+      })
+      .catch(() => {
+        if (active) { setBatteryOptions([]); setSelectedBatteryOptionId(''); }
+      })
+      .finally(() => { if (active) setBatteryOptionsLoading(false); });
+    return () => { active = false; };
+  }, [selectedBatteryModel]);
+
   const chooseProduct = (category: Category, productId: string) => {
     setSelectedModels((current) => ({ ...current, [category]: productId }));
     setFeedback('');
@@ -214,6 +252,20 @@ export function RepairServicesView({
     setSurveyOpen(false);
     setSurveyStep(0);
     setSurveyAnswers({});
+  };
+
+  const handleBatteryRequest = () => {
+    const chosen = batteryOptions.find(option => option.id === selectedBatteryOptionId && option.available && option.priceConfigured && option.salePrice !== null);
+    if (!chosen) {
+      setFeedback('Selecciona una batería publicada y disponible para solicitar la cotización.');
+      return;
+    }
+    const message = 'Hola Tapachula Store. Quiero solicitar el cambio de batería para ' + selectedBatteryModel +
+      '. Tipo: ' + chosen.storeTitle + '. Precio publicado de la refacción: ' + formatMxn(chosen.salePrice as number) +
+      '. Quiero confirmar disponibilidad y costo de instalación.';
+    const phone = storeConfig.sellerWhatsappNumber.replace(/\\D/g, '');
+    if (!phone) { setFeedback('El canal de atención no está configurado.'); return; }
+    window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
   };
 
   const handleDirectRequest = (category: Category) => {
@@ -344,11 +396,17 @@ export function RepairServicesView({
             const selectedId = selectedModels[service.category] ?? options[0]?.id ?? '';
             const selected = options.find((product) => product.id === selectedId) ?? options[0];
             const isScreenService = service.category === 'Pantalla OLED';
+            const isBatteryService = service.category === 'Batería';
+            const chosenBattery = batteryOptions.find(option => option.id === selectedBatteryOptionId && option.available && option.priceConfigured && option.salePrice !== null);
+            const availableBatteries = batteryOptions.filter(option => option.available && option.priceConfigured && option.salePrice !== null);
+            const batteryLabor = storeConfig.repairPricesByCategory['Batería'] ?? 0;
             const estimatedTotal = isScreenService
               ? minimumScreenPrice === null ? null : minimumScreenPrice + labor
+              : isBatteryService ? chosenBattery ? (chosenBattery.salePrice as number) + batteryLabor : availableBatteries.length ? Math.min(...availableBatteries.map(option => option.salePrice as number)) + batteryLabor : null
               : selected ? selected.price + (storeConfig.repairPricesByCategory[service.category] ?? 0) : null;
             const enabled = storeConfig.repairServiceEnabled && (
               isScreenService ? hasScreenModels && !screenModelsLoading
+                : isBatteryService ? Boolean(chosenBattery) && !batteryOptionsLoading
                 : Boolean(selected)
             );
 
@@ -381,6 +439,29 @@ export function RepairServicesView({
                       </select>
                       {screenInventoryError && <p className="mt-2 text-xs leading-5 text-[#8A5A28]">{screenInventoryError}</p>}
                     </>
+                  ) : isBatteryService ? (
+                    <>
+                      <label className="block text-[11px] font-semibold uppercase tracking-[.1em] text-[#666A72]" htmlFor="battery-model-select">Modelo del equipo</label>
+                      <select id="battery-model-select" value={selectedBatteryModel} onChange={event => { setSelectedBatteryModel(event.target.value); setSelectedBatteryOptionId(''); }} disabled={screenModelsLoading || !screenModels.length}
+                        className="mt-2 min-h-11 w-full rounded-xl border border-[#D7D9DF] bg-[#FAFAFB] px-3 text-[14px] text-[#242830] outline-none focus:border-[#A8793C] disabled:opacity-50">
+                        {screenModels.filter(model => !model.startsWith('iPhone SE')).map(model => <option key={model} value={model}>{model}</option>)}
+                      </select>
+                      {batteryOptionsLoading ? <p className="mt-2 text-xs text-[#777B82]">Consultando baterías…</p> : (
+                        <div className="mt-3 grid gap-2">
+                          {batteryOptions.map(option => {
+                            const typeLabel = option.batteryType === 'generic' ? 'Genérica' : option.batteryType === 'original_new' ? 'Original nueva' : 'Remanufacturada';
+                            const selectable = option.available && option.priceConfigured && option.salePrice !== null;
+                            const active = selectedBatteryOptionId === option.id;
+                            return <button key={option.id} type="button" disabled={!selectable} aria-pressed={active} onClick={() => setSelectedBatteryOptionId(option.id)}
+                              className={'flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-45 ' + (active ? 'border-[#17212B] bg-[#F2F4F6] ring-1 ring-[#17212B]' : 'border-[#E3E5E9] bg-white')}>
+                              <span><span className="block text-[13px] font-semibold text-[#1D1D1F]">{typeLabel}</span><span className="block text-[11px] text-[#6E6E73]">{option.available ? option.priceConfigured ? 'Disponible' : 'Precio por definir' : 'Sin existencias'}</span></span>
+                              <span className="text-sm font-semibold tabular-nums">{option.priceConfigured && option.salePrice !== null ? formatMxn(option.salePrice) : 'Por definir'}</span>
+                            </button>;
+                          })}
+                          {!batteryOptions.length && <p className="text-xs text-[#777B82]">Este modelo todavía no tiene tipos de batería registrados.</p>}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <>
                       <label className="block text-[11px] font-semibold uppercase tracking-[.1em] text-[#666A72]" htmlFor={'model-' + index}>Modelo del equipo</label>
@@ -407,16 +488,18 @@ export function RepairServicesView({
                     </div>
                     {isScreenService
                       ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">{screenOptions.filter(option => option.available && option.priceConfigured && option.salePrice !== null).length} variantes disponibles</p>
-                      : selected && <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(selected.price)}<br />Instalación {formatMxn(storeConfig.repairPricesByCategory[service.category] ?? 0)}</p>}
+                      : isBatteryService && chosenBattery ? <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(chosenBattery.salePrice as number)}<br />Instalación {formatMxn(batteryLabor)}</p>
+                      : !isBatteryService && selected && <p className="max-w-[130px] text-right text-[11px] leading-5 text-[#85878D]">Refacción {formatMxn(selected.price)}<br />Instalación {formatMxn(storeConfig.repairPricesByCategory[service.category] ?? 0)}</p>}
                   </div>
                   <button
                     type="button"
                     disabled={!enabled || (isScreenService && screenOptionsLoading)}
-                    onClick={() => isScreenService ? startScreenSurvey() : handleDirectRequest(service.category)}
+                    onClick={() => isScreenService ? startScreenSurvey() : isBatteryService ? handleBatteryRequest() : handleDirectRequest(service.category)}
                     className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#17212B] px-5 text-[13px] font-semibold text-white transition hover:bg-[#263747] disabled:cursor-not-allowed disabled:bg-[#D5D7DC] disabled:text-[#747881]"
                   >
                     {isScreenService
                       ? screenModelsLoading ? 'Consultando disponibilidad…' : hasScreenModels ? 'Responder 3 preguntas' : 'Sin pantallas publicadas'
+                      : isBatteryService ? enabled ? 'Solicitar cambio de batería' : 'Sin batería publicada'
                       : enabled ? 'Solicitar esta reparación' : 'Próximamente'}
                   </button>
                 </div>
