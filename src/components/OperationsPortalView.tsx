@@ -39,12 +39,21 @@ type ScreenInventoryItem = {
   sale_price?: string | number;
   published?: boolean;
 };
+type StoreOrderSummary = {
+  id: string; order_number: string; customer_name: string; total_amount: string | number;
+  subtotal: string | number; repair_total: string | number; shipping_cost: string | number;
+  payment_status: string; order_status: string; created_at: string;
+  supplier_cost: string | number; supplier_cost_recorded: boolean;
+  gross_margin: string | number | null;
+  items: { name: string; quantity: number; lineTotal: string | number; screenProductId?: string | null }[];
+};
 type SupplierInventoryDraft = { supplierSku: string; supplierCost: string; quantity: string };
 type StoreListingDraft = { storeTitle: string; salesDescription: string; imageUrl: string; salePrice: string; published: boolean };
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
   obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[];
   appleModels?: { id: string; display_name: string; sort_order: number }[];
+  storeOrders?: StoreOrderSummary[];
 };
 
 const field = 'w-full min-h-11 rounded-xl border border-[#D2D2D7] bg-white px-3.5 text-sm text-[#1D1D1F] outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/15';
@@ -552,6 +561,45 @@ export function OperationsPortalView({ session, onSignOut }: {
                 </article>
               ))}
               {(workspace?.staff || []).length === 0 && <p className="text-sm text-[#6E6E73]">Todavía no hay técnicos ni proveedores registrados.</p>}
+            </div>
+          </section>
+
+          <section className={card}>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-[#1D1D1F]">Ventas de tienda y margen bruto</h2>
+                <p className="text-sm text-[#6E6E73]">El costo proveedor se toma de la fotografía de cada pedido. Si falta asignación de proveedor, el margen queda pendiente y no se presenta como ganancia.</p>
+              </div>
+              <span className="text-sm tabular-nums text-[#6E6E73]">{(workspace?.storeOrders || []).length} pedidos</span>
+            </div>
+            <div className="flex flex-col gap-3">
+              {(workspace?.storeOrders || []).map(order => (
+                <article key={order.id} className="rounded-xl border border-[#E5E5EA] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-mono text-sm font-semibold text-[#1D1D1F]">{order.order_number}</p>
+                      <p className="mt-1 text-sm font-medium text-[#1D1D1F]">{order.customer_name}</p>
+                      <p className="mt-1 text-xs text-[#777780]">{new Date(order.created_at).toLocaleString('es-MX')} · {prettyStatus(order.order_status)}</p>
+                    </div>
+                    <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-xs text-[#55555D]">{order.payment_status === 'paid' ? 'Pagado' : 'Pago pendiente'}</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+                    <div><p className="text-xs text-[#777780]">Venta de productos</p><p className="font-semibold">{mxn(order.subtotal)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Servicio de reparación</p><p className="font-semibold">{mxn(order.repair_total)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Costo proveedor</p><p className="font-semibold">{order.supplier_cost_recorded ? mxn(order.supplier_cost) : 'Pendiente'}</p></div>
+                    <div><p className="text-xs text-[#777780]">Margen bruto</p><p className="font-semibold">{order.supplier_cost_recorded && order.gross_margin !== null ? mxn(order.gross_margin) : 'Pendiente de proveedor'}</p></div>
+                  </div>
+                  <div className="mt-3 border-t border-[#E5E5EA] pt-3">
+                    {(order.items || []).map((item, index) => (
+                      <div key={order.id + '-' + index} className="flex items-center justify-between gap-3 py-1 text-xs text-[#55555D]">
+                        <span>{item.name} · {item.quantity} pza.</span><span className="tabular-nums">{mxn(item.lineTotal)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-[#777780]">Entrega cobrada al cliente: {mxn(order.shipping_cost)} · Total: {mxn(order.total_amount)}</p>
+                </article>
+              ))}
+              {(workspace?.storeOrders || []).length === 0 && <p className="text-sm text-[#6E6E73]">Todavía no hay pedidos de tienda registrados.</p>}
             </div>
           </section>
 
