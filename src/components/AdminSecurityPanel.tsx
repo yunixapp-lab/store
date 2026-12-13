@@ -247,15 +247,13 @@ export function AdminSecurityPanel({
             </div>
             <span className="rounded-full bg-[#E3F2E7] px-3 py-1 text-xs font-semibold text-[#18734F]">TOTP activo</span>
           </div>
-          {!status.stepUpActive && (
-            <form onSubmit={verifyCode} className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+                      <form onSubmit={verifyCode} className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
               <div>
                 <label htmlFor="admin-totp-step-code" className="text-xs font-semibold text-[#303038]">Código de tu autenticador</label>
                 <input id="admin-totp-step-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g,'').slice(0,6))} className="mt-1 h-11 w-full rounded-lg border border-[#D2D2D7] bg-white px-3 font-mono text-lg tracking-[.3em]" placeholder="000000" required/>
               </div>
-              <button type="submit" disabled={busy || code.length!==6} className="min-h-11 rounded-full bg-[#1D1D1F] px-5 text-xs font-semibold text-white disabled:opacity-50">Verificar identidad</button>
+              <button type="submit" disabled={busy || code.length!==6} className="min-h-11 rounded-full bg-[#1D1D1F] px-5 text-xs font-semibold text-white disabled:opacity-50"{status.stepUpActive ? 'Renovar verificación' : 'Verificar identidad'}</button>
             </form>
-          )}
           <div className="border-t border-[#D7E8DC] pt-3">
             <p className="text-xs font-semibold text-[#303038]">¿Perdiste el teléfono?</p>
             {!recoveryRequested ? (
