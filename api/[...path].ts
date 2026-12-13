@@ -275,7 +275,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const supplierUserId = cleanString(body.supplierUserId, 64);
       const integrationName = cleanString(body.name, 120);
       const expiresInDays = body.expiresInDays === undefined ? 365 : Number(body.expiresInDays);
-      if (!/^[a-f0-9-]{36}$/i.test(supplierUserId) || integrationName.length < 2 ||
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(supplierUserId) || integrationName.length < 2 ||
           !Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 730) {
         fail(res, 400, 'Selecciona un proveedor, indica un nombre y una vigencia de 1 a 730 días.');
         return;
@@ -328,7 +328,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const limitRaw = Number(parsedUrl.searchParams.get('limit') || 50);
       const limit = Number.isInteger(limitRaw) ? Math.min(100, Math.max(1, limitRaw)) : 50;
       if (!['pending','processed','failed','all'].includes(status) ||
-          (integrationId && !/^[a-f0-9-]{36}$/i.test(integrationId))) {
+          (integrationId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(integrationId))) {
         fail(res, 400, 'Filtro de estado o identificador de integración no válido.');
         return;
       }
