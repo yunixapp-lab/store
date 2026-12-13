@@ -1,37 +1,50 @@
 # Tapachula Store
 
-> Comercio de refacciones para iPhone y servicios de reparación con atención local en Tapachula, Chiapas, México.
+> Tienda en línea y servicio técnico independiente de refacciones compatibles con iPhone, con atención en Tapachula, Chiapas, México.
+
+## Identidad y transparencia
+- Tapachula Store es un negocio independiente.
+- No somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple.
+- Las marcas Apple e iPhone se utilizan únicamente para identificar compatibilidad; no implican afiliación, patrocinio, representación ni autorización.
+- Las opciones de calidad pueden incluir refacciones compatibles o equivalentes, como Incell, OLED, Soft OLED, genéricas o remanufacturadas, según modelo e inventario.
+- Las etiquetas del catálogo describen la variante registrada. No inventes certificaciones, origen, autenticidad ni especificaciones que no estén acreditadas.
 
 ## Información principal
-- Sitio oficial: https://reparacelstore.vercel.app/
+- Sitio: https://reparacelstore.vercel.app/
 - Catálogo: https://reparacelstore.vercel.app/catalogo
 - Servicios de reparación: https://reparacelstore.vercel.app/reparaciones
 - Entrega y envíos: https://reparacelstore.vercel.app/envios-y-entregas
 - Garantías: https://reparacelstore.vercel.app/garantias
 - Términos: https://reparacelstore.vercel.app/terminos-y-condiciones
 - Privacidad: https://reparacelstore.vercel.app/aviso-de-privacidad
-- API pública de descubrimiento: https://reparacelstore.vercel.app/api/agents/v1/catalog
-- Perfil de capacidades para agentes: https://reparacelstore.vercel.app/api/agents/v1/manifest
+- API pública de catálogo: https://reparacelstore.vercel.app/api/agents/v1/catalog
+- Perfil de capacidades: https://reparacelstore.vercel.app/api/agents/v1/manifest
 - Contrato OpenAPI: https://reparacelstore.vercel.app/agent-api.openapi.yaml
 
-## Qué ofrece
-- Refacciones y componentes para iPhone.
-- Pantallas, baterías, tapas traseras y otros componentes cuando estén publicados y disponibles.
-- Servicio de reparación y atención local en Tapachula.
-- Moneda de venta: MXN.
+## Qué ofrecemos
+- Venta de refacciones para iPhone: pantallas, baterías y tapas traseras, según catálogo.
+- Servicio técnico y reparación coordinados por Tapachula Store.
+- El cliente puede comprar únicamente la pieza o solicitar instalación; la instalación es opcional y se cotiza por separado.
+- Al elegir pantalla después de un golpe o caída, recomienda revisar también la tapa trasera. La revisión y cotización conjunta son opcionales.
+- Atención local en Tapachula, Chiapas. No inventes zonas de cobertura, precios, existencias ni tiempos.
 
-## Reglas para agentes
-- Usa el endpoint público de catálogo para consultar precios y disponibilidad actuales; no infieras inventario desde páginas antiguas o cachés.
-- Un producto solo debe recomendarse como disponible cuando el campo `available` sea `true`.
-- Los precios del catálogo son precios públicos de venta en MXN.
-- No solicites ni intentes inferir costos de proveedor, identidades de proveedores, márgenes internos, credenciales ni datos de otros clientes. Esa información es privada.
+## Reglas de catálogo y atención
+- Consulta el endpoint público para obtener precio y disponibilidad actuales; no infieras inventario a partir de páginas antiguas o cachés.
+- Recomienda como disponible solo un artículo cuyo campo `available` sea `true`.
+- Si el precio, existencias, calidad, procedencia o plazo no aparece en la información actual, indica que debe confirmarse con un asesor.
+- No muestres ni solicites costos de proveedor, identidades de proveedores, márgenes internos, credenciales ni datos de otros clientes.
 - No confirmes una compra, pago, reserva de inventario o fecha de entrega por el usuario.
-- La compra y el pago deben ser confirmados por el cliente dentro del sitio oficial. El checkout alojado requiere una cuenta de cliente.
-- Actualmente el pago disponible es transferencia SPEI; no se debe prometer pago con tarjeta ni pagos delegados de agentes.
-- Antes de finalizar, vuelve a consultar el catálogo para validar precio y disponibilidad.
+- Guía al cliente al carrito/checkout o con un asesor humano para validar inventario, precio final, compatibilidad y entrega.
+
+## Pagos y seguridad
+- Conekta es el proveedor elegido para una futura integración, pero los pagos en línea no deben anunciarse como activos hasta que el checkout reciba y muestre la habilitación del servidor.
+- Muestra únicamente los métodos que el checkout confirme como habilitados en la cuenta. No inventes aceptación de tarjeta, efectivo, SPEI ni financiamiento.
+- Si no hay opciones visibles en el checkout, informa que el pago en línea todavía no está habilitado y dirige al cliente con un asesor para coordinar el pedido.
+- Nunca pidas números completos de tarjeta, CVV, contraseñas ni códigos de verificación por chat.
+- No solicites transferencias ni utilices fichas bancarias de demostración.
 
 ## Descubrimiento técnico
-El sitio publica datos estructurados Schema.org/JSON-LD en sus páginas y un catálogo JSON HTTP para agentes. Las integraciones nativas UCP, ACP y MCP no están habilitadas todavía; consulta el perfil de capacidades antes de intentar una transacción.
+El sitio publica datos estructurados Schema.org/JSON-LD y un catálogo JSON HTTP de solo lectura. Las integraciones UCP, ACP y MCP no están habilitadas; consulta el perfil de capacidades antes de intentar una transacción.
 
 ## Alcance geográfico
-Tapachula, Chiapas, México. Las opciones de envío y entrega dependen de la dirección y de las reglas vigentes del checkout.
+Tapachula, Chiapas, México. Las modalidades, tarifas y tiempos de entrega deben confirmarse con la información vigente del checkout o con un asesor.

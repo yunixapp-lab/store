@@ -106,8 +106,9 @@ export function StorefrontView({
               Refacciones <span className="text-[#66666D]">para iPhone.</span>
             </h1>
             <p className="mt-5 max-w-2xl text-[16px] leading-7 text-[#626269] sm:text-[18px]">
-              Compra en línea pantallas, baterías, tapas y accesorios para iPhone. Encuentra la pieza compatible y coordina envío o entrega en Tapachula.
+              Compra pantallas, baterías, tapas traseras y accesorios compatibles con iPhone. Puedes adquirir únicamente la refacción o solicitar instalación; la disponibilidad y el costo se confirman antes de aceptar el pedido.
             </p>
+            <p className="mt-3 max-w-2xl text-[12px] leading-5 text-[#777780]">Tapachula Store es una tienda y servicio técnico independiente. No somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple.</p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <span className="rounded-full bg-white/85 px-4 py-2.5 text-xs font-semibold text-[#34343A] shadow-sm">Compra con confianza</span>
@@ -260,9 +261,9 @@ export function StorefrontView({
       <section className="pt-12" aria-labelledby="apple-showcase-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
           <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">INSPIRACIÓN APPLE</p>
+            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">REFERENCIAS DEL FABRICANTE</p>
             <h2 id="apple-showcase-heading" className="mt-2 text-[27px] font-semibold leading-tight tracking-[-.04em] text-[#24242A] sm:text-[33px]">Conoce los modelos y accesorios más recientes.</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Imágenes de referencia enlazadas a Apple. Las refacciones disponibles y los pedidos se gestionan en esta tienda en línea.</p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Imágenes y enlaces externos de referencia al fabricante. Tapachula Store opera de forma independiente y no está afiliada ni autorizada por Apple Inc.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button type="button" onClick={() => scrollAppleShowcase(-1)} aria-label="Ver referencias Apple anteriores" className="grid h-10 w-10 place-items-center rounded-full border border-[#DADAE0] bg-white text-[#42424A] transition hover:bg-[#F0F0F3]"><ChevronRight className="h-5 w-5 rotate-180" /></button>

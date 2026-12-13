@@ -776,9 +776,13 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/agents/v1/manifest' && req.method === 'GET') {
       res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
       const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\/+$/, '');
+      const conektaSettings = getConektaSettings();
+      const activePaymentMethods = conektaSettings.enabled
+        ? conektaSettings.providers.map(id => CONEKTA_PROVIDER_LABELS[id])
+        : [];
       send(res, 200, {
         name: 'Tapachula Store',
-        description: 'Comercio de refacciones para iPhone y servicios de reparación en Tapachula, Chiapas, México.',
+        description: 'Tienda y servicio técnico independiente de refacciones compatibles con iPhone en Tapachula, Chiapas, México. No afiliada ni autorizada por Apple Inc.',
         website: baseUrl,
         locale: 'es-MX',
         currency: 'MXN',
@@ -786,7 +790,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         discovery: { catalog: baseUrl + '/api/agents/v1/catalog', documentation: baseUrl + '/llms.txt' },
         capabilities: ['public_product_discovery','live_availability','public_prices','merchant_website_checkout'],
         protocols: { schemaOrgJsonLd: true, httpJsonCatalog: true, universalCommerceProtocol: 'not_yet_integrated', agenticCommerceProtocol: 'not_yet_integrated', modelContextProtocol: 'not_yet_integrated' },
-        checkout: { mode: 'merchant_website', url: baseUrl + '/carrito', requiresCustomerAccount: true, agentCartHandoff: false, directAgentPayment: false, paymentMethods: ['SPEI'], note: 'El cliente confirma su pedido y pago en el sitio oficial. No se aceptan pagos ni autorizaciones delegadas de agentes externos todavía.' },
+        checkout: { mode: 'merchant_website', url: baseUrl + '/carrito', requiresCustomerAccount: true, agentCartHandoff: false, directAgentPayment: false, paymentMethods: activePaymentMethods, note: activePaymentMethods.length ? 'Solo se muestran métodos Conekta habilitados y validados por el servidor; no se aceptan pagos delegados de agentes externos.' : 'Los pagos en línea todavía no están habilitados. Conekta está pendiente de activación; el cliente debe contactar a un asesor para coordinar su pedido.' },
         privacy: { supplierIdentityPublic: false, supplierCostsPublic: false, internalMarginsPublic: false, customerDataPublic: false },
         updatedAt: new Date().toISOString()
       });
@@ -1288,8 +1292,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       try { customer = await authenticate(req); } catch { fail(res, 503, 'No se pudo validar la sesión.'); return; }
       if (!customer) { fail(res, 401, 'Inicia sesión o crea tu cuenta para asociar esta compra a tu historial.'); return; }
       if (customer.role !== 'customer') { fail(res, 403, 'Solo los clientes pueden crear pedidos.'); return; }
-      const paymentMethod = body.paymentMethod === 'conekta_bnpl' ? 'conekta_bnpl' : body.paymentMethod === 'stp' ? 'stp' : '';
-      if (!paymentMethod) { fail(res, 409, 'Selecciona una forma de pago disponible.'); return; }
+      const paymentMethod = body.paymentMethod === 'conekta_bnpl' ? 'conekta_bnpl' : '';
+      if (!paymentMethod) { fail(res, 503, 'Los pagos en línea todavía no están habilitados. Conekta debe estar activo antes de registrar un pedido pagado.'); return; }
       const conektaSettings = paymentMethod === 'conekta_bnpl' ? getConektaSettings() : null;
       const conektaProvider = paymentMethod === 'conekta_bnpl' ? cleanString(body.conektaProvider, 40) as ConektaBnplProvider : null;
       const customerEmailForPayment = customer.email || cleanString(body.customerEmail, 200);

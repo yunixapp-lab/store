@@ -252,7 +252,7 @@ export function ProductDetailView({
             <article className="w-full bg-white rounded-[24px] p-6 md:p-8 flex flex-col gap-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
               <div className="flex flex-col gap-2">
                 <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
-                  {product.series ? `APPLE · ${product.series}` : 'APPLE'} ·{' '}
+                  {product.series ? `COMPATIBLE CON IPHONE · ${product.series}` : 'COMPATIBLE CON IPHONE'} ·{' '}
                   {product.category}
                 </span>
                 <h1 className="font-headline text-[28px] md:text-[32px] leading-[1.15] font-bold text-[#1D1D1F] tracking-[-0.022em] text-balance">
@@ -496,7 +496,7 @@ export function ProductDetailView({
                 </li>
                 <li className="flex items-center gap-3 text-[14px] text-[#1D1D1F]">
                   <Wrench className="w-[18px] h-[18px] text-[#6E6E73] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Calidad verificada en banco de pruebas Apple</span>
+                  <span>Si contratas instalación, Tapachula Store realiza pruebas funcionales antes de entregar el equipo.</span>
                 </li>
               </ul>
             </article>

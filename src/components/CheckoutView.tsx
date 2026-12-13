@@ -7,8 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Compass,
-  CreditCard,
-  Landmark,
   Loader2,
   Lock,
   MapPin,
@@ -18,7 +16,6 @@ import {
   Truck,
 } from 'lucide-react';
 import {
-  CardPaymentInput,
   ConektaBnplProvider,
   CartItem,
   OrderRecord,
@@ -28,7 +25,6 @@ import {
   StoreConfig,
   UserProfile,
 } from '../types';
-import { buildCardPaymentDetails, validateCardInput } from '../utils/card';
 import {
   getRepairPickupReturnFeeMxn,
   isTapachulaServiceCity,
@@ -42,7 +38,6 @@ import {
   calculateExpress24hCost,
   calculateUserDeliveryDistance,
 } from '../utils/shipping';
-import { OnlineCardForm } from './OnlineCardForm';
 import { RecommendationStrip } from './RecommendationStrip';
 
 interface CheckoutViewProps {
@@ -101,16 +96,9 @@ export function CheckoutView({
   const [postalCode, setPostalCode] = useState(
     isSignedIn ? user.postalCode : '30700'
   );
-  const [paymentMethod, setPaymentMethod] = useState<'stp' | 'card' | 'conekta_bnpl'>('stp');
   const [conektaProviders, setConektaProviders] = useState<Array<{ id: ConektaBnplProvider; label: string }>>([]);
   const [selectedConektaProvider, setSelectedConektaProvider] = useState<ConektaBnplProvider | null>(null);
   const [repairPickupReturnSelected, setRepairPickupReturnSelected] = useState(false);
-  const [cardInput, setCardInput] = useState<CardPaymentInput>({
-    cardNumber: '',
-    cardholderName: isSignedIn ? user.name : '',
-    expiry: '',
-    cvv: '',
-  });
   useEffect(() => {
     let active = true;
     fetch('/api/payments/conekta/config', {
@@ -189,10 +177,6 @@ export function CheckoutView({
       setAddress((prev) => prev || user.address);
       setCity((prev) => prev || user.city);
       setPostalCode((prev) => prev || user.postalCode);
-      setCardInput((prev) => ({
-        ...prev,
-        cardholderName: prev.cardholderName || user.name,
-      }));
     }
   }, [isSignedIn, user]);
 
@@ -307,6 +291,16 @@ export function CheckoutView({
     [storeConfig, sellerContactMessage]
   );
 
+  const paymentContactMessage = useMemo(() => {
+    const itemsText = resolvedLines.map(line => `${line.quantity}x ${line.product.name}${line.withRepair ? ' (+ instalación)' : ''}`).join(', ');
+    return `Hola ${storeConfig.sellerName}, quiero confirmar disponibilidad real y coordinar mi pedido antes de pagar. Artículos: ${itemsText}. ¿Me pueden confirmar el total y las opciones para continuar?`;
+  }, [resolvedLines, storeConfig.sellerName]);
+  const paymentContactHref = useMemo(
+    () => buildSellerContactHref(storeConfig, paymentContactMessage),
+    [storeConfig, paymentContactMessage]
+  );
+  const requiresCheckoutAdvisor = requiresSellerContact || conektaProviders.length === 0;
+
   const checkoutUpsell = useMemo(
     () =>
       getSmartRecommendations({
@@ -334,12 +328,11 @@ export function CheckoutView({
       setFormError('Inicia sesión o crea tu cuenta antes de confirmar el pedido. Así podremos asociar tus compras a tu historial privado.');
       return;
     }
-    if (paymentMethod === 'card') {
-      setFormError('El pago con tarjeta todavía no está habilitado. No introduzcas datos de tarjeta.');
+    if (conektaProviders.length === 0) {
+      setFormError('El pago en línea todavía no está habilitado. Conekta está en preparación; contacta a un asesor para confirmar disponibilidad y coordinar tu pedido. No realices transferencias ni compartas datos de tarjeta por chat.');
       return;
     }
-    if (paymentMethod === 'conekta_bnpl' &&
-        (!selectedConektaProvider || !conektaProviders.some(provider => provider.id === selectedConektaProvider))) {
+    if (!selectedConektaProvider || !conektaProviders.some(provider => provider.id === selectedConektaProvider)) {
       setFormError('Selecciona un proveedor de financiamiento disponible.');
       return;
     }
@@ -374,10 +367,8 @@ export function CheckoutView({
     try {
       const result = await onConfirmOrder({
         ...baseShipping,
-        paymentMethod,
-        ...(paymentMethod === 'conekta_bnpl' && selectedConektaProvider
-          ? { conektaProvider: selectedConektaProvider }
-          : {}),
+        paymentMethod: 'conekta_bnpl',
+        conektaProvider: selectedConektaProvider as ConektaBnplProvider,
       });
       if (result.error || !result.order) {
         setFormError(result.error || 'No se pudo guardar tu pedido. Intenta nuevamente.');
@@ -498,7 +489,7 @@ export function CheckoutView({
               Finalizar compra
             </h1>
             <p className="text-[14px] text-[#6E6E73]">
-              Elige envío 24 h o entrega en 1 hora en Tapachula y paga en MXN con SPEI STP o tarjeta
+              Revisa tu pedido, confirma la modalidad de entrega y consulta las opciones de pago habilitadas.
             </p>
           </div>
         </div>
@@ -924,172 +915,57 @@ export function CheckoutView({
             <a href="/aviso-de-privacidad" className="font-semibold text-[#155E9A] underline underline-offset-2">aviso de privacidad</a>.
           </p>
 
-          {/* 2. Two Payment Alternatives: STP Transfer & Online Card */}
+          {/* 2. Conekta: mostrar únicamente opciones confirmadas por el servidor */}
           <section
             aria-label="2. Método de pago"
             className="bg-white rounded-[18px] p-6 flex flex-col gap-4"
           >
             <div className="flex flex-col gap-0.5">
               <h2 className="font-headline text-[20px] font-semibold text-[#1D1D1F]">
-                2. Método de pago
+                2. Pago seguro
               </h2>
               <p className="text-[14px] text-[#6E6E73]">
-                Elige cómo deseas completar tu pedido en pesos mexicanos (MXN).
-              </p>
-              <p role="note" className="mt-3 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-3.5 py-3 text-[12px] leading-5 text-[#704B17]">
-                {conektaProviders.length > 0
-                  ? 'El financiamiento se solicita con el proveedor seleccionado. La aprobación y las condiciones dependen de su evaluación; el pedido solo se confirma cuando Conekta notifica el pago.'
-                  : 'Los pagos con tarjeta y financiamiento todavía no están habilitados. Registrar el pedido no realiza ningún cobro ni confirma la compra.'}
+                Solo mostraremos métodos que el servidor confirme como activos para esta cuenta.
               </p>
             </div>
 
-            <div className="flex flex-col gap-3">
-              {/* Alternative 1: STP SPEI Transfer */}
-              <div
-                className={`rounded-[12px] bg-white transition-all duration-200 ${
-                  paymentMethod === 'stp'
-                    ? 'border-2 border-[#0071E3]'
-                    : 'border border-[#D2D2D7] hover:bg-[#F5F5F7]/50'
-                }`}
-              >
-                <label className="flex items-center justify-between gap-4 p-4 cursor-pointer">
-                  <span className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      value="stp"
-                      checked={paymentMethod === 'stp'}
-                      onChange={() => {
-                        setPaymentMethod('stp');
-                        setFormError(null);
-                      }}
-                      className="w-5 h-5 mt-0.5 accent-[#0071E3]"
-                    />
-                    <span className="flex flex-col">
-                      <span className="text-[15px] font-semibold text-[#1D1D1F]">
-                        Transferencia SPEI (STP)
-                      </span>
-                      <span className="text-[13px] text-[#6E6E73]">
-                        CLABE interbancaria única STP · Sin comisión
-                      </span>
-                    </span>
-                  </span>
-                  <Landmark
-                    className={`w-5 h-5 shrink-0 ${
-                      paymentMethod === 'stp'
-                        ? 'text-[#0071E3]'
-                        : 'text-[#66666D]'
-                    }`}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </label>
-
-                {paymentMethod === 'stp' && (
-                  <div className="px-4 pb-4 pt-2 border-t border-[#E5E5EA] text-[13px] text-[#6E6E73]">
-                    Al continuar se generará una ficha SPEI STP con CLABE de 18
-                    dígitos y referencia única para transferir en MXN desde tu banca.
+            {conektaProviders.length > 0 ? (
+              <div className="rounded-[12px] border border-[#D2D2D7] bg-white p-4">
+                <div className="flex items-start gap-3">
+                  <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#0071E3]" strokeWidth={1.75} aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-[15px] font-semibold text-[#1D1D1F]">Financiamiento disponible mediante Conekta</h3>
+                    <p className="mt-1 text-[12px] leading-5 text-[#6E6E73]">Selecciona únicamente una de las opciones que aparece habilitada por el servidor. La aprobación, los plazos y las condiciones dependen del proveedor.</p>
                   </div>
-                )}
-              </div>
-
-              {/* Alternative 2: Card Online Payment */}
-              <div
-                className={`rounded-[12px] bg-white transition-all duration-200 p-4 ${
-                  paymentMethod === 'card'
-                    ? 'border-2 border-[#0071E3]'
-                    : 'border border-[#D2D2D7] hover:bg-[#F5F5F7]/50'
-                }`}
-              >
-                <label className="flex items-center justify-between gap-4 cursor-pointer">
-                  <span className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      value="card"
-                      checked={paymentMethod === 'card'}
-                      disabled
-                      onChange={() => undefined}
-                      className="w-5 h-5 mt-0.5 accent-[#0071E3]"
-                    />
-                    <span className="flex flex-col">
-                      <span className="text-[15px] font-semibold text-[#1D1D1F]">
-                        Tarjeta de crédito o débito
-                      </span>
-                      <span className="text-[13px] text-[#6E6E73]">
-                        No disponible hasta conectar una pasarela de pago real.
-                      </span>
-                    </span>
-                  </span>
-                  <CreditCard
-                    className={`w-5 h-5 shrink-0 ${
-                      paymentMethod === 'card'
-                        ? 'text-[#0071E3]'
-                        : 'text-[#66666D]'
-                    }`}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </label>
-
-                {false && paymentMethod === 'card' && (
-                  <OnlineCardForm
-                    value={cardInput}
-                    onChange={setCardInput}
-                    defaultHolderName={fullName.trim() || user.name}
-                  />
-                )}
-              </div>
-              {conektaProviders.length > 0 && (
-                <div className={`rounded-[12px] bg-white p-4 transition-all duration-200 ${paymentMethod === 'conekta_bnpl' ? 'border-2 border-[#0071E3]' : 'border border-[#D2D2D7]'}`}>
-                  <label className="flex cursor-pointer items-start gap-3">
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      value="conekta_bnpl"
-                      checked={paymentMethod === 'conekta_bnpl'}
-                      onChange={() => {
-                        setPaymentMethod('conekta_bnpl');
-                        setFormError(null);
-                      }}
-                      className="mt-1 h-5 w-5 accent-[#0071E3]"
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-semibold text-[#1D1D1F]">Financiamiento a plazos</span>
-                      <span className="mt-1 block text-[13px] leading-5 text-[#6E6E73]">
-                        Solicita aprobación con uno de los proveedores disponibles. Consultar la opción no confirma el crédito.
-                      </span>
-                    </span>
-                    <Lock className="h-5 w-5 shrink-0 text-[#66666D]" strokeWidth={1.75} aria-hidden="true" />
-                  </label>
-                  {paymentMethod === 'conekta_bnpl' && (
-                    <div className="mt-4 grid gap-2 border-t border-[#E5E5EA] pt-4 sm:grid-cols-2">
-                      {conektaProviders.map(provider => (
-                        <label key={provider.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors ${selectedConektaProvider === provider.id ? 'border-[#0071E3] bg-[#F0F7FF] text-[#1D1D1F]' : 'border-[#E5E5EA] text-[#55555D]'}`}>
-                          <input
-                            type="radio"
-                            name="conekta_provider"
-                            value={provider.id}
-                            checked={selectedConektaProvider === provider.id}
-                            onChange={() => {
-                              setSelectedConektaProvider(provider.id);
-                              setPaymentMethod('conekta_bnpl');
-                              setFormError(null);
-                            }}
-                            className="h-4 w-4 accent-[#0071E3]"
-                          />
-                          <span>{provider.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                  <p className="mt-3 text-[11px] leading-5 text-[#6E6E73]">
-                    El proveedor evalúa tu solicitud y determina sus plazos y condiciones. Tapachula Store no solicita ni almacena tus datos financieros.
-                  </p>
                 </div>
-              )}
-
-            </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {conektaProviders.map(provider => (
+                    <label key={provider.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors ${selectedConektaProvider === provider.id ? 'border-[#0071E3] bg-[#F0F7FF] text-[#1D1D1F]' : 'border-[#E5E5EA] text-[#55555D]'}`}>
+                      <input
+                        type="radio"
+                        name="conekta_provider"
+                        value={provider.id}
+                        checked={selectedConektaProvider === provider.id}
+                        onChange={() => setSelectedConektaProvider(provider.id)}
+                        className="h-4 w-4 accent-[#0071E3]"
+                      />
+                      <span>{provider.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-3 text-[11px] leading-5 text-[#6E6E73]">El pago se realiza dentro del flujo seguro del proveedor. No compartas por chat números de tarjeta, CVV, contraseñas ni códigos de verificación.</p>
+              </div>
+            ) : (
+              <div className="rounded-[14px] border border-[#E8C98E] bg-[#FFF8E8] p-4">
+                <p className="text-[14px] font-semibold text-[#704B17]">Los pagos en línea todavía no están habilitados.</p>
+                <p className="mt-2 text-[13px] leading-6 text-[#704B17]">La integración con Conekta aún no está activa en esta tienda. Por ahora no se aceptan pagos con tarjeta ni transferencias desde este checkout, y no se generará ninguna ficha bancaria. Contacta a un asesor para confirmar existencias, precio final y cómo continuar.</p>
+                <p className="mt-2 text-[11px] leading-5 text-[#704B17]">Nunca compartas números completos de tarjeta, CVV, contraseñas ni códigos de seguridad por chat.</p>
+                <a href={paymentContactHref} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#17212B] px-5 text-[13px] font-semibold text-white hover:bg-[#263747]">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" /> Contactar a un asesor
+                </a>
+              </div>
+            )}
+          </section>
           </section>
         </div>
 
@@ -1208,15 +1084,15 @@ export function CheckoutView({
               </div>
             )}
 
-            {requiresSellerContact ? (
+            {requiresCheckoutAdvisor ? (
               <a
-                href={sellerContactHref}
+                href={requiresSellerContact ? sellerContactHref : paymentContactHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-[12px] bg-[#1D1D1F] text-white hover:bg-black transition-all text-[15px] font-medium"
               >
                 <MessageCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Contactar al vendedor</span>
+                <span>Confirmar con un asesor</span>
               </a>
             ) : (
               <button
@@ -1233,20 +1109,10 @@ export function CheckoutView({
                     />
                     <span>Guardando pedido...</span>
                   </>
-                ) : paymentMethod === 'stp' ? (
-                  <>
-                    <Landmark className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Registrar pedido · {formatMxn(total)}</span>
-                  </>
-                ) : paymentMethod === 'conekta_bnpl' ? (
-                  <>
-                    <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Continuar con financiamiento · {formatMxn(total)}</span>
-                  </>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Pagar {formatMxn(total)} con tarjeta</span>
+                    <span>Continuar con Conekta · {formatMxn(total)}</span>
                   </>
                 )}
               </button>

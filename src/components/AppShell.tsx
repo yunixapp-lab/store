@@ -125,7 +125,7 @@ export function AppShell({
               </div>
             </div>
             <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="inline-flex items-center justify-center w-10 h-10 text-[#111111] shrink-0">
-              <img src="https://azure-cdn.macstoreonline.com.mx/macstoreonline/favicon.ico" alt="" aria-hidden="true" width="68" height="68" loading="eager" decoding="async" referrerPolicy="no-referrer" className="w-7 h-7 object-contain" />
+              <span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-7 h-7">TS</span>
             </button>
           </div>
           <div className="hidden md:flex items-center justify-between gap-6 px-[5%] py-5">
@@ -133,7 +133,7 @@ export function AppShell({
               <button type="button" onClick={() => onNavigate(backRoute)} aria-label={backLabel} className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white text-[#111111] shrink-0"><ArrowLeft className="w-5 h-5" aria-hidden="true" /></button>
               <div className="min-w-0"><h1 className="font-headline text-[22px] font-semibold">{headerTitle}</h1>{headerSubtitle && <span className="text-[13px] text-[#55555B]">{headerSubtitle}</span>}</div>
             </div>
-            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><img src="https://azure-cdn.macstoreonline.com.mx/macstoreonline/favicon.ico" alt="" aria-hidden="true" width="68" height="68" loading="eager" decoding="async" referrerPolicy="no-referrer" className="w-9 h-9 object-contain" /></button>
+            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-9 h-9">TS</span></button>
           </div>
           </>
         ) : (
@@ -143,7 +143,7 @@ export function AppShell({
                 Tapachula Store
               </a>
               <a href="/" onClick={(e) => handleLinkClick(e, 'catalog')} aria-label="Tapachula Store, inicio" className="inline-flex items-center justify-center text-[#111111] shrink-0">
-                <img src="https://azure-cdn.macstoreonline.com.mx/macstoreonline/favicon.ico" alt="" aria-hidden="true" width="68" height="68" loading="eager" decoding="async" referrerPolicy="no-referrer" className="w-[clamp(42px,5vw,68px)] h-[clamp(42px,5vw,68px)] object-contain" />
+                <span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-[clamp(42px,5vw,68px)] h-[clamp(42px,5vw,68px)]">TS</span>
               </a>
             </div>
             <div className="hidden md:flex items-center justify-between px-[5%] pb-4">
@@ -195,7 +195,8 @@ export function AppShell({
               <span className="font-headline text-[23px] font-semibold tracking-[-.045em] text-[#17212B]">Tapachula<span className="text-[#A66B22]">.</span></span>
               <span className="mt-1 text-[9px] font-semibold tracking-[.25em] text-[#6B7077]">STORE · CHIAPAS</span>
             </a>
-            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Tienda en línea de refacciones y tecnología con atención a clientes en Tapachula, Chiapas.</p>
+            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Tienda en línea de refacciones y servicio técnico independiente con atención en Tapachula, Chiapas.</p>
+            <p className="mt-3 text-[11px] leading-5 text-[#777780]">No somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple. Las marcas se mencionan únicamente para identificar compatibilidad.</p>
             {storePhone && <p className="mt-2 text-[13px] font-medium text-[#34343A]">Atención: {storePhone}</p>}
           </div>
           <div>

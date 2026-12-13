@@ -1,5 +1,13 @@
 export const SCREEN_INSTALLATION_FAQ = [
   {
+    question: '¿Tapachula Store es Apple o un centro de servicio autorizado?',
+    answer: 'No. Somos una tienda y servicio técnico independiente en Tapachula; no somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple. Trabajamos con las opciones de refacción que aparecen en nuestro catálogo y confirmamos su tipo, compatibilidad y procedencia disponible antes de aceptar el pedido.',
+  },
+  {
+    question: '¿Las refacciones son originales?',
+    answer: 'Depende de la variante y del inventario disponible. Podemos ofrecer opciones compatibles o equivalentes, como Incell, OLED, Soft OLED, genéricas o remanufacturadas, según el modelo. No afirmamos que una pieza tenga certificación de Apple ni que sea genuina de Apple si esa procedencia no está acreditada; un asesor puede confirmarte la descripción específica antes de comprar.',
+  },
+  {
     question: '¿Me recomiendan contratar la instalación al comprar la pantalla?',
     answer: 'Sí. Recomendamos solicitar la pantalla junto con el servicio de instalación de Tapachula Store. Así podemos coordinar la pieza y el trabajo, revisar la compatibilidad del equipo y dar seguimiento desde un mismo lugar.',
   },

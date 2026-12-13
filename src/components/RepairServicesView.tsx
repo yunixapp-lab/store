@@ -404,8 +404,9 @@ export function RepairServicesView({
               Tu celular necesita una reparación. Nosotros coordinamos todo.
             </h1>
             <p className="mt-5 max-w-2xl text-[15px] leading-7 text-white/75 sm:text-[17px]">
-              Elige el modelo y cuéntanos qué le sucede. Te mostraremos únicamente las pantallas que Tapachula Store tenga publicadas y disponibles.
+              Elige el modelo y cuéntanos qué le sucede. Puedes comprar solo la refacción o solicitar que coordinemos su instalación; te mostraremos las opciones publicadas para tu equipo.
             </p>
+            <p className="mt-3 max-w-2xl text-[12px] leading-5 text-white/65">Somos un taller y tienda independiente; no somos Apple Inc. ni un Proveedor de Servicios Autorizado por Apple. Las calidades describen la variante registrada y no representan una certificación de Apple.</p>
           </div>
           <div className="rounded-[22px] border border-white/15 bg-white/[.06] p-5 sm:p-6">
             <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#F0C98D]">Así funciona</p>
@@ -527,7 +528,7 @@ export function RepairServicesView({
                       {batteryOptionsLoading ? <p className="mt-2 text-xs text-[#777B82]">Consultando baterías…</p> : (
                         <div className="mt-3 grid gap-2">
                           {batteryOptions.map(option => {
-                            const typeLabel = option.batteryType === 'generic' ? 'Genérica' : option.batteryType === 'original_new' ? 'Original nueva' : 'Remanufacturada';
+                            const typeLabel = option.batteryType === 'generic' ? 'Genérica' : option.batteryType === 'original_new' ? 'Original nueva (según catálogo)' : 'Remanufacturada';
                             const active = selectedBatteryOptionId === option.id;
                             return <button key={option.id} type="button" aria-pressed={active} onClick={() => setSelectedBatteryOptionId(option.id)}
                               className={'flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left ' + (active ? 'border-[#17212B] bg-[#F2F4F6] ring-1 ring-[#17212B]' : 'border-[#E3E5E9] bg-white')}>
@@ -689,6 +690,7 @@ export function RepairServicesView({
                   <p className="text-[11px] font-semibold uppercase tracking-[.12em] text-[#8A6A3F]">Pregunta 3 de 3</p>
                   <h3 className="mt-2 text-[21px] font-semibold leading-tight tracking-[-.035em] text-[#17212B]">¿Qué tipo de pantalla prefieres?</h3>
                   <p className="mt-2 text-[13px] leading-6 text-[#737780]">Te mostramos los tipos que Tapachula Store tiene publicados para este modelo. Los que no tienen existencias no se pueden seleccionar.</p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#85878D]">Las denominaciones de calidad describen la variante comercial registrada. No implican certificación ni autorización de Apple; la procedencia específica se confirma con un asesor.</p>
 
                   {screenOptionsLoading ? (
                     <p className="mt-5 rounded-xl bg-[#F5F5F7] p-4 text-sm text-[#6E6E73]">Consultando disponibilidad actual…</p>
@@ -774,6 +776,10 @@ export function RepairServicesView({
                         <div className="mt-2 flex items-center justify-between border-t border-[#DDE9DF] pt-2 text-[15px] font-bold text-[#17212B]"><span>Total estimado</span><span>{formatMxn((chosenOffer.salePrice ?? 0) + labor)}</span></div>
                       </div>
                       <p className="mt-3 text-[11px] leading-5 text-[#5B665D]">La cotización es preliminar. La revisión física confirmará la compatibilidad y el estado general del equipo.</p>
+                      <div className="mt-3 rounded-xl border border-[#E8D6B0] bg-[#FFF9EF] p-3">
+                        <p className="text-[12px] font-semibold text-[#76572C]">¿El golpe también dañó la tapa trasera?</p>
+                        <p className="mt-1 text-[11px] leading-5 text-[#76572C]">En una caída pueden dañarse la pantalla y la cubierta posterior. Puedes revisar las opciones de tapa trasera y pedir que te coticemos ambas piezas; es totalmente opcional.</p>
+                      </div>
                       <button type="button" onClick={handleAcceptRecommendation} className="mt-4 min-h-12 w-full rounded-full bg-[#17212B] px-5 text-[14px] font-semibold text-white hover:bg-[#263747]">
                         Continuar con esta reparación
                       </button>

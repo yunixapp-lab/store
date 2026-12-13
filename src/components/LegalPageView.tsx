@@ -336,9 +336,7 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
               </p>
               <p>
                 Las referencias a Apple y iPhone se utilizan únicamente para
-                identificar compatibilidad. Tapachula Store es un negocio
-                independiente y no declara ser distribuidor autorizado,
-                afiliado, patrocinado ni representante de Apple Inc.
+                identificar compatibilidad. Tapachula Store es un negocio y servicio técnico independiente. No somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple. Las referencias a Apple e iPhone se utilizan únicamente para identificar compatibilidad.
               </p>
             </LegalSection>
 
@@ -385,19 +383,22 @@ export function LegalPageView({ storeConfig }: { storeConfig: StoreConfig }) {
             <LegalSection title="6. Métodos de pago: aviso para esta versión">
               <p>
                 <strong className="text-[#8A3F11]">
-                  El checkout de esta versión es una demostración técnica.
+                  Los pagos en línea todavía no están habilitados.
                 </strong>{' '}
-                La autorización de tarjeta se simula en el navegador y la
-                ficha SPEI utiliza datos generados; no se acredita una conexión
-                operativa con un adquirente bancario ni con STP. No introduzcas
-                tarjetas reales ni realices transferencias usando una ficha
-                generada por esta versión.
+                Tapachula Store ha elegido Conekta para una futura integración,
+                pero no se debe interpretar como un medio de pago activo hasta
+                que el propio checkout muestre una opción habilitada por el
+                servidor. Esta versión no acepta pagos con tarjeta ni
+                transferencias SPEI desde el checkout, y no genera fichas
+                bancarias válidas. No envíes transferencias ni datos de tarjeta
+                por chat.
               </p>
               <p>
-                Antes de abrir la tienda al público, el negocio debe integrar
-                y probar un proveedor real de pagos, verificar el beneficiario
-                bancario y sustituir los flujos de demostración por
-                confirmaciones emitidas por el proveedor.
+                Cuando Conekta esté activado, el sitio mostrará únicamente
+                los métodos habilitados en la cuenta y confirmará el pedido
+                después de recibir la notificación válida del proveedor. Nunca
+                se solicitarán números completos de tarjeta, CVV ni códigos de
+                seguridad en el chat.
               </p>
             </LegalSection>
 

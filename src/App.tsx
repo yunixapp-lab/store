@@ -690,8 +690,8 @@ export default function App() {
     shipping: ShippingInfo
   ): Promise<{ order: OrderRecord | null; redirectUrl?: string; error?: string }> => {
     if (cart.length === 0) return { order: null, error: 'Tu carrito está vacío.' };
-    if (shipping.paymentMethod !== 'stp' && shipping.paymentMethod !== 'conekta_bnpl') {
-      return { order: null, error: 'Selecciona un método de pago disponible.' };
+    if (shipping.paymentMethod !== 'conekta_bnpl') {
+      return { order: null, error: 'El pago en línea requiere que Conekta esté habilitado en esta tienda.' };
     }
     if (shipping.paymentMethod === 'conekta_bnpl' && !shipping.conektaProvider) {
       return { order: null, error: 'Selecciona un proveedor de financiamiento.' };
