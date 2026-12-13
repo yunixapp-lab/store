@@ -291,9 +291,10 @@ export function OperationsPortalView({ session, onSignOut }: {
   };
 
   const uploadTechnicianEvidence = async (order: RepairOrder, evidenceType: string, file?: File) => {
-    if (!file || !order.delivery_assignment_id) return;
+    const assignmentId = order.delivery_assignment_id;
+    if (!file || !assignmentId) return;
     await run(async () => {
-      await uploadDeliveryEvidence(order.delivery_assignment_id, evidenceType, file);
+      await uploadDeliveryEvidence(assignmentId, evidenceType, file);
       setNotice('Fotografía guardada de forma privada.');
     });
   };
