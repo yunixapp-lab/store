@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight, BatteryFull, Check, ChevronRight, CircleHelp,
-  Search, ShieldCheck, Smartphone, Wrench, X,
+  Search, ShoppingBag, ShieldCheck, Smartphone, Wrench, X,
 } from 'lucide-react';
 import { formatMxn } from '../utils/currency';
+import type { CartItem, CatalogCartPart, CatalogCartPartKind } from '../types';
 
 type CategoryKey = 'screens' | 'batteries' | 'backglasses';
 type CatalogModel = { id: string; displayName: string; generation: number; sortOrder: number };
@@ -169,9 +170,14 @@ function VariantCard({
 }
 
 export function LivePartsCatalog({
-  searchTerm, onSearchChange, whatsappNumber,
+  searchTerm, onSearchChange, whatsappNumber, cartItems, onAddToCart, onGoToCart,
 }: {
-  searchTerm: string; onSearchChange: (value: string) => void; whatsappNumber: string;
+  searchTerm: string;
+  onSearchChange: (value: string) => void;
+  whatsappNumber: string;
+  cartItems: CartItem[];
+  onAddToCart: (part: CatalogCartPart) => boolean;
+  onGoToCart: () => void;
 }) {
   const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
   const [modelPartsById, setModelPartsById] = useState<Record<string, ModelParts>>({});
@@ -181,6 +187,7 @@ export function LivePartsCatalog({
   const [detailRetry, setDetailRetry] = useState(0);
   const [activeTab, setActiveTab] = useState<CategoryKey>('screens');
   const [selection, setSelection] = useState<ModalSelection>({});
+  const [cartNotice, setCartNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -224,6 +231,34 @@ export function LivePartsCatalog({
   const phone = whatsappNumber.replace(/\D/g, '');
   const emptyModelParts: ModelParts = { screens: [], batteries: [], backglasses: [] };
   const modelVariants = selectedModel ? (modelPartsById[selectedModel.id] || emptyModelParts) : emptyModelParts;
+  const activeVariants = modelVariants[activeTab];
+  const activeSelectedVariant = activeVariants.find(item => item.id === selection[activeTab]) || activeVariants[0] || null;
+  const activePartKind: CatalogCartPartKind = activeTab === 'screens'
+    ? 'screen' : activeTab === 'batteries' ? 'battery' : 'backglass';
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const activePartInCart = Boolean(activeSelectedVariant && cartItems.some(item =>
+    item.catalogPart?.kind === activePartKind &&
+    item.catalogPart.catalogProductId === activeSelectedVariant.id
+  ));
+  const activePartCanBeAdded = Boolean(activeSelectedVariant && isPubliclyOrderable(activeSelectedVariant));
+  const addActivePartToCart = () => {
+    if (!selectedModel || !activeSelectedVariant || !activePartCanBeAdded || activePartInCart) return;
+    const part: CatalogCartPart = {
+      catalogProductId: activeSelectedVariant.id,
+      kind: activePartKind,
+      deviceModel: selectedModel.displayName,
+      variant: activeSelectedVariant.variant,
+      title: activeSelectedVariant.title,
+      description: activeSelectedVariant.description || '',
+      imageUrl: activeSelectedVariant.imageUrl || '',
+      unitPrice: Number(activeSelectedVariant.salePrice),
+      availableAtSelection: true,
+    };
+    const added = onAddToCart(part);
+    setCartNotice(added
+      ? activeSelectedVariant.title + ' se agregó a tu bolsa.'
+      : 'No se pudo agregar esta pieza. Vuelve a intentarlo.');
+  };
   const selectedScreen = modelVariants.screens.find(item => item.id === selection.screens) || modelVariants.screens[0] || null;
   const selectedBackglass = modelVariants.backglasses.find(item => item.id === selection.backglasses) || modelVariants.backglasses[0] || null;
   const bundleDiscount = catalog?.bundleOffer?.active ? Math.max(0, Number(catalog.bundleOffer.discountMxn) || 0) : 0;
@@ -242,6 +277,7 @@ export function LivePartsCatalog({
   });
 
   const openModel = (model: CatalogModel) => {
+    setCartNotice('');
     setSelectedModel(model);
     setActiveTab('screens');
     setDetailError('');
@@ -379,7 +415,7 @@ export function LivePartsCatalog({
             {!detailLoading && !detailError && <>
             {activeTab==='screens' && <div className="space-y-4">
               <div><h4 className="text-lg font-semibold text-[#25252B]">Pantallas para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Mira la referencia visual de cada alternativa, compara sus características y elige la que necesitas.</p></div>
-              {modelVariants.screens.map(item=><VariantCard key={item.id} item={item} selected={selection.screens===item.id} onSelect={()=>setSelection(current=>({...current,screens:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
+              {modelVariants.screens.map(item=><VariantCard key={item.id} item={item} selected={selection.screens===item.id} onSelect={()=>{setSelection(current=>({...current,screens:item.id}));setCartNotice('');}} phone={whatsappNumber} model={selectedModel.displayName}/>)}
               {!modelVariants.screens.length && <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Las variantes de pantalla para este modelo todavía se están registrando.</p>}
               {selectedScreen && modelVariants.backglasses.length>0 && <div className="rounded-2xl border border-[#E7D5DC] bg-[#FFF9FB] p-4 sm:p-5">
                 <p className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#8A1738]">RECOMENDACIÓN PARA TU REPARACIÓN</p>
@@ -398,7 +434,7 @@ export function LivePartsCatalog({
 
             {activeTab==='batteries' && <div className="space-y-4">
               <div><h4 className="text-lg font-semibold text-[#25252B]">Baterías para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Revisa la imagen y descripción de cada tipo de batería antes de elegir.</p></div>
-              {modelVariants.batteries.map(item=><VariantCard key={item.id} item={item} selected={selection.batteries===item.id} onSelect={()=>setSelection(current=>({...current,batteries:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
+              {modelVariants.batteries.map(item=><VariantCard key={item.id} item={item} selected={selection.batteries===item.id} onSelect={()=>{setSelection(current=>({...current,batteries:item.id}));setCartNotice('');}} phone={whatsappNumber} model={selectedModel.displayName}/>)}
               {!modelVariants.batteries.length && <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Las variantes de batería para este modelo todavía se están registrando.</p>}
             </div>}
 
@@ -407,7 +443,7 @@ export function LivePartsCatalog({
               {modelVariants.backglasses.length>0 ? <div className="grid gap-3 sm:grid-cols-2">
                 {modelVariants.backglasses.map(item=><article key={item.id}
                   data-selected={selection.backglasses===item.id} className={'parts-option-card rounded-2xl border p-3 transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
-                  <button type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))} className="flex min-h-[112px] w-full items-center gap-3 text-left">
+                  <button type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>{setSelection(current=>({...current,backglasses:item.id}));setCartNotice('');}} className="flex min-h-[112px] w-full items-center gap-3 text-left">
                     <span className="flex h-[104px] w-[88px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ECECF0] bg-[#F6F6F8]">
                       {item.imageUrl ? <img src={item.imageUrl} alt={'Tapa trasera color '+item.variant+' para '+selectedModel.displayName} loading="lazy" decoding="async" className="h-full w-full object-contain"/> :
                         <span className="relative h-[82px] w-[42px] rounded-[11px] border-[3px] border-[#A5A5AD] p-1 shadow-sm" style={{backgroundColor:colorSwatch(item.variant)}}>
@@ -425,9 +461,51 @@ export function LivePartsCatalog({
             </>}
           </div>
         </div>
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] bg-white px-5 py-3 sm:px-7">
-          <span className="text-[10px] leading-4 text-[#777780]">Los precios y existencias dependen de la actualización del panel administrativo.</span>
-          <button type="button" onClick={()=>setSelectedModel(null)} className="inline-flex min-h-10 items-center rounded-full bg-[#25252B] px-5 text-xs font-semibold text-white">Cerrar</button>
+        <footer className="border-t border-[#E5E5EA] bg-white px-4 py-4 sm:px-7">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
+              {activeSelectedVariant ? <>
+                <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#8A1738]">
+                  {activePartInCart ? 'PIEZA EN TU BOLSA' : 'PIEZA SELECCIONADA'}
+                </p>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <strong className="text-sm text-[#292930]">{activeSelectedVariant.title}</strong>
+                  <span className="text-sm font-semibold tabular-nums text-[#25252B]">
+                    {itemPrice(activeSelectedVariant)}
+                  </span>
+                </div>
+                <p className="mt-1 text-[10px] leading-4 text-[#777780]">
+                  {activePartCanBeAdded
+                    ? 'La compatibilidad y existencia se confirmarán antes de procesar tu pedido.'
+                    : 'Esta opción no tiene precio y existencia confirmados; no se puede agregar todavía.'}
+                </p>
+              </> : <p className="text-xs leading-5 text-[#777780]">Selecciona una pieza disponible para continuar.</p>}
+              <p role="status" aria-live="polite" className="mt-1 min-h-4 text-[11px] font-medium text-[#16804A]">{cartNotice}</p>
+            </div>
+            <div className="flex flex-col gap-2 sm:min-w-[190px]">
+              <button
+                type="button"
+                disabled={!activePartCanBeAdded || activePartInCart}
+                onClick={addActivePartToCart}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-xs font-semibold text-white transition hover:bg-[#72132E] disabled:cursor-not-allowed disabled:bg-[#D8D0D3] disabled:text-[#696168] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738] focus-visible:ring-offset-2"
+              >
+                {activePartInCart ? 'Ya está en tu bolsa' : 'Agregar a la bolsa'}
+                {!activePartInCart && <ArrowRight className="h-4 w-4"/>}
+              </button>
+              {cartCount > 0 && (
+                <button
+                  type="button"
+                  onClick={()=>{setSelectedModel(null);onGoToCart();}}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[#8A1738] bg-white px-5 text-xs font-semibold text-[#8A1738] hover:bg-[#FCF7F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A1738] focus-visible:ring-offset-2"
+                >
+                  <ShoppingBag className="h-4 w-4"/> Ver bolsa ({cartCount})
+                </button>
+              )}
+              <button type="button" onClick={()=>setSelectedModel(null)} className="inline-flex min-h-9 items-center justify-center rounded-full px-5 text-xs font-semibold text-[#6B6870] hover:bg-[#F5F5F7]">
+                Seguir explorando
+              </button>
+            </div>
+          </div>
         </footer>
       </section>
     </div>}
