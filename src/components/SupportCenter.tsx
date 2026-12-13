@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthSession, OrderRecord } from '../types';
 
 type TicketMessage = { id: string; author_role: string; message: string; created_at: string };
+type RepairSupportOrder = { id: string; order_number: string; device_model: string; service_description: string; total_amount: string | number; status: string; created_at: string };
 type Ticket = {
   id: string; ticket_number: string; category: string; subject: string; customer_message: string;
   status: string; customer_name_snapshot?: string; customer_email_snapshot?: string;
@@ -27,6 +28,7 @@ const field = 'w-full min-h-11 rounded-xl border border-[#D2D2D7] bg-white px-3.
 export function SupportCenter({ session, orders = [], defaultPhone = '' }: { session: AuthSession; orders?: OrderRecord[]; defaultPhone?: string }) {
   const isAdmin = session.role === 'admin';
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [repairOrders, setRepairOrders] = useState<RepairSupportOrder[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [category, setCategory] = useState('technical_service');
   const [orderId, setOrderId] = useState('');
@@ -50,6 +52,7 @@ export function SupportCenter({ session, orders = [], defaultPhone = '' }: { ses
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudieron cargar tus solicitudes.');
       setTickets(Array.isArray(data.tickets) ? data.tickets : []);
+      setRepairOrders(Array.isArray(data.repairOrders) ? data.repairOrders : []);
       setSelectedId((current) => current && data.tickets?.some((ticket: Ticket) => ticket.id === current)
         ? current : (data.tickets?.[0]?.id || ''));
     } catch (err) {
@@ -66,7 +69,7 @@ export function SupportCenter({ session, orders = [], defaultPhone = '' }: { ses
     try {
       const response = await fetch('/api/support/tickets', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category, orderId: orderId || null, subject, message, contactPhone }),
+        body: JSON.stringify({ category, orderId: orderId.startsWith('store:') ? orderId.slice(6) : null, repairOrderId: orderId.startsWith('repair:') ? orderId.slice(7) : null, subject, message, contactPhone }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudo crear el ticket.');
