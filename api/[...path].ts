@@ -571,15 +571,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/storefront/screen-models' && req.method === 'GET') {
-      const result = await pool.query(
-        `SELECT DISTINCT p.device_model
-         FROM store_screen_products p
-         JOIN store_screen_product_listings l ON l.product_id=p.id
-         WHERE p.status='active' AND l.published=true
-           AND EXISTS (SELECT 1 FROM supplier_screen_inventory i WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0)
-         ORDER BY p.device_model ASC`
-      );
-      send(res, 200, { models: result.rows.map((row: any) => row.device_model) });
+      const models = ["iPhone 11","iPhone 11 Pro","iPhone 11 Pro Max","iPhone SE (2.ª generación)","iPhone 12 mini","iPhone 12","iPhone 12 Pro","iPhone 12 Pro Max","iPhone 13 mini","iPhone 13","iPhone 13 Pro","iPhone 13 Pro Max","iPhone SE (3.ª generación)","iPhone 14","iPhone 14 Plus","iPhone 14 Pro","iPhone 14 Pro Max","iPhone 15","iPhone 15 Plus","iPhone 15 Pro","iPhone 15 Pro Max","iPhone 16e","iPhone 16","iPhone 16 Plus","iPhone 16 Pro","iPhone 16 Pro Max","iPhone 17e","iPhone 17","iPhone Air","iPhone 17 Pro","iPhone 17 Pro Max","iPhone 18 Pro","iPhone 18 Pro Max"];
+      send(res, 200, { models });
       return;
     }
 
