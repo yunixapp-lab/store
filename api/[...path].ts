@@ -1306,23 +1306,28 @@ export default async function handler(req: any, res: any): Promise<void> {
       try { customer = await authenticate(req); } catch { fail(res, 503, 'No se pudo validar la sesión.'); return; }
       if (!customer) { fail(res, 401, 'Inicia sesión o crea tu cuenta para asociar esta compra a tu historial.'); return; }
       if (customer.role !== 'customer') { fail(res, 403, 'Solo los clientes pueden crear pedidos.'); return; }
-      const paymentMethod = body.paymentMethod === 'conekta_bnpl' ? 'conekta_bnpl' : '';
-      if (!paymentMethod) { fail(res, 503, 'Los pagos en línea todavía no están habilitados. Conekta debe estar activo antes de registrar un pedido pagado.'); return; }
+
+      const paymentMethod = body.paymentMethod === 'stp' ? 'stp'
+        : body.paymentMethod === 'conekta_bnpl' ? 'conekta_bnpl' : '';
+      if (!paymentMethod) { fail(res, 400, 'Selecciona un método de pago habilitado.'); return; }
       const conektaSettings = paymentMethod === 'conekta_bnpl' ? getConektaSettings() : null;
-      const conektaProvider = paymentMethod === 'conekta_bnpl' ? cleanString(body.conektaProvider, 40) as ConektaBnplProvider : null;
+      const conektaProvider = paymentMethod === 'conekta_bnpl'
+        ? cleanString(body.conektaProvider, 40) as ConektaBnplProvider : null;
       const customerEmailForPayment = customer.email || cleanString(body.customerEmail, 200);
       if (paymentMethod === 'conekta_bnpl' && (!conektaSettings?.enabled || !conektaProvider ||
           !conektaSettings.providers.includes(conektaProvider) ||
           !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmailForPayment))) {
         fail(res, 503, 'El financiamiento de Conekta todavía no está habilitado para esta cuenta.'); return;
       }
+
       const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
       if (!items.length) { fail(res, 400, 'El pedido no contiene productos.'); return; }
-      const submittedIds = items.map((item: any) => cleanString(item?.productId, 120));
+      const submittedIds = items.map((item: any) => cleanString(item?.productId, 160));
       if (submittedIds.some((id: string) => !id) || new Set(submittedIds).size !== submittedIds.length) {
-        fail(res, 400, 'El pedido contiene productos repetidos o identificadores inválidos. Actualiza tu carrito e inténtalo nuevamente.');
+        fail(res, 400, 'El pedido contiene productos repetidos o identificadores inválidos. Actualiza tu bolsa e inténtalo nuevamente.');
         return;
       }
+
       const customerName = cleanString(body.customerName, 160);
       const customerPhone = cleanString(body.customerPhone, 40);
       const shippingAddress = cleanString(body.shippingAddress, 300);
@@ -1335,32 +1340,161 @@ export default async function handler(req: any, res: any): Promise<void> {
           !['express_24h','tapachula_1h'].includes(deliveryMethod)) {
         fail(res, 400, 'Faltan datos válidos de entrega.'); return;
       }
+
       const order = await withTransaction(async (client) => {
         const settingsResult = await client.query(
           `SELECT config FROM store_shipping_settings WHERE id='default' FOR SHARE`
         );
         if (!settingsResult.rowCount) throw new Error('SHIPPING_CONFIG_MISSING');
         const shippingConfig = settingsResult.rows[0].config as Record<string, any>;
-        const ids = [...new Set(items.map((item: any) => cleanString(item.productId,120)).filter(Boolean))];
-        const catalog = await client.query(
-          `SELECT * FROM store_catalog_products WHERE product_id=ANY($1::text[]) AND published=true FOR UPDATE`, [ids]
-        );
-        const byId = new Map<string, any>();
-        for (const row of catalog.rows) byId.set(row.product_id, row);
+        const legacyIds = items
+          .filter((item: any) => !isPlainObject(item?.catalogPart))
+          .map((item: any) => cleanString(item.productId, 160));
+        const legacyCatalog = legacyIds.length ? await client.query(
+          `SELECT * FROM store_catalog_products
+           WHERE product_id=ANY($1::text[]) AND published=true
+           FOR UPDATE`, [legacyIds]
+        ) : { rows: [] as any[] };
+        const legacyById = new Map<string, any>();
+        for (const row of legacyCatalog.rows) legacyById.set(row.product_id, row);
+
         const prepared: any[] = [];
-        let subtotal = 0, repairTotal = 0;
+        let subtotal = 0;
+        let repairTotal = 0;
         for (const item of items) {
-          const product = byId.get(cleanString(item.productId,120));
           const quantity = Number(item.quantity);
-          if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) throw new Error('PRODUCT_UNAVAILABLE');
-          if (product.screen_product_id && (!product.supplier_inventory_id || !product.supplier_user_id)) throw new Error('SCREEN_SUPPLIER_SELECTION_REQUIRED');
-          if (Number(product.stock) < quantity) throw new Error('INSUFFICIENT_STOCK:' + product.name);
-          const repairUnitPrice = item.withRepair === true ? Number(product.repair_unit_price) : 0;
-          const lineTotal = (Number(product.unit_price) + repairUnitPrice) * quantity;
-          subtotal += Number(product.unit_price) * quantity;
+          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+            throw new Error('PRODUCT_UNAVAILABLE');
+          }
+
+          let product: any;
+          let inventoryKind: 'screen' | 'battery' | 'backglass' | 'legacy';
+          if (isPlainObject(item.catalogPart)) {
+            const catalogPart = item.catalogPart;
+            const kind = cleanString(catalogPart.kind, 20);
+            const catalogProductId = cleanString(catalogPart.catalogProductId, 64);
+            const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+            if (!uuidPattern.test(catalogProductId) ||
+                !['screen','battery','backglass'].includes(kind) ||
+                cleanString(item.productId, 160) !== 'catalog-part:' + kind + ':' + catalogProductId) {
+              throw new Error('PRODUCT_UNAVAILABLE');
+            }
+
+            if (kind === 'screen') {
+              const result = await client.query(
+                `SELECT p.id AS screen_product_id,p.device_model,p.screen_type,
+                        COALESCE(NULLIF(l.store_title,''),'Pantalla ' ||
+                          CASE p.screen_type WHEN 'soft_oled' THEN 'Soft OLED'
+                            WHEN 'remanufactured' THEN 'Remanufacturada'
+                            WHEN 'incell' THEN 'Incell' ELSE 'OLED' END || ' para ' || p.device_model) AS product_name,
+                        'Pantalla OLED'::text AS category,l.sale_price AS unit_price,
+                        i.id AS supplier_inventory_id,i.supplier_user_id,i.supplier_cost AS supplier_unit_cost,
+                        i.quantity AS available_quantity
+                 FROM store_screen_products p
+                 JOIN store_screen_product_listings l ON l.product_id=p.id
+                 JOIN supplier_screen_inventory i ON i.store_product_id=p.id
+                 JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true AND su.role='supplier'
+                 WHERE p.id=$1 AND p.status<>'archived' AND l.published=true AND l.sale_price>0
+                   AND i.is_active=true AND i.quantity >= $2
+                 ORDER BY i.supplier_cost ASC,i.updated_at ASC
+                 FOR UPDATE OF i SKIP LOCKED
+                 LIMIT 1`,
+                [catalogProductId,quantity]
+              );
+              if (!result.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
+              product = result.rows[0];
+              inventoryKind = 'screen';
+            } else if (kind === 'battery') {
+              const result = await client.query(
+                `SELECT p.id AS battery_product_id,p.device_model,p.battery_type,
+                        COALESCE(NULLIF(l.store_title,''),'Batería ' ||
+                          CASE p.battery_type WHEN 'original_new' THEN 'Original nueva'
+                            WHEN 'remanufactured' THEN 'Remanufacturada' ELSE 'Genérica' END || ' para ' || p.device_model) AS product_name,
+                        'Batería'::text AS category,l.sale_price AS unit_price,
+                        i.id AS battery_supplier_inventory_id,i.supplier_user_id,i.supplier_cost AS supplier_unit_cost,
+                        i.quantity AS available_quantity
+                 FROM store_battery_products p
+                 JOIN store_battery_product_listings l ON l.product_id=p.id
+                 JOIN supplier_battery_inventory i ON i.battery_product_id=p.id
+                 JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true AND su.role='supplier'
+                 WHERE p.id=$1 AND p.status<>'archived' AND l.published=true AND l.sale_price>0
+                   AND i.is_active=true AND i.quantity >= $2
+                 ORDER BY i.supplier_cost ASC,i.updated_at ASC
+                 FOR UPDATE OF i SKIP LOCKED
+                 LIMIT 1`,
+                [catalogProductId,quantity]
+              );
+              if (!result.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
+              product = result.rows[0];
+              inventoryKind = 'battery';
+            } else {
+              const result = await client.query(
+                `SELECT p.id AS backglass_product_id,p.device_model,p.color_name,
+                        COALESCE(NULLIF(l.store_title,''),'Tapa trasera ' || p.color_name || ' para ' || p.device_model) AS product_name,
+                        'Tapa trasera'::text AS category,l.sale_price AS unit_price,
+                        i.id AS backglass_supplier_inventory_id,i.supplier_user_id,i.supplier_cost AS supplier_unit_cost,
+                        i.quantity AS available_quantity
+                 FROM store_backglass_products p
+                 JOIN store_backglass_product_listings l ON l.product_id=p.id
+                 JOIN supplier_backglass_inventory i ON i.backglass_product_id=p.id
+                 JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true AND su.role='supplier'
+                 WHERE p.id=$1 AND p.status<>'archived' AND l.published=true AND l.sale_price>0
+                   AND i.is_active=true AND i.quantity >= $2
+                 ORDER BY i.supplier_cost ASC,i.updated_at ASC
+                 FOR UPDATE OF i SKIP LOCKED
+                 LIMIT 1`,
+                [catalogProductId,quantity]
+              );
+              if (!result.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
+              product = result.rows[0];
+              inventoryKind = 'backglass';
+            }
+            product.product_id = 'catalog-' + kind + '-' + catalogProductId;
+            product.stock = Number(product.available_quantity);
+            product.repair_unit_price = 0;
+          } else {
+            product = legacyById.get(cleanString(item.productId,160));
+            if (!product || Number(product.stock) < quantity) {
+              throw new Error('PRODUCT_UNAVAILABLE');
+            }
+            if (product.screen_product_id && (!product.supplier_inventory_id || !product.supplier_user_id)) {
+              throw new Error('SCREEN_SUPPLIER_SELECTION_REQUIRED');
+            }
+            inventoryKind = 'legacy';
+          }
+
+          const unitPrice = Number(product.unit_price);
+          if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new Error('PRODUCT_UNAVAILABLE');
+          let repairUnitPrice = 0;
+          if (item.withRepair === true) {
+            if (inventoryKind === 'legacy') {
+              repairUnitPrice = Number(product.repair_unit_price || 0);
+            } else {
+              const serviceCategory = inventoryKind === 'screen' ? 'screen_installation'
+                : inventoryKind === 'battery' ? 'battery_installation' : 'backglass_installation';
+              const variant = inventoryKind === 'screen' ? product.screen_type
+                : inventoryKind === 'battery' ? product.battery_type : product.color_name;
+              const service = await client.query(
+                `SELECT price FROM store_service_prices
+                 WHERE category=$1 AND is_active=true
+                   AND (device_model=$2 OR device_model='')
+                   AND (variant=$3 OR variant='')
+                 ORDER BY (device_model=$2) DESC,(variant=$3) DESC,updated_at DESC
+                 LIMIT 1`,
+                [serviceCategory,product.device_model,variant]
+              );
+              if (!service.rowCount || Number(service.rows[0].price) <= 0) {
+                throw new Error('REPAIR_PRICE_UNAVAILABLE');
+              }
+              repairUnitPrice = Number(service.rows[0].price);
+            }
+          }
+          const lineTotal = Number(((unitPrice + repairUnitPrice) * quantity).toFixed(2));
+          subtotal += unitPrice * quantity;
           repairTotal += repairUnitPrice * quantity;
-          prepared.push({ product, quantity, repairUnitPrice, lineTotal });
+          prepared.push({ product, quantity, repairUnitPrice, lineTotal, inventoryKind });
         }
+
         const merchandiseSubtotal = Number((subtotal + repairTotal).toFixed(2));
         const hasStandardMerchandise = prepared.some((line: any) => line.repairUnitPrice <= 0);
         const hasRepairService = prepared.some((line: any) => line.repairUnitPrice > 0);
@@ -1404,46 +1538,79 @@ export default async function handler(req: any, res: any): Promise<void> {
         const inserted = await client.query(
           `INSERT INTO store_orders(order_number,customer_user_id,customer_name,customer_phone,customer_email,shipping_address,shipping_city,shipping_postal_code,delivery_label,shipping_cost,subtotal,repair_total,total_amount,payment_method)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id,order_number,created_at,total_amount,payment_status`,
-          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? (cleanString(body.customerEmail,200) || null),shippingAddress,shippingCity,postalCode,serverDeliveryLabel,shippingCost,subtotal,repairTotal,total,paymentMethod]
+          [orderNumber,customer.id,customerName,customerPhone,customer.email,shippingAddress,shippingCity,postalCode,serverDeliveryLabel,shippingCost,subtotal,repairTotal,total,paymentMethod]
         );
         const row = inserted.rows[0];
         for (const line of prepared) {
           const p = line.product;
           await client.query(
-            `INSERT INTO store_order_lines(order_id,product_id,product_name,category,quantity,unit_price,repair_unit_price,supplier_user_id,supplier_inventory_id,supplier_unit_cost,screen_product_id,line_total)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-            [row.id,p.product_id,p.name,p.category,line.quantity,p.unit_price,line.repairUnitPrice,p.supplier_user_id,p.supplier_inventory_id,p.supplier_unit_cost,p.screen_product_id,line.lineTotal]
+            `INSERT INTO store_order_lines(
+               order_id,product_id,product_name,category,quantity,unit_price,repair_unit_price,
+               supplier_user_id,supplier_inventory_id,supplier_unit_cost,line_total,
+               screen_product_id,battery_product_id,backglass_product_id,
+               battery_supplier_inventory_id,backglass_supplier_inventory_id
+             ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+            [row.id,p.product_id,p.product_name || p.name,p.category,line.quantity,p.unit_price,line.repairUnitPrice,
+              p.supplier_user_id || null,p.supplier_inventory_id || null,Number(p.supplier_unit_cost || 0),line.lineTotal,
+              p.screen_product_id || p.screen_product_id === null ? p.screen_product_id : null,
+              p.battery_product_id || null,p.backglass_product_id || null,
+              p.battery_supplier_inventory_id || null,p.backglass_supplier_inventory_id || null]
           );
-          await client.query('UPDATE store_catalog_products SET stock=stock-$2,updated_at=now() WHERE product_id=$1',[p.product_id,line.quantity]);
+
+          let stockUpdate;
+          if (line.inventoryKind === 'screen') {
+            stockUpdate = await client.query(
+              `UPDATE supplier_screen_inventory SET quantity=quantity-$2,updated_at=now()
+               WHERE id=$1 AND quantity >= $2`,[p.supplier_inventory_id,line.quantity]);
+          } else if (line.inventoryKind === 'battery') {
+            stockUpdate = await client.query(
+              `UPDATE supplier_battery_inventory SET quantity=quantity-$2,updated_at=now()
+               WHERE id=$1 AND quantity >= $2`,[p.battery_supplier_inventory_id,line.quantity]);
+          } else if (line.inventoryKind === 'backglass') {
+            stockUpdate = await client.query(
+              `UPDATE supplier_backglass_inventory SET quantity=quantity-$2,updated_at=now()
+               WHERE id=$1 AND quantity >= $2`,[p.backglass_supplier_inventory_id,line.quantity]);
+          } else {
+            stockUpdate = await client.query(
+              `UPDATE store_catalog_products SET stock=stock-$2,updated_at=now()
+               WHERE product_id=$1 AND stock >= $2`,[p.product_id,line.quantity]);
+          }
+          if (!stockUpdate.rowCount) throw new Error('PRODUCT_UNAVAILABLE');
         }
-        return { id: row.order_number, recordId: row.id, summary: prepared.map((line:any)=>line.product.name + (line.quantity>1?' (x'+line.quantity+')':'')).join(' + '),
-          status:'Pendiente de pago',dateLabel:'Pedido registrado · Pago pendiente de confirmación',createdAt:new Date(row.created_at).getTime(),
-          total:Number(row.total_amount),shippingCity,deliveryLabel:serverDeliveryLabel,shippingCost,repairTotal:Number(repairTotal),
-          repairPickupReturn: repairPickupReturnSelected ? { fullName:customerName,phone:customerPhone,address:shippingAddress,city:shippingCity,postalCode,feeMxn:repairPickupReturnFee,status:'requested' } : undefined,
-          paymentMethod:paymentMethod,items:prepared.map((line:any)=>({
-            productId:line.product.product_id,name:line.product.name,quantity:line.quantity,unitPrice:Number(line.product.unit_price),
+        return {
+          id:row.order_number,recordId:row.id,
+          summary:prepared.map((line:any)=>line.product.product_name || line.product.name || line.product.product_id).join(' + '),
+          status:'Pendiente de pago',dateLabel:'Pedido registrado · Transferencia pendiente de verificación',
+          createdAt:new Date(row.created_at).getTime(),total:Number(row.total_amount),
+          shippingCity,deliveryLabel:serverDeliveryLabel,shippingCost,repairTotal:Number(repairTotal),
+          repairPickupReturn:repairPickupReturnSelected ? {
+            fullName:customerName,phone:customerPhone,address:shippingAddress,city:shippingCity,
+            postalCode,feeMxn:repairPickupReturnFee,status:'requested'
+          } : undefined,
+          paymentMethod,items:prepared.map((line:any)=>({
+            productId:line.product.product_id,
+            name:line.product.product_name || line.product.name || 'Refacción',
+            quantity:line.quantity,unitPrice:Number(line.product.unit_price),
             withRepair:line.repairUnitPrice>0,repairUnitPrice:line.repairUnitPrice,
-            screenInventoryId:line.product.supplier_inventory_id || undefined
-          })) };
+            screenProductId:line.product.screen_product_id || undefined,
+            screenInventoryId:line.product.supplier_inventory_id || undefined,
+          }))
+        };
       });
+
       let redirectUrl: string | undefined;
       if (paymentMethod === 'conekta_bnpl' && conektaProvider && conektaSettings) {
         try {
           const external = await createConektaBnplOrder({
-            order,
-            provider: conektaProvider,
-            customerEmail: customerEmailForPayment,
-            customerPhone,
-            shippingAddress,
-            shippingCity,
-            postalCode,
+            order,provider:conektaProvider,customerEmail:customerEmailForPayment,
+            customerPhone,shippingAddress,shippingCity,postalCode,
           });
           await pool.query(
             `UPDATE store_orders
              SET conekta_order_id=$2,conekta_provider=$3,conekta_livemode=$4,
                  conekta_checkout_created_at=now(),payment_reference=$2,updated_at=now()
              WHERE id=$1 AND payment_status='pending'`,
-            [order.recordId, external.externalOrderId, conektaProvider, external.livemode]
+            [order.recordId,external.externalOrderId,conektaProvider,external.livemode]
           );
           redirectUrl = external.redirectUrl;
         } catch (error) {
@@ -1459,8 +1626,23 @@ export default async function handler(req: any, res: any): Promise<void> {
               await client.query(
                 `UPDATE store_catalog_products p
                  SET stock=p.stock+l.quantity,updated_at=now()
-                 FROM store_order_lines l
-                 WHERE l.order_id=$1 AND l.product_id=p.product_id`,
+                 FROM store_order_lines l WHERE l.order_id=$1 AND l.product_id=p.product_id
+                   AND l.screen_product_id IS NULL AND l.battery_product_id IS NULL AND l.backglass_product_id IS NULL`,
+                [order.recordId]
+              );
+              await client.query(
+                `UPDATE supplier_screen_inventory i SET quantity=i.quantity+l.quantity,updated_at=now()
+                 FROM store_order_lines l WHERE l.order_id=$1 AND l.supplier_inventory_id=i.id AND l.screen_product_id IS NOT NULL`,
+                [order.recordId]
+              );
+              await client.query(
+                `UPDATE supplier_battery_inventory i SET quantity=i.quantity+l.quantity,updated_at=now()
+                 FROM store_order_lines l WHERE l.order_id=$1 AND l.battery_supplier_inventory_id=i.id`,
+                [order.recordId]
+              );
+              await client.query(
+                `UPDATE supplier_backglass_inventory i SET quantity=i.quantity+l.quantity,updated_at=now()
+                 FROM store_order_lines l WHERE l.order_id=$1 AND l.backglass_supplier_inventory_id=i.id`,
                 [order.recordId]
               );
               await client.query(
@@ -1469,16 +1651,14 @@ export default async function handler(req: any, res: any): Promise<void> {
                 [order.recordId]
               );
             });
-            fail(res, 502, 'Conekta no pudo iniciar la solicitud de financiamiento. No se confirmó ningún cobro; elige otra forma de pago.');
+            fail(res,502,'Conekta no pudo iniciar la solicitud de financiamiento. No se confirmó ningún cobro; el inventario reservado se liberó.');
             return;
           }
-          // Network errors and 5xx responses are ambiguous: the order may already exist at Conekta.
-          // Keep the local order pending; a signed webhook can reconcile it through metadata.
-          fail(res, 502, 'No pudimos confirmar la respuesta de Conekta. Tu pedido quedó pendiente de conciliación; no intentes pagar de nuevo todavía.');
+          fail(res,502,'No pudimos confirmar la respuesta de Conekta. Tu pedido quedó pendiente de conciliación; no intentes pagar de nuevo todavía.');
           return;
         }
       }
-      send(res, 201, { order, ...(redirectUrl ? { redirectUrl } : {}) });
+      send(res,201,{order,...(redirectUrl?{redirectUrl}:{})});
       return;
     }
 
