@@ -115,6 +115,13 @@ export function SupportCenter({ session, orders = [], defaultPhone = '' }: { ses
   };
 
   const dateLabel = (value: string) => new Date(value).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+  useEffect(() => {
+    if (selected) {
+      setStatus(selected.status);
+      setResolution(selected.resolution_summary || '');
+    }
+  }, [selected?.id, selected?.status, selected?.resolution_summary]);
+
   const relatedOrders = useMemo(() => orders.filter((order) => Boolean(order.id)), [orders]);
 
   return (
@@ -200,6 +207,7 @@ export function SupportCenter({ session, orders = [], defaultPhone = '' }: { ses
               <p><strong>Cliente:</strong> {selected.customer_name_snapshot} · {selected.customer_email_snapshot} · {selected.customer_phone_snapshot || 'Sin teléfono'}</p>
               {selected.order_snapshot && <p className="mt-1"><strong>Pedido:</strong> {selected.order_snapshot.orderNumber} · Total {new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(selected.order_snapshot.total || 0))} · Entrega {new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(selected.order_snapshot.shippingCost || 0))} · {selected.order_snapshot.status}</p>}
             </div>}
+            {selected.resolution_summary && <div className="mt-3 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3"><p className="text-[10px] font-bold uppercase text-[#174A7A]">Resumen de atención</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#333740]">{selected.resolution_summary}</p></div>}
             <div className="mt-4 max-h-[360px] space-y-3 overflow-y-auto">
               <div className="rounded-xl bg-[#F5F5F7] p-3"><p className="text-[10px] font-bold uppercase text-[#777982]">Mensaje inicial · {dateLabel(selected.created_at)}</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#333740]">{selected.customer_message}</p></div>
               {(selected.messages || []).map((entry) => <div key={entry.id} className={`rounded-xl p-3 ${entry.author_role === 'admin' ? 'bg-[#EDF5FF]' : 'bg-[#F5F5F7]'}`}><p className="text-[10px] font-bold uppercase text-[#777982]">{entry.author_role === 'admin' ? 'Tapachula Store' : 'Cliente'} · {dateLabel(entry.created_at)}</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#333740]">{entry.message}</p></div>)}
