@@ -56,6 +56,7 @@ import {
 } from '../utils/shipping';
 import { generateUniqueProductSlug, getProductSlug } from '../utils/slug';
 import { ProductImage } from './ProductImage';
+import { StoreOrderReviewPanel } from './StoreOrderReviewPanel';
 
 interface AdminViewProps {
   session: AuthSession;
@@ -886,6 +887,7 @@ export function AdminView({
 
   return (
     <div className="flex flex-col gap-8 pb-10">
+      <StoreOrderReviewPanel session={session} />
       {/* Verified Admin Role & Permissions Header */}
       <section
         aria-label="Sesión y permisos de administrador"
