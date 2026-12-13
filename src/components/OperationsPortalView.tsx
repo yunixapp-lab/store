@@ -3,6 +3,7 @@ import { AuthSession } from '../types';
 import { AccountHistoryPanel } from './AccountHistoryPanel';
 import { BackglassInventoryPanel } from './BackglassInventoryPanel';
 import { StorePricingPanel } from './StorePricingPanel';
+import { StoreOrderReviewPanel } from './StoreOrderReviewPanel';
 import { SupportCenter } from './SupportCenter';
 import { DeliveryEvidenceGallery } from './DeliveryEvidenceGallery';
 import { uploadDeliveryEvidence } from '../utils/deliveryEvidence';
@@ -599,6 +600,7 @@ export function OperationsPortalView({ session, onSignOut }: {
       {notice && <div role="status" className="rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] px-4 py-3 text-sm text-[#174A7A]">{notice}</div>}
 
       {session.role === 'admin' && <StorePricingPanel />}
+      {session.role === 'admin' && <StoreOrderReviewPanel session={session} />}
       {session.role === 'admin' && <SupportCenter session={session} />}
             <AccountHistoryPanel session={session} admin={session.role === 'admin'} />
       {(session.role === 'admin' || session.role === 'supplier') && (
