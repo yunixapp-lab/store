@@ -7,6 +7,7 @@ type HistoryEntry = {
   verification_type: string;
 };
 type HistoryData = {
+  byModel?: Array<{ model: string; total_units: number; weekly_units: number; monthly_units: number }>;
   accounts?: Array<{ id: string; full_name: string; email: string; role: string }>;
   summary: {
     total_records: number; total_amount: string | number;
@@ -93,6 +94,17 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
             <div className="rounded-xl bg-[#F5F5F7] p-3"><p className="text-xs text-[#6E6E73]">Registros totales</p><p className="mt-1 text-lg font-semibold text-[#1D1D1F]">{summary.total_records}</p><p className="text-xs text-[#6E6E73]">Historial acumulado</p></div>
             <div className="rounded-xl bg-[#F5F5F7] p-3"><p className="text-xs text-[#6E6E73]">{admin ? 'Importe registrado' : session.role === 'supplier' ? 'Piezas vendidas' : 'Actividad registrada'}</p><p className="mt-1 text-lg font-semibold text-[#1D1D1F]">{admin ? money(summary.total_amount) : session.role === 'supplier' ? summary.parts_sold : session.role === 'technician' ? summary.repairs : summary.purchases + summary.repairs}</p><p className="text-xs text-[#6E6E73]">{admin ? 'MXN · suma global' : session.role === 'supplier' ? 'Unidades verificadas' : session.role === 'technician' ? 'Servicios registrados' : 'Compras y reparaciones'}</p></div>
           </div>
+          {(session.role === 'supplier' || (admin && roleFilter === 'supplier')) && (data.byModel || []).length > 0 && (
+            <div className="mt-5">
+              <h3 className="mb-3 text-sm font-semibold text-[#303038]">Piezas vendidas por modelo</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[440px] text-left text-sm">
+                  <thead><tr className="border-b border-[#E5E5EA] text-xs text-[#6E6E73]"><th className="py-2 pr-3 font-medium">Modelo / pieza</th><th className="py-2 px-2 text-right font-medium">Total</th><th className="py-2 px-2 text-right font-medium">7 días</th><th className="py-2 pl-2 text-right font-medium">Este mes</th></tr></thead>
+                  <tbody>{data.byModel.map(item => <tr key={item.model} className="border-b border-[#F0F0F2] last:border-0"><td className="py-3 pr-3 font-medium text-[#1D1D1F]">{item.model}</td><td className="py-3 px-2 text-right tabular-nums">{item.total_units}</td><td className="py-3 px-2 text-right tabular-nums">{item.weekly_units}</td><td className="py-3 pl-2 text-right tabular-nums">{item.monthly_units}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="mt-5">
             <h3 className="mb-3 text-sm font-semibold text-[#303038]">Movimientos recientes</h3>
             {data.entries.length === 0 ? <p className="rounded-xl bg-[#F5F5F7] px-4 py-5 text-sm text-[#6E6E73]">Todavía no existen movimientos verificados para este historial.</p> : (
