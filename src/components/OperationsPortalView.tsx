@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AuthSession } from '../types';
 import { AccountHistoryPanel } from './AccountHistoryPanel';
-import { APPLE_REPAIR_MODELS } from '../data/appleRepairModels';
 
 type StaffMember = {
   id: string; email: string; full_name: string; phone?: string;
@@ -44,6 +43,7 @@ type StoreListingDraft = { storeTitle: string; salesDescription: string; imageUr
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
   obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[];
+  appleModels?: { id: string; display_name: string; sort_order: number }[];
 };
 
 const field = 'w-full min-h-11 rounded-xl border border-[#D2D2D7] bg-white px-3.5 text-sm text-[#1D1D1F] outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/15';
@@ -318,7 +318,7 @@ export function OperationsPortalView({ session, onSignOut }: {
         salePrice: String(item.sale_price || ''),
         published: Boolean(item.published),
       };
-      await request('/api/admin/screen-inventory/' + item.id + '/listing', 'POST', {
+      await request('/api/admin/screen-products/' + item.store_product_id + '/listing', 'POST', {
         ...draft,
         salePrice: Number(draft.salePrice || 0),
       });
@@ -368,9 +368,9 @@ export function OperationsPortalView({ session, onSignOut }: {
           <section className={card}>
             <div className="mb-4">
               <h2 className="text-lg font-semibold text-[#1D1D1F]">Catálogo maestro de modelos Apple</h2>
-              <p className="text-sm text-[#6E6E73]">Modelos habilitados para registrar inventario. El cliente verá el mismo catálogo; disponibilidad y precios dependen de las publicaciones activas.</p>
+              <p className="text-sm text-[#6E6E73]">Catálogo permanente consultado desde Neon. Los modelos existen aunque ningún proveedor tenga existencias; el cliente consulta este mismo catálogo.</p>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                {APPLE_REPAIR_MODELS.map(model => {
+                {(workspace?.appleModels || []).map(({ display_name: model }) => {
                   const offers = (workspace?.screenInventory || []).filter(item => item.device_model === model);
                   const published = offers.some(item => item.published && item.quantity > 0 && item.is_active !== false);
                   return <div key={model} className="rounded-lg border border-[#E5E5EA] px-3 py-2">
@@ -706,7 +706,7 @@ export function OperationsPortalView({ session, onSignOut }: {
           </div>
           <form onSubmit={createSupplierScreenInventory} className="grid gap-3 md:grid-cols-2">
             <label className={label}>Modelo compatible
-              <select name="deviceModel" className={field} required defaultValue=""><option value="" disabled>Selecciona el modelo</option>{APPLE_REPAIR_MODELS.map(model => <option key={model} value={model}>{model}</option>)}</select>
+              <select name="deviceModel" className={field} required defaultValue=""><option value="" disabled>Selecciona el modelo</option>{(workspace?.appleModels || []).map(model => <option key={model.id} value={model.display_name}>{model.display_name}</option>)}</select>
             </label>
             <label className={label}>Tipo de pantalla
               <select name="screenType" className={field} required defaultValue="incell">
