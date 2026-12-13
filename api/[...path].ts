@@ -1047,7 +1047,17 @@ export default async function handler(req: any, res: any): Promise<void> {
             `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
           ),
           pool.query(
-            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.technician_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,sp.business_name AS supplier_name,COALESCE(pr.status,'not_requested') AS part_status,COALESCE(pr.assigned_amount,0) AS supplier_amount,(r.total_amount-r.technician_amount-COALESCE(pr.assigned_amount,0)) AS gross_margin FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id LEFT JOIN app_users t ON t.id=r.assigned_technician_id LEFT JOIN part_requests pr ON pr.repair_order_id=r.id LEFT JOIN supplier_profiles sp ON sp.user_id=pr.supplier_user_id ORDER BY r.created_at DESC LIMIT 100`
+            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.technician_amount,r.delivery_driver_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,
+                    pr.supplier_name,COALESCE(pr.part_status,'not_requested') AS part_status,COALESCE(pr.supplier_cost,0) AS supplier_amount,
+                    (r.parts_amount=0 OR COALESCE(pr.request_count,0)>0) AS supplier_cost_recorded,
+                    CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0) END AS gross_margin,
+                    CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0)-r.technician_amount-r.delivery_driver_amount END AS net_margin
+             FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id
+             LEFT JOIN app_users t ON t.id=r.assigned_technician_id
+             LEFT JOIN LATERAL (SELECT COALESCE(sum(p.assigned_amount),0) AS supplier_cost,count(*)::int AS request_count,
+                      string_agg(DISTINCT sp.business_name,', ') AS supplier_name,string_agg(DISTINCT p.status,', ') AS part_status
+               FROM part_requests p LEFT JOIN supplier_profiles sp ON sp.user_id=p.supplier_user_id WHERE p.repair_order_id=r.id) pr ON true
+             ORDER BY r.created_at DESC LIMIT 100`,
           ),
           pool.query(
             `SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name,COALESCE(pr.status,'') AS part_status FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN part_requests pr ON pr.id=o.part_request_id ORDER BY o.created_at DESC LIMIT 100`
@@ -1355,13 +1365,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
       const technicianId = cleanString(body.technicianId, 80);
       const technicianAmount = amount(body.technicianAmount);
+      const deliveryDriverAmount = amount(body.deliveryDriverAmount ?? 0);
       const supplierId = cleanString(body.supplierId, 80) || null;
       const supplierAmount = amount(body.supplierAmount ?? 0);
       const partDescription = cleanString(body.partDescription, 300);
-      if (!technicianId || technicianAmount === null || technicianAmount <= 0 ||
+      if (!technicianId || technicianAmount === null || technicianAmount <= 0 || deliveryDriverAmount === null ||
           supplierAmount === null || (supplierId && (supplierAmount <= 0 || !partDescription))) {
-        fail(res, 400, 'Selecciona técnico, define un pago mayor que cero y completa el importe y la descripción de la pieza cuando asignes proveedor.');
+        fail(res, 400, 'Selecciona técnico, define su pago y registra importes válidos para proveedor y entrega.');
         return;
+      }
       }
       const result = await withTransaction(async (client) => {
         const locked = await client.query(`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE`, [assignOrderMatch[1]]);
@@ -1397,10 +1409,10 @@ export default async function handler(req: any, res: any): Promise<void> {
           [order.id, hashCode(customerCode), technicianId, user.id]
         );
         await client.query(
-          `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,status='assigned',updated_at=now() WHERE id=$1`,
-          [order.id, technicianId, supplierId, technicianAmount]
+          `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,delivery_driver_amount=$5,status='assigned',updated_at=now() WHERE id=$1`,
+          [order.id, technicianId, supplierId, technicianAmount, deliveryDriverAmount]
         );
-        await event(client, order.id, user, 'repair_order_assigned', { technicianAssigned: true, supplierAssigned: Boolean(supplierId), partRequestId });
+        await event(client, order.id, user, 'repair_order_assigned', { technicianAssigned: true, supplierAssigned: Boolean(supplierId), technicianAmount, supplierAmount: supplierId ? supplierAmount : 0, deliveryDriverAmount, partRequestId });
         await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
         return { customerCode, orderNumber: order.order_number };
       });
