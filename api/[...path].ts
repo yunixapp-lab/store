@@ -625,10 +625,18 @@ export default async function handler(req: any, res: any): Promise<void> {
           FROM account_history_entries h LEFT JOIN app_users u ON u.id=h.subject_user_id
           ${where} ORDER BY h.occurred_at DESC LIMIT 200`, [...values,isAdminRoute])
       ]);
+      const byModel = await pool.query(
+        `SELECT h.item_label AS model,COALESCE(sum(h.quantity),0)::int AS total_units,
+          COALESCE(sum(h.quantity) FILTER (WHERE h.occurred_at>=now()-interval '7 days'),0)::int AS weekly_units,
+          COALESCE(sum(h.quantity) FILTER (WHERE h.occurred_at>=date_trunc('month',now())),0)::int AS monthly_units
+         FROM account_history_entries h ${where ? where + " AND h.history_type='part_sale'" : "WHERE h.history_type='part_sale'"}
+         GROUP BY h.item_label ORDER BY total_units DESC LIMIT 100`,
+        values
+      );
       const accounts = isAdminRoute ? await pool.query(
         `SELECT id,full_name,email,role FROM app_users WHERE role IN ('customer','technician','supplier') ORDER BY role,full_name LIMIT 1000`
       ) : { rows: [] };
-      send(res, 200, { summary: summary.rows[0], entries: entries.rows, accounts: accounts.rows, scope: isAdminRoute ? 'admin' : 'self' });
+      send(res, 200, { summary: summary.rows[0], entries: entries.rows, byModel: byModel.rows, accounts: accounts.rows, scope: isAdminRoute ? 'admin' : 'self' });
       return;
     }
 
