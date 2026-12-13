@@ -5,6 +5,26 @@ const MACSTORE_IMAGE_BASE =
   'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_';
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
+const SPECIAL_MODEL_IMAGES: Record<string, { url: string; contentType: string }> = {
+  '16e': {
+    url: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_16e.png',
+    contentType: 'image/png',
+  },
+  '17e': {
+    url: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_17e.png',
+    contentType: 'image/png',
+  },
+  air: {
+    url: 'https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/all-products/iPhone/iPhone_air.png',
+    contentType: 'image/png',
+  },
+  // The SE (2nd and 3rd generation) share the same exterior design.
+  se: {
+    url: 'https://azure-cdn.macstoreonline.com.mx/macstorecontent/sku/iphone550_FZ.jpg',
+    contentType: 'image/jpeg',
+  },
+};
+
 export class MacStoreImageError extends Error {
   constructor(
     message: string,
@@ -18,20 +38,25 @@ export class MacStoreImageError extends Error {
 export interface MacStoreImage {
   body: Buffer;
   etag: string;
+  contentType: string;
 }
 
 export async function fetchMacStoreIphoneImage(model: string): Promise<MacStoreImage> {
-  if (!/^1[1-8]$/.test(model)) {
+  const special = SPECIAL_MODEL_IMAGES[model];
+  const isNumberedModel = /^1[1-8]$/.test(model);
+  if (!special && !isNumberedModel) {
     throw new MacStoreImageError('Modelo no disponible.', 404);
   }
 
+  const sourceUrl = special?.url ?? `${MACSTORE_IMAGE_BASE}${model}.webp`;
+  const expectedContentType = special?.contentType ?? 'image/webp';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
 
   try {
-    const upstream = await fetch(`${MACSTORE_IMAGE_BASE}${model}.webp`, {
+    const upstream = await fetch(sourceUrl, {
       method: 'GET',
-      headers: { Accept: 'image/webp' },
+      headers: { Accept: expectedContentType },
       signal: controller.signal,
       redirect: 'follow',
     });
@@ -47,7 +72,7 @@ export async function fetchMacStoreIphoneImage(model: string): Promise<MacStoreI
       .split(';', 1)[0]
       .trim()
       .toLowerCase();
-    if (contentType !== 'image/webp') {
+    if (contentType !== expectedContentType) {
       throw new MacStoreImageError('El proveedor devolvió un formato de imagen no esperado.', 502);
     }
 
@@ -81,7 +106,7 @@ export async function fetchMacStoreIphoneImage(model: string): Promise<MacStoreI
 
     const body = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)), totalBytes);
     const etag = `"${createHash('sha256').update(body).digest('hex')}"`;
-    return { body, etag };
+    return { body, etag, contentType: expectedContentType };
   } catch (error) {
     if (error instanceof MacStoreImageError) throw error;
     throw new MacStoreImageError('No fue posible obtener la imagen del proveedor.', 502);
@@ -92,9 +117,10 @@ export async function fetchMacStoreIphoneImage(model: string): Promise<MacStoreI
 
 export function setMacStoreImageCacheHeaders(
   response: { setHeader(name: string, value: string): unknown },
-  etag: string
+  etag: string,
+  contentType = 'image/webp'
 ): void {
-  response.setHeader('Content-Type', 'image/webp');
+  response.setHeader('Content-Type', contentType);
   response.setHeader('Content-Disposition', 'inline');
   response.setHeader('Cache-Control', 'public, max-age=86400');
   response.setHeader(
