@@ -377,6 +377,12 @@ export function OperationsPortalView({ session, onSignOut }: {
                       <label className={label}>Fotografía (URL de imagen)
                         <input className={field} type="url" value={draft.imageUrl} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, imageUrl: event.target.value } }))} placeholder="https://..." />
                       </label>
+                      {draft.imageUrl && (
+                        <div className="flex items-center gap-3 md:col-span-2">
+                          <img src={draft.imageUrl} alt={draft.storeTitle || item.device_model} className="h-20 w-20 rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] object-contain p-1" />
+                          <p className="text-xs text-[#6E6E73]">Vista previa de la imagen comercial.</p>
+                        </div>
+                      )}
                       <label className={label}>Precio de venta al cliente (MXN)
                         <input className={field} type="number" min="1" step="0.01" value={draft.salePrice} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, salePrice: event.target.value } }))} />
                       </label>
