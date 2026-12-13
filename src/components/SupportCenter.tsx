@@ -8,8 +8,6 @@ type Ticket = {
   customer_phone_snapshot?: string; order_snapshot?: any; resolution_summary?: string | null;
   created_at: string; updated_at: string; messages: TicketMessage[];
 };
-type Faq = { question: string; answer: string };
-
 import { POST_PURCHASE_FAQ } from '../data/postPurchaseFaq';
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -26,12 +24,13 @@ const STATUS_LABELS: Record<string, string> = {
 };
 const field = 'w-full min-h-11 rounded-xl border border-[#D2D2D7] bg-white px-3.5 py-2.5 text-sm text-[#1D1D1F] outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/15';
 
-export function SupportCenter({ session, orders = [] }: { session: AuthSession; orders?: OrderRecord[] }) {
+export function SupportCenter({ session, orders = [], defaultPhone = '' }: { session: AuthSession; orders?: OrderRecord[]; defaultPhone?: string }) {
   const isAdmin = session.role === 'admin';
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [category, setCategory] = useState('technical_service');
   const [orderId, setOrderId] = useState('');
+  const [contactPhone, setContactPhone] = useState(defaultPhone);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [reply, setReply] = useState('');
@@ -67,7 +66,7 @@ export function SupportCenter({ session, orders = [] }: { session: AuthSession; 
     try {
       const response = await fetch('/api/support/tickets', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category, orderId: orderId || null, subject, message }),
+        body: JSON.stringify({ category, orderId: orderId || null, subject, message, contactPhone }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudo crear el ticket.');
@@ -159,6 +158,9 @@ export function SupportCenter({ session, orders = [] }: { session: AuthSession; 
               <option value="">No vincular un pedido</option>
               {relatedOrders.map((order) => <option key={order.id} value={order.id}>Pedido #{order.id} · {order.summary}</option>)}
             </select>
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#55555D]">Teléfono de contacto
+            <input className={field} type="tel" maxLength={40} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} placeholder="Número al que podemos llamarte" />
           </label>
           <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#55555D]">Asunto
             <input className={field} required minLength={4} maxLength={160} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Ej. La pantalla no responde al tacto" />
