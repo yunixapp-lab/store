@@ -2375,14 +2375,20 @@ export default async function handler(req: any, res: any): Promise<void> {
         list.push(message);
         byTicket.set(message.ticket_id,list);
       }
-      send(res,200,{tickets:result.rows.map((row:any)=>({
-        ...row,
-        order_snapshot: row.order_number ? {
-          orderNumber:row.order_number,total:row.total_amount,shippingCost:row.shipping_cost,
-          status:row.order_status,deliveryLabel:row.delivery_label,shippingCity:row.shipping_city
-        } : row.order_snapshot,
-        messages:byTicket.get(row.id)||[]
-      }))});
+      const repairOrders = user.role === 'customer' ? await pool.query(
+        `SELECT id,order_number,device_model,service_description,total_amount,status,created_at
+         FROM repair_orders WHERE customer_user_id=$1 ORDER BY created_at DESC LIMIT 50`, [user.id]) : { rows: [] as any[] };
+      send(res,200,{
+        tickets:result.rows.map((row:any)=>({
+          ...row,
+          order_snapshot: row.order_number ? {
+            orderNumber:row.order_number,total:row.total_amount,shippingCost:row.shipping_cost,
+            status:row.order_status,deliveryLabel:row.delivery_label,shippingCity:row.shipping_city
+          } : row.order_snapshot,
+          messages:byTicket.get(row.id)||[]
+        })),
+        repairOrders:repairOrders.rows
+      });
       return;
     }
 
@@ -2394,12 +2400,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const subject = cleanString(body.subject,160);
       const message = cleanString(body.message,5000);
       const orderReference = cleanString(body.orderId,120);
+      const repairOrderReference = cleanString(body.repairOrderId,120);
       const contactPhone = cleanString(body.contactPhone,40);
-      if (!categories.includes(category) || subject.length < 4 || message.length < 10) {
+      if ((orderReference && repairOrderReference) || !categories.includes(category) || subject.length < 4 || message.length < 10) {
         fail(res,400,'Selecciona el tipo de solicitud e indica un asunto y una explicación de al menos 10 caracteres.'); return;
       }
       const result = await withTransaction(async(client)=>{
         let order: any = null;
+        let storeOrderId: string | null = null;
+        let repairOrderId: string | null = null;
         if (orderReference) {
           const orderResult = await client.query(
             `SELECT o.id,o.order_number,o.total_amount,o.shipping_cost,o.order_status,o.delivery_label,o.shipping_city,o.customer_phone
@@ -2408,19 +2417,29 @@ export default async function handler(req: any, res: any): Promise<void> {
              FOR SHARE`, [orderReference,user.id]);
           if (!orderResult.rowCount) return { error:'El pedido seleccionado no pertenece a esta cuenta.' };
           order = orderResult.rows[0];
+          storeOrderId = order.id;
           const orderLines = await client.query(
             `SELECT product_name AS name,quantity,unit_price AS "unitPrice"
              FROM store_order_lines WHERE order_id=$1 ORDER BY product_name`, [order.id]);
           order.items = orderLines.rows;
+        } else if (repairOrderReference) {
+          const repairResult = await client.query(
+            `SELECT id,order_number,device_model,service_description,total_amount,status,created_at
+             FROM repair_orders WHERE (id::text=$1 OR order_number=$1) AND customer_user_id=$2 FOR SHARE`,
+            [repairOrderReference,user.id]);
+          if (!repairResult.rowCount) return { error:'La orden de servicio seleccionada no pertenece a esta cuenta.' };
+          order = { ...repairResult.rows[0], type:'technical_service' };
+          repairOrderId = order.id;
         }
         const ticketNumber = 'SUP-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + crypto.randomBytes(2).toString('hex').toUpperCase();
         const inserted = await client.query(
-          `INSERT INTO support_tickets(ticket_number,customer_user_id,store_order_id,category,subject,customer_message,
+          `INSERT INTO support_tickets(ticket_number,customer_user_id,store_order_id,repair_order_id,category,subject,customer_message,
              customer_name_snapshot,customer_email_snapshot,customer_phone_snapshot,order_snapshot)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id,ticket_number,created_at,status`,
-          [ticketNumber,user.id,order?.id||null,category,subject,message,user.name,user.email,contactPhone || order?.customer_phone || null,
-           order ? JSON.stringify({orderNumber:order.order_number,total:order.total_amount,shippingCost:order.shipping_cost,
-             status:order.order_status,deliveryLabel:order.delivery_label,shippingCity:order.shipping_city,items:order.items}) : null]);
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING id,ticket_number,created_at,status`,
+          [ticketNumber,user.id,storeOrderId,repairOrderId,category,subject,message,user.name,user.email,contactPhone || order?.customer_phone || null,
+           order ? JSON.stringify({type:order.type || 'store_order',orderNumber:order.order_number,total:order.total_amount,
+             shippingCost:order.shipping_cost ?? null,status:order.order_status || order.status,deliveryLabel:order.delivery_label ?? null,
+             shippingCity:order.shipping_city ?? null,deviceModel:order.device_model ?? null,serviceDescription:order.service_description ?? null,items:order.items ?? []}) : null]);
         return {ticket:inserted.rows[0]};
       });
       if ('error' in result && result.error) { fail(res,400,result.error); return; }
