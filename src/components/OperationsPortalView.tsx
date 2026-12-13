@@ -385,7 +385,6 @@ export function OperationsPortalView({ session, onSignOut }: {
                         ))}
                       </div>
                     </div>
-                    </div>
                     <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={event => { event.preventDefault(); void saveStoreScreenListing(item); }}>
                       <label className={label + ' md:col-span-2'}>Nombre comercial de la tienda
                         <input className={field} value={draft.storeTitle} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, storeTitle: event.target.value } }))} placeholder="Ej. Pantalla OLED para iPhone 15 Pro" />
