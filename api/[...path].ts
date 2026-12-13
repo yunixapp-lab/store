@@ -119,7 +119,7 @@ function normalizeDeviceModel(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 function isSafeImageUrl(value: string): boolean {
-  return value.startsWith('/') || /^https:\/\//i.test(value) || /^http:\/\//i.test(value);
+  return (value.startsWith('/') && !value.startsWith('//')) || /^https:\/\//i.test(value);
 }
 async function createSession(user: SessionUser): Promise<Record<string, unknown>> {
   const token = crypto.randomBytes(32).toString('base64url');
@@ -399,7 +399,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           ),
           pool.query(
             `SELECT i.id,i.device_model,i.screen_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
-                    COALESCE(l.published,false) AS published,COALESCE(l.store_title,'') AS store_title
+                    COALESCE(l.published,false) AS published
              FROM supplier_screen_inventory i
              LEFT JOIN store_screen_listings l ON l.inventory_id=i.id
              WHERE i.supplier_user_id=$1
