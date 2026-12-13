@@ -110,6 +110,43 @@ function amount(value: unknown): number | null {
   return Number.isFinite(n) && n >= 0 && n <= 10000000 ? Number(n.toFixed(2)) : null;
 }
 
+type ExternalIntegration = {
+  id: string;
+  owner_user_id: string;
+  integration_name: string;
+  scopes: string[];
+};
+
+function isPlainObject(value: unknown): value is Record<string, any> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+async function authenticateExternalIntegration(req: any): Promise<ExternalIntegration | null> {
+  const header = typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
+  if (!header.startsWith('Bearer ts_live_')) return null;
+  const token = header.slice(7).trim();
+  if (token.length < 40 || token.length > 200) return null;
+  const result = await pool.query(
+    `SELECT e.id,e.owner_user_id,e.name,e.scopes
+     FROM external_integrations e
+     JOIN app_users u ON u.id=e.owner_user_id
+     WHERE e.credential_hash=$1 AND e.status='active'
+       AND e.revoked_at IS NULL AND (e.expires_at IS NULL OR e.expires_at>now())
+       AND u.is_active=true AND u.role='supplier'
+     LIMIT 1`,
+    [hash(token)]
+  );
+  if (!result.rowCount) return null;
+  const row = result.rows[0];
+  if (!Array.isArray(row.scopes) || !row.scopes.includes('events:write')) return null;
+  return {
+    id: row.id,
+    owner_user_id: row.owner_user_id,
+    integration_name: row.name,
+    scopes: row.scopes,
+  };
+}
+
 const SCREEN_TYPES = ['incell', 'oled', 'soft_oled', 'remanufactured'] as const;
 type ScreenType = typeof SCREEN_TYPES[number];
 function isScreenType(value: unknown): value is ScreenType {
@@ -210,6 +247,192 @@ export default async function handler(req: any, res: any): Promise<void> {
   try {
     if (!process.env.DATABASE_URL) {
       fail(res, 503, 'La conexión de base de datos no está configurada.');
+      return;
+    }
+
+
+    if (pathname === '/api/admin/integrations' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const result = await pool.query(
+        `SELECT e.id,e.name,e.credential_prefix,e.status,e.scopes,e.created_at,e.last_used_at,
+                e.expires_at,e.revoked_at,u.id AS supplier_user_id,u.full_name AS supplier_name,
+                COALESCE(sp.business_name,'') AS business_name,
+                (SELECT count(*)::int FROM external_integration_events ev WHERE ev.integration_id=e.id) AS received_events,
+                (SELECT count(*)::int FROM external_integration_events ev WHERE ev.integration_id=e.id AND ev.status='pending') AS pending_events
+         FROM external_integrations e
+         JOIN app_users u ON u.id=e.owner_user_id
+         LEFT JOIN supplier_profiles sp ON sp.user_id=u.id
+         ORDER BY e.created_at DESC LIMIT 200`
+      );
+      send(res, 200, { integrations: result.rows });
+      return;
+    }
+
+    if (pathname === '/api/admin/integrations' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const supplierUserId = cleanString(body.supplierUserId, 64);
+      const integrationName = cleanString(body.name, 120);
+      const expiresInDays = body.expiresInDays === undefined ? 365 : Number(body.expiresInDays);
+      if (!/^[a-f0-9-]{36}$/i.test(supplierUserId) || integrationName.length < 2 ||
+          !Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 730) {
+        fail(res, 400, 'Selecciona un proveedor, indica un nombre y una vigencia de 1 a 730 días.');
+        return;
+      }
+      const supplier = await pool.query(
+        `SELECT id,full_name FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true LIMIT 1`,
+        [supplierUserId]
+      );
+      if (!supplier.rowCount) { fail(res, 404, 'No encontramos un proveedor activo para esta integración.'); return; }
+      const apiKey = 'ts_live_' + crypto.randomBytes(32).toString('base64url');
+      const prefix = apiKey.slice(0, 15);
+      const created = await pool.query(
+        `INSERT INTO external_integrations
+          (owner_user_id,name,credential_hash,credential_prefix,scopes,created_by,expires_at)
+         VALUES($1,$2,$3,$4,ARRAY['events:write']::text[],$5,now()+($6::int * interval '1 day'))
+         RETURNING id,name,credential_prefix,scopes,created_at,expires_at,status`,
+        [supplierUserId, integrationName, hash(apiKey), prefix, user.id, expiresInDays]
+      );
+      send(res, 201, {
+        integration: { ...created.rows[0], supplierUserId, supplierName: supplier.rows[0].full_name },
+        apiKey,
+        warning: 'Esta credencial se muestra una sola vez. Guárdala en el sistema que realizará la conexión.',
+      });
+      return;
+    }
+
+    const revokeIntegrationMatch = pathname.match(/^\/api\/admin\/integrations\/([a-f0-9-]{36})\/revoke$/i);
+    if (revokeIntegrationMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const revoked = await pool.query(
+        `UPDATE external_integrations
+         SET status='revoked',revoked_at=COALESCE(revoked_at,now()),revoked_by=$2
+         WHERE id=$1 AND status='active'
+         RETURNING id,status,revoked_at`,
+        [revokeIntegrationMatch[1], user.id]
+      );
+      if (!revoked.rowCount) { fail(res, 404, 'La integración no existe o ya fue revocada.'); return; }
+      send(res, 200, { integration: revoked.rows[0], message: 'La credencial quedó revocada y ya no puede conectarse.' });
+      return;
+    }
+
+    if (pathname === '/api/admin/integration-events' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const parsedUrl = new URL(req.url || '/', 'https://tapachulastore.invalid');
+      const status = cleanString(parsedUrl.searchParams.get('status'), 20) || 'pending';
+      const integrationId = cleanString(parsedUrl.searchParams.get('integrationId'), 64);
+      const limitRaw = Number(parsedUrl.searchParams.get('limit') || 50);
+      const limit = Number.isInteger(limitRaw) ? Math.min(100, Math.max(1, limitRaw)) : 50;
+      if (!['pending','processed','failed','all'].includes(status)) {
+        fail(res, 400, 'Filtro de estado no válido.');
+        return;
+      }
+      const result = await pool.query(
+        `SELECT ev.id,ev.integration_id,ev.sync_id,ev.external_event_id,ev.event_type,
+                ev.occurred_at,ev.payload,ev.status,ev.received_at,ev.processed_at,ev.processing_error,
+                e.name AS integration_name,u.full_name AS supplier_name
+         FROM external_integration_events ev
+         JOIN external_integrations e ON e.id=ev.integration_id
+         JOIN app_users u ON u.id=e.owner_user_id
+         WHERE ($1='all' OR ev.status=$1)
+           AND ($2='' OR ev.integration_id=$2::uuid)
+         ORDER BY ev.received_at DESC LIMIT $3`,
+        [status, integrationId, limit]
+      );
+      send(res, 200, { events: result.rows });
+      return;
+    }
+
+    if (pathname === '/api/integrations/v1/ping' && req.method === 'GET') {
+      let integration: ExternalIntegration | null;
+      try { integration = await authenticateExternalIntegration(req); }
+      catch { fail(res, 503, 'No se pudo validar la credencial de integración.'); return; }
+      if (!integration) { fail(res, 401, 'Credencial de integración inválida, vencida o revocada.'); return; }
+      await pool.query(`UPDATE external_integrations SET last_used_at=now() WHERE id=$1`, [integration.id]);
+      send(res, 200, {
+        connected: true,
+        apiVersion: 'v1',
+        integration: integration.integration_name,
+        capabilities: ['events:write'],
+      });
+      return;
+    }
+
+    if (pathname === '/api/integrations/v1/events' && req.method === 'POST') {
+      let integration: ExternalIntegration | null;
+      try { integration = await authenticateExternalIntegration(req); }
+      catch { fail(res, 503, 'No se pudo validar la credencial de integración.'); return; }
+      if (!integration) { fail(res, 401, 'Credencial de integración inválida, vencida o revocada.'); return; }
+
+      let serialized: string;
+      try { serialized = JSON.stringify(body); }
+      catch { fail(res, 400, 'El contenido enviado no es JSON válido.'); return; }
+      if (Buffer.byteLength(serialized, 'utf8') > 1024 * 1024) {
+        fail(res, 413, 'El lote supera el límite de 1 MB.');
+        return;
+      }
+      const events = body.events;
+      if (!Array.isArray(events) || events.length < 1 || events.length > 25) {
+        fail(res, 400, 'Envía entre 1 y 25 eventos en el lote.');
+        return;
+      }
+      const normalizedEvents: Array<{ eventId: string; eventType: string; occurredAt: string | null; payload: Record<string, any> }> = [];
+      for (const item of events) {
+        if (!isPlainObject(item)) { fail(res, 400, 'Cada evento debe ser un objeto JSON.'); return; }
+        const eventId = cleanString(item.eventId, 180);
+        const eventType = cleanString(item.eventType, 120);
+        const occurredAtText = cleanString(item.occurredAt, 60);
+        const occurredAtDate = occurredAtText ? new Date(occurredAtText) : null;
+        if (!eventId || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(eventType) ||
+            !isPlainObject(item.payload) || (occurredAtText && (!occurredAtDate || Number.isNaN(occurredAtDate.getTime())))) {
+          fail(res, 400, 'Cada evento requiere eventId, eventType, un payload de objeto JSON y una fecha válida opcional.');
+          return;
+        }
+        normalizedEvents.push({
+          eventId,
+          eventType,
+          occurredAt: occurredAtDate ? occurredAtDate.toISOString() : null,
+          payload: item.payload,
+        });
+      }
+
+      const received = await withTransaction(async (client) => {
+        const sync = await client.query(
+          `INSERT INTO external_integration_syncs(integration_id,external_batch_id,received_count)
+           VALUES($1,$2,$3) RETURNING id`,
+          [integration.id, cleanString(body.batchId, 180) || null, normalizedEvents.length]
+        );
+        let accepted = 0;
+        let duplicates = 0;
+        for (const item of normalizedEvents) {
+          const inserted = await client.query(
+            `INSERT INTO external_integration_events
+              (integration_id,sync_id,external_event_id,event_type,occurred_at,payload)
+             VALUES($1,$2,$3,$4,$5,$6::jsonb)
+             ON CONFLICT (integration_id,external_event_id) DO NOTHING
+             RETURNING id`,
+            [integration.id, sync.rows[0].id, item.eventId, item.eventType, item.occurredAt, JSON.stringify(item.payload)]
+          );
+          if (inserted.rowCount) accepted += 1;
+          else duplicates += 1;
+        }
+        await client.query(
+          `UPDATE external_integration_syncs
+           SET accepted_count=$2,duplicate_count=$3,completed_at=now()
+           WHERE id=$1`,
+          [sync.rows[0].id, accepted, duplicates]
+        );
+        await client.query(`UPDATE external_integrations SET last_used_at=now() WHERE id=$1`, [integration.id]);
+        return { syncId: sync.rows[0].id, received: normalizedEvents.length, accepted, duplicates };
+      });
+      send(res, 202, {
+        ...received,
+        status: 'received',
+        message: 'Los eventos quedaron almacenados para revisión y adaptación. Aún no modifican el catálogo.',
+      });
       return;
     }
 
