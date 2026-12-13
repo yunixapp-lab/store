@@ -27,11 +27,13 @@ type CatalogService = {
   id: string; category: string; deviceModel: string; variant: string;
   serviceName: string; price: number;
 };
-type PublicCatalog = {
-  models: CatalogModel[];
+type ModelParts = {
   screens: CatalogVariant[];
   batteries: CatalogVariant[];
   backglasses: CatalogVariant[];
+};
+type PublicCatalog = {
+  models: CatalogModel[];
   otherProducts: OtherProduct[];
   services: CatalogService[];
   bundleOffer?: { active: boolean; discountMxn: number };
@@ -155,7 +157,11 @@ export function LivePartsCatalog({
   searchTerm: string; onSearchChange: (value: string) => void; whatsappNumber: string;
 }) {
   const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
+  const [modelPartsById, setModelPartsById] = useState<Record<string, ModelParts>>({});
   const [selectedModel, setSelectedModel] = useState<CatalogModel | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailRetry, setDetailRetry] = useState(0);
   const [activeTab, setActiveTab] = useState<CategoryKey>('screens');
   const [selection, setSelection] = useState<ModalSelection>({});
   const [loading, setLoading] = useState(true);
@@ -194,30 +200,13 @@ export function LivePartsCatalog({
   const visibleModels = useMemo(() => {
     const models = catalog?.models || [];
     if (!query) return models;
-    return models.filter(model => {
-      if (model.displayName.toLocaleLowerCase('es-MX').includes(query)) return true;
-      const related = [
-        ...(catalog?.screens || []),
-        ...(catalog?.batteries || []),
-        ...(catalog?.backglasses || []),
-      ];
-      return related.some(item => item.deviceModel === model.displayName &&
-        (item.variant + ' ' + item.title + ' ' + item.description).toLocaleLowerCase('es-MX').includes(query));
-    });
+    return models.filter(model => model.displayName.toLocaleLowerCase('es-MX').includes(query));
   }, [catalog, query]);
 
-  const counts = {
-    models: catalog?.models.length ?? 0,
-    screens: catalog?.screens.length ?? 0,
-    batteries: catalog?.batteries.length ?? 0,
-    backglasses: catalog?.backglasses.length ?? 0,
-  };
+  const counts = { models: catalog?.models.length ?? 0 };
   const phone = whatsappNumber.replace(/\D/g, '');
-  const modelVariants = selectedModel ? {
-    screens: (catalog?.screens || []).filter(item => item.deviceModel === selectedModel.displayName),
-    batteries: (catalog?.batteries || []).filter(item => item.deviceModel === selectedModel.displayName),
-    backglasses: (catalog?.backglasses || []).filter(item => item.deviceModel === selectedModel.displayName),
-  } : { screens: [], batteries: [], backglasses: [] };
+  const emptyModelParts: ModelParts = { screens: [], batteries: [], backglasses: [] };
+  const modelVariants = selectedModel ? (modelPartsById[selectedModel.id] || emptyModelParts) : emptyModelParts;
   const selectedScreen = modelVariants.screens.find(item => item.id === selection.screens) || modelVariants.screens[0] || null;
   const selectedBackglass = modelVariants.backglasses.find(item => item.id === selection.backglasses) || modelVariants.backglasses[0] || null;
   const bundleDiscount = catalog?.bundleOffer?.active ? Math.max(0, Number(catalog.bundleOffer.discountMxn) || 0) : 0;
@@ -229,18 +218,50 @@ export function LivePartsCatalog({
   const actualBundleSaving = bundleEligible ? Math.min(bundleDiscount, rawBundleTotal) : 0;
   const bundleTotal = Math.max(0, rawBundleTotal - actualBundleSaving);
 
+  const chooseDefaults = (parts: ModelParts): ModalSelection => ({
+    screens: parts.screens.find(isPubliclyOrderable)?.id || parts.screens[0]?.id,
+    batteries: parts.batteries.find(isPubliclyOrderable)?.id || parts.batteries[0]?.id,
+    backglasses: parts.backglasses.find(isPubliclyOrderable)?.id || parts.backglasses[0]?.id,
+  });
+
   const openModel = (model: CatalogModel) => {
     setSelectedModel(model);
     setActiveTab('screens');
-    setSelection({
-      screens: (catalog?.screens || []).find(item => item.deviceModel === model.displayName && isPubliclyOrderable(item))?.id
-        || (catalog?.screens || []).find(item => item.deviceModel === model.displayName)?.id,
-      batteries: (catalog?.batteries || []).find(item => item.deviceModel === model.displayName && isPubliclyOrderable(item))?.id
-        || (catalog?.batteries || []).find(item => item.deviceModel === model.displayName)?.id,
-      backglasses: (catalog?.backglasses || []).find(item => item.deviceModel === model.displayName && isPubliclyOrderable(item))?.id
-        || (catalog?.backglasses || []).find(item => item.deviceModel === model.displayName)?.id,
-    });
+    setDetailError('');
+    setSelection(modelPartsById[model.id] ? chooseDefaults(modelPartsById[model.id]) : {});
   };
+
+  useEffect(() => {
+    if (!selectedModel || modelPartsById[selectedModel.id]) {
+      setDetailLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setDetailLoading(true);
+    setDetailError('');
+    fetch('/api/storefront/model-catalog?model=' + encodeURIComponent(selectedModel.displayName), {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    })
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudieron consultar las piezas de este modelo.');
+        return data as ModelParts;
+      })
+      .then(parts => {
+        if (controller.signal.aborted) return;
+        setModelPartsById(current => ({ ...current, [selectedModel.id]: parts }));
+        setSelection(chooseDefaults(parts));
+      })
+      .catch(reason => {
+        if (controller.signal.aborted) return;
+        setDetailError(reason instanceof Error ? reason.message : 'No se pudieron cargar las piezas.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDetailLoading(false);
+      });
+    return () => controller.abort();
+  }, [selectedModel, modelPartsById, detailRetry]);
 
   const submitBundleRequest = () => {
     if (!selectedModel || !selectedScreen || !selectedBackglass || phone.length < 10) return;
@@ -260,17 +281,16 @@ export function LivePartsCatalog({
         <h2 id="master-catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Encuentra la pieza para tu iPhone.</h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Selecciona tu modelo para explorar pantallas, baterías y tapas traseras compatibles.</p>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[['models',counts.models+' modelos'],['screens',counts.screens+' pantallas'],['batteries',counts.batteries+' baterías'],['backglasses',counts.backglasses+' tapas']].map(([key,label]) =>
-          <div key={key} className="rounded-xl bg-white px-3 py-2 text-center shadow-sm"><strong className="block text-sm tabular-nums text-[#25252B]">{label.split(' ')[0]}</strong><span className="text-[10px] text-[#777780]">{label.split(' ').slice(1).join(' ')}</span></div>
-        )}
+      <div className="rounded-xl bg-white px-4 py-3 text-center shadow-sm">
+        <strong className="block text-lg tabular-nums text-[#25252B]">{counts.models}</strong>
+        <span className="text-[10px] text-[#777780]">modelos en catálogo</span>
       </div>
     </div>
 
     <div className="mb-5 flex min-h-[52px] items-center gap-3 rounded-2xl bg-white px-4 shadow-sm">
       <Search className="h-5 w-5 shrink-0 text-[#898991]" />
       <input type="search" value={searchTerm} onChange={event => onSearchChange(event.target.value)}
-        aria-label="Buscar modelo de iPhone" placeholder="Busca iPhone 14, 15 Pro, color morado…"
+        aria-label="Buscar modelo de iPhone" placeholder="Busca un modelo: iPhone 14, 15 Pro, 17e…"
         className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#25252B] outline-none placeholder:text-[#707078]" />
       {searchTerm && <button type="button" onClick={() => onSearchChange('')} className="text-xs font-semibold text-[#8A1738]">Limpiar</button>}
     </div>
@@ -281,9 +301,6 @@ export function LivePartsCatalog({
     {!loading && !error && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {visibleModels.map(model => {
         const image = modelImage(model);
-        const modelScreens = (catalog?.screens || []).filter(item => item.deviceModel === model.displayName).length;
-        const modelBatteries = (catalog?.batteries || []).filter(item => item.deviceModel === model.displayName).length;
-        const modelBackglasses = (catalog?.backglasses || []).filter(item => item.deviceModel === model.displayName).length;
         return <button key={model.id} type="button" onClick={() => openModel(model)}
           className="group flex min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E5E5EA] bg-white text-left shadow-[0_5px_20px_rgba(25,25,35,.035)] transition hover:-translate-y-1 hover:border-[#D7B8C4] hover:shadow-[0_14px_30px_rgba(28,28,35,.09)]">
           <div className="flex h-[154px] w-full items-center justify-center overflow-hidden bg-[#F7F7F8] px-4 py-2">
@@ -292,11 +309,11 @@ export function LivePartsCatalog({
           <div className="flex flex-1 flex-col p-4">
             <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold text-[#25252B]">{model.displayName}</h3><ChevronRight className="h-4 w-4 shrink-0 text-[#92929A] transition-transform group-hover:translate-x-1"/></div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">{modelScreens} pantallas</span>
-              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">{modelBatteries} baterías</span>
-              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">{modelBackglasses} colores</span>
+              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">Pantallas</span>
+              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">Baterías</span>
+              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">Tapas traseras</span>
             </div>
-            <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#8A1738]">Ver piezas disponibles <ArrowRight className="h-3.5 w-3.5"/></span>
+            <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#8A1738]">Ver piezas y colores <ArrowRight className="h-3.5 w-3.5"/></span>
           </div>
         </button>;
       })}
@@ -332,7 +349,7 @@ export function LivePartsCatalog({
               return <button key={tab.id} type="button" onClick={()=>setActiveTab(tab.id)} aria-pressed={activeTab===tab.id}
                 className={'flex min-w-[150px] items-center gap-3 rounded-xl px-3 py-3 text-left transition md:min-w-0 '+(activeTab===tab.id?'bg-[#F9EDF1] text-[#6F1736]':'text-[#505059] hover:bg-[#F5F5F7]')}>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">{index===0?<Smartphone className="h-5 w-5"/>:index===1?<BatteryFull className="h-5 w-5"/>:<span className="h-4 w-4 rounded-full border border-[#888]" style={{background:'#B6A0BD'}}/>}</span>
-                <span className="min-w-0 flex-1"><strong className="block text-xs">{tab.label}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{total} opciones</span></span>
+                <span className="min-w-0 flex-1"><strong className="block text-xs">{tab.label}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{detailLoading?'Cargando…':total+' opciones'}</span></span>
                 <ChevronRight className="hidden h-4 w-4 shrink-0 md:block"/>
               </button>;
             })}
@@ -340,6 +357,9 @@ export function LivePartsCatalog({
           </aside>
 
           <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
+            {detailLoading && <div className="flex min-h-56 flex-col items-center justify-center gap-3 rounded-2xl bg-white text-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[#E3D7DD] border-t-[#8A1738]"/><p className="text-sm font-semibold text-[#37343A]">Cargando piezas de {selectedModel.displayName}</p><p className="text-xs text-[#777780]">Consultamos únicamente este modelo.</p></div>}
+            {!detailLoading && detailError && <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl bg-white p-5 text-center"><CircleHelp className="h-8 w-8 text-[#92929A]"/><p className="mt-3 text-sm text-[#55555D]">{detailError}</p><button type="button" onClick={()=>setDetailRetry(value=>value+1)} className="mt-4 rounded-full bg-[#25252B] px-5 py-2.5 text-xs font-semibold text-white">Reintentar</button></div>}
+            {!detailLoading && !detailError && <>
             {activeTab==='screens' && <div className="space-y-4">
               <div><h4 className="text-lg font-semibold text-[#25252B]">Pantallas para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Compara tecnologías y selecciona una opción para consultar.</p></div>
               {modelVariants.screens.map(item=><VariantCard key={item.id} item={item} selected={selection.screens===item.id} onSelect={()=>setSelection(current=>({...current,screens:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
@@ -375,6 +395,7 @@ export function LivePartsCatalog({
                 </button>)}
               </div> : <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Los colores para este modelo todavía se están registrando.</p>}
             </div>}
+            </>}
           </div>
         </div>
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] bg-white px-5 py-3 sm:px-7">
