@@ -102,13 +102,12 @@ export function AccountView({
         return;
       }
 
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo iniciar sesión.');
         return;
       }
 
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || cleanEmail,
         role: data.role,
@@ -142,13 +141,12 @@ export function AccountView({
         error?: string;
       };
 
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo crear la cuenta.');
         return;
       }
 
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || nameInput.trim(),
         role: data.role,
@@ -195,13 +193,12 @@ export function AccountView({
         error?: string;
       };
 
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo activar la cuenta.');
         return;
       }
 
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || 'Administrador ReparaCel',
         role: data.role,
@@ -234,12 +231,11 @@ export function AccountView({
       const data = (await response.json()) as Partial<AuthSession> & {
         error?: string;
       };
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo iniciar la sesión de cliente.');
         return;
       }
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || user.name,
         role: 'customer',
