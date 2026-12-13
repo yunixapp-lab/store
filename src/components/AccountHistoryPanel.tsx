@@ -95,7 +95,7 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
             <div className="rounded-xl bg-[#F5F5F7] p-3"><p className="text-xs text-[#6E6E73]">Registros totales</p><p className="mt-1 text-lg font-semibold text-[#1D1D1F]">{summary.total_records}</p><p className="text-xs text-[#6E6E73]">Historial acumulado</p></div>
             <div className="rounded-xl bg-[#F5F5F7] p-3"><p className="text-xs text-[#6E6E73]">{admin ? 'Importe registrado' : session.role === 'supplier' ? 'Piezas vendidas' : 'Actividad registrada'}</p><p className="mt-1 text-lg font-semibold text-[#1D1D1F]">{admin ? money(summary.total_amount) : session.role === 'supplier' ? summary.parts_sold : session.role === 'technician' ? summary.repairs : summary.purchases + summary.repairs}</p><p className="text-xs text-[#6E6E73]">{admin ? 'MXN · suma global' : session.role === 'supplier' ? 'Unidades verificadas' : session.role === 'technician' ? 'Servicios registrados' : 'Compras y reparaciones'}</p></div>
           </div>
-          {(session.role === 'supplier' || (admin && roleFilter === 'supplier')) && (data.byModel || []).length > 0 && (
+          {(session.role === 'supplier' || (admin && (roleFilter === 'supplier' || data?.accounts?.some(account => account.id === accountFilter && account.role === 'supplier')))) && (data.byModel || []).length > 0 && (
             <div className="mt-5">
               <h3 className="mb-3 text-sm font-semibold text-[#303038]">Piezas vendidas por modelo</h3>
               <div className="overflow-x-auto">
