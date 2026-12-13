@@ -1,6 +1,7 @@
 import { IMAGE_URLS } from '../data/initialStore';
 import { AppRoute, Product } from '../types';
 import { getProductPath, getProductSlug } from './slug';
+import { SCREEN_INSTALLATION_FAQ } from '../components/ScreenInstallationFaq';
 
 const FALLBACK_IMAGE = IMAGE_URLS.backCoverIphone14;
 
@@ -229,27 +230,7 @@ export function applyRouteSeo({
             },
           },
         },
-        {
-          '@type': 'FAQPage',
-          mainEntity: [
-            {
-              '@type': 'Question',
-              name: `¿Cómo instalar o probar ${activeProduct.name}?`,
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: activeProduct.installationTip,
-              },
-            },
-            {
-              '@type': 'Question',
-              name: '¿Qué garantía, envío y reparación incluye?',
-              acceptedAnswer: {
-                '@type': 'Answer',
-                text: 'Las pantallas instaladas o sin micas originales no aplican a garantía; prueba imagen y tacto antes del montaje. Envío en 24 horas y entrega en 1 hora en Tapachula, además de servicio de instalación profesional.',
-              },
-            },
-          ],
-        },
+
       ],
     });
     return;
@@ -308,13 +289,25 @@ export function applyRouteSeo({
     upsertMetaByName('twitter:description', description);
     upsertJsonLd('repumovil-dynamic-schema', {
       '@context': 'https://schema.org',
-      '@type': 'Service',
-      name: 'Servicio de reparación de celulares',
-      serviceType: 'Reparación de teléfonos móviles',
-      provider: { '@type': 'Organization', name: 'Tapachula Store' },
-      areaServed: { '@type': 'City', name: 'Tapachula', containedInPlace: { '@type': 'State', name: 'Chiapas' } },
-      url: canonicalUrl,
-      description,
+      '@graph': [
+        {
+          '@type': 'Service',
+          name: 'Servicio de reparación e instalación de pantallas para iPhone',
+          serviceType: 'Instalación de pantallas para teléfonos móviles',
+          provider: { '@type': 'Organization', name: 'Tapachula Store' },
+          areaServed: { '@type': 'City', name: 'Tapachula', containedInPlace: { '@type': 'State', name: 'Chiapas' } },
+          url: canonicalUrl,
+          description,
+        },
+        {
+          '@type': 'FAQPage',
+          mainEntity: SCREEN_INSTALLATION_FAQ.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: { '@type': 'Answer', text: item.answer },
+          })),
+        },
+      ],
     });
     return;
   }
