@@ -37,7 +37,6 @@ export function AccountView({
   session,
   user,
   orders,
-  storeConfig,
   onAuthenticated,
   onSignOut,
   onUpdateAddress,
