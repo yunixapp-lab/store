@@ -267,7 +267,7 @@ export function RepairServicesView({
     const priceText=chosen.priceConfigured&&chosen.salePrice!==null?formatMxn(chosen.salePrice):'por confirmar';
     const availabilityText=chosen.available?'Quiero confirmar el precio final y la instalación.':'Quiero consultar si pueden conseguir este color y en qué plazo.';
     const message='Hola Tapachula Store. Quiero consultar el cambio de tapa trasera para '+selectedBackglassModel+'. Color seleccionado: '+chosen.colorName+'. Precio de la refacción: '+priceText+'. '+availabilityText;
-    const phone=storeConfig.sellerWhatsappNumber.replace(/\\D/g,'');
+    const phone=storeConfig.sellerWhatsappNumber.replace(/\D/g,'');
     if(!phone){setFeedback('El canal de atención no está configurado.');return;}
     window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
   };
@@ -297,7 +297,7 @@ export function RepairServicesView({
     const availabilityText = chosen.available ? 'Quiero confirmar el precio final y la instalación.' : 'Quiero consultar si pueden conseguir esta batería y en qué plazo.';
     const message = 'Hola Tapachula Store. Quiero consultar el cambio de batería para ' + selectedBatteryModel +
       '. Tipo: ' + chosen.storeTitle + '. Precio de la refacción: ' + priceText + '. ' + availabilityText;
-    const phone = storeConfig.sellerWhatsappNumber.replace(/\\D/g, '');
+    const phone = storeConfig.sellerWhatsappNumber.replace(/\D/g, '');
     if (!phone) { setFeedback('El canal de atención no está configurado.'); return; }
     window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
   };
