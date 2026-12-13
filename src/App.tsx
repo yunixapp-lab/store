@@ -335,7 +335,21 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     let timezone = '';
     try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { timezone = ''; }
-    const queryValue = (key: string) => params.get(key) || '';
+    const attributionKeys = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','gclid','wbraid','gbraid','fbclid','ttclid'];
+    const attribution: Record<string, string> = {};
+    try {
+      const stored = JSON.parse(window.localStorage.getItem('tapachula_analytics_attribution_v1') || '{}');
+      if (stored && typeof stored === 'object') {
+        for (const key of attributionKeys) {
+          if (typeof stored[key] === 'string') attribution[key] = stored[key];
+        }
+      }
+      for (const key of attributionKeys) {
+        const value = params.get(key);
+        if (value) attribution[key] = value.slice(0, 200);
+      }
+      window.localStorage.setItem('tapachula_analytics_attribution_v1', JSON.stringify(attribution));
+    } catch { /* Analytics remains available without persistent attribution storage. */ }
     fetch('/api/analytics/event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -346,16 +360,7 @@ export default function App() {
         referrer: document.referrer || '',
         timezone,
         locale: navigator.language || '',
-        utm_source: queryValue('utm_source'),
-        utm_medium: queryValue('utm_medium'),
-        utm_campaign: queryValue('utm_campaign'),
-        utm_content: queryValue('utm_content'),
-        utm_term: queryValue('utm_term'),
-        gclid: queryValue('gclid'),
-        wbraid: queryValue('wbraid'),
-        gbraid: queryValue('gbraid'),
-        fbclid: queryValue('fbclid'),
-        ttclid: queryValue('ttclid'),
+        ...attribution,
         ...extra,
       }),
     }).catch(() => undefined);
