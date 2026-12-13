@@ -1568,6 +1568,63 @@ export function AdminView({
                   </ul>
                 )}
               </article>
+
+              <article className="bg-white rounded-[18px] p-6 flex flex-col gap-4">
+                <header className="border-b border-[#E5E5EA] pb-4">
+                  <h3 className="font-headline text-[18px] font-semibold text-[#1D1D1F]">
+                    Origen de visitas y campañas
+                  </h3>
+                  <p className="text-[13px] text-[#6E6E73] mt-1">
+                    Atribución por UTM y clics publicitarios. No representa ventas ni ingresos confirmados.
+                  </p>
+                </header>
+                {!analytics?.campaigns?.length ? (
+                  <p className="text-[14px] text-[#6E6E73]">
+                    Las fuentes y campañas aparecerán cuando lleguen visitas con parámetros UTM o referencias identificables.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {analytics.campaigns.map((campaign, index) => (
+                      <li key={`${campaign.source}-${campaign.medium}-${campaign.campaign}-${index}`} className="flex flex-col gap-1 border-b border-[#F5F5F7] pb-3 last:border-0 last:pb-0">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-semibold text-[#1D1D1F] break-words">{campaign.source}</p>
+                            <p className="text-[12px] text-[#6E6E73] break-words">{campaign.medium} · {campaign.campaign}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">{campaign.visits}</p>
+                            <p className="text-[11px] text-[#6E6E73] tabular-nums">{campaign.uniqueVisitors} únicos</p>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="border-t border-[#E5E5EA] pt-4">
+                  <p className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B] mb-3">Actividad del embudo</p>
+                  {!analytics?.eventCounts?.length ? (
+                    <p className="text-[13px] text-[#6E6E73]">Todavía no hay eventos registrados.</p>
+                  ) : (
+                    <ul className="grid grid-cols-2 gap-3">
+                      {analytics.eventCounts.filter((item) => item.eventType !== 'page_view').map((item) => (
+                        <li key={item.eventType} className="rounded-xl bg-[#F5F5F7] p-3">
+                          <p className="text-[11px] text-[#6E6E73]">
+                            {({
+                              product_view: 'Vistas de producto',
+                              search: 'Búsquedas',
+                              add_to_cart: 'Añadidos al carrito',
+                              begin_checkout: 'Inicios de checkout',
+                              contact_whatsapp: 'Contactos WhatsApp',
+                              repair_lead: 'Solicitudes de reparación',
+                            } as Record<string,string>)[item.eventType] || item.eventType}
+                          </p>
+                          <p className="text-[20px] font-semibold tabular-nums text-[#1D1D1F]">{item.total}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </article>
             </div>
           </div>
 
