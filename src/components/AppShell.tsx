@@ -113,6 +113,7 @@ export function AppShell({
       {/* Brand masthead: edge-to-edge background, inset brand and mark */}
       <header className="sticky top-0 z-30 w-full border-b border-black/[0.06] bg-[#F0F0F2] text-[#111111] shadow-[0_4px_18px_rgba(0,0,0,.045)]">
         {isFlowHeader ? (
+          <>
           <div className="md:hidden flex items-center justify-between gap-3 px-[6%] py-3">
             <div className="flex items-center gap-3 min-w-0">
               <button type="button" onClick={() => onNavigate(backRoute)} aria-label={backLabel} className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white text-[#111111] shrink-0">
@@ -134,6 +135,7 @@ export function AppShell({
             </div>
             <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><svg viewBox="0 0 24 24" className="w-9 h-9" fill="currentColor" aria-hidden="true"><path d="M16.7 12.8c0-2.1 1.7-3.1 1.8-3.2-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.2-1.6 2.8-.4 6.9 1.1 9.1.7 1.1 1.5 2.3 2.6 2.2 1-.1 1.4-.7 2.7-.7s1.7.7 2.8.7c1.2 0 1.9-1.1 2.6-2.2.8-1.2 1.1-2.4 1.1-2.5-.1 0-2.4-.9-2.4-3.9ZM14.5 6.5c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.7 1.3-.6.7-1.1 1.6-1 2.6 1 .1 2.1-.5 2.8-1.2Z"/></svg></button>
           </div>
+          </>
         ) : (
           <>
             <div className="flex items-center justify-between gap-6 px-[5%] py-5 md:py-7">
