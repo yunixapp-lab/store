@@ -46,7 +46,7 @@ type BatteryInventoryItem = {
 type BatteryCatalogItem = {
   id: string; device_model: string; battery_type: 'generic' | 'original_new' | 'remanufactured';
   store_title: string; sales_description: string; image_url: string; sale_price: string | number | null; published: boolean;
-  offers: { id: string; supplierName: string; supplierSku?: string | null; supplierCost: string | number; quantity: number; isActive: boolean }[];
+  offers: { id: string; supplierName: string; supplierSku?: string | null; supplierCost: string | number; quantity: number; isActive: boolean; supplierAccountActive?: boolean }[];
 };
 type StoreOrderSummary = {
   id: string; order_number: string; customer_name: string; total_amount: string | number;
@@ -537,7 +537,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                   </div>
                   <div className="mt-3 rounded-lg bg-[#F5F5F7] p-3">
                     <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#6E6E73]">Costos privados de abastecimiento</p>
-                    {item.offers.length ? item.offers.map(offer => <div key={offer.id} className="flex flex-wrap justify-between gap-2 py-1 text-sm"><span>{offer.supplierName}{offer.supplierSku ? ' · ' + offer.supplierSku : ''}</span><span className="tabular-nums">{mxn(offer.supplierCost)} · {offer.quantity} piezas</span></div>) : <p className="text-xs text-[#777780]">Sin ofertas de proveedores.</p>}
+                    {item.offers.length ? item.offers.map(offer => <div key={offer.id} className="flex flex-wrap justify-between gap-2 py-1 text-sm"><span>{offer.supplierName}{offer.supplierSku ? ' · ' + offer.supplierSku : ''}{offer.supplierAccountActive === false ? ' · Cuenta suspendida' : ''}</span><span className="text-right tabular-nums">{mxn(offer.supplierCost)} · {offer.quantity} piezas{item.sale_price !== null && <span className="block text-xs text-[#6E6E73]">Margen bruto potencial: {mxn(Number(item.sale_price) - Number(offer.supplierCost))}</span>}</span></div>) : <p className="text-xs text-[#777780]">Sin ofertas de proveedores.</p>}
                   </div>
                   <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={event => { event.preventDefault(); void saveStoreBatteryListing(item); }}>
                     <label className={label + ' md:col-span-2'}>Nombre comercial<input className={field} value={draft.storeTitle} onChange={event => setStoreListingDrafts(current => ({...current,[item.id]:{...draft,storeTitle:event.target.value}}))} placeholder={'Batería ' + typeLabel + ' para ' + item.device_model}/></label>
