@@ -11,7 +11,16 @@ type Repair = {
   total_amount: string | number;
   created_at: string;
   delivered_at?: string | null;
+  has_technician?: boolean;
+  rating_id?: string | null;
+  overall_score?: number | null;
+  workmanship_score?: number | null;
+  cleanliness_score?: number | null;
+  presentation_score?: number | null;
+  communication_score?: number | null;
+  rating_comment?: string | null;
 };
+type RatingDraft = { overallScore: number; workmanshipScore: number; cleanlinessScore: number; presentationScore: number; communicationScore: number; comment: string };
 
 function formatAmount(value: string | number): string {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value || 0));
@@ -37,6 +46,7 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
   const [busyId, setBusyId] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [ratingDrafts, setRatingDrafts] = useState<Record<string, RatingDraft>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,6 +66,40 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const updateRating = (orderId: string, key: keyof RatingDraft, value: number | string) => {
+    setRatingDrafts(current => ({
+      ...current,
+      [orderId]: {
+        overallScore: 5, workmanshipScore: 5, cleanlinessScore: 5, presentationScore: 5, communicationScore: 5,
+        comment: '', ...current[orderId], [key]: value,
+      },
+    }));
+  };
+
+  const submitRating = async (order: Repair) => {
+    const draft = ratingDrafts[order.id] || {
+      overallScore: 5, workmanshipScore: 5, cleanlinessScore: 5, presentationScore: 5, communicationScore: 5, comment: '',
+    };
+    setBusyId(order.id);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/customer/repair-orders/' + order.id + '/rating', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo guardar tu evaluación.');
+      setMessage('Gracias. Tu evaluación quedó registrada y nos ayudará a reconocer el buen trabajo.');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar tu evaluación.');
+    } finally {
+      setBusyId('');
+    }
+  };
 
   const confirmDelivery = async (order: Repair) => {
     setBusyId(order.id);
@@ -106,6 +150,41 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
                     <span className="text-sm text-[#6E6E73]">{order.payment_status === 'paid' ? 'Pago confirmado' : 'Pago pendiente'}</span>
                     <strong className="tabular-nums text-[#1D1D1F]">{formatAmount(order.total_amount)}</strong>
                   </div>
+                  {order.status === 'delivered' && order.has_technician && (
+                    <div className="mt-4 border-t border-[#E5E5EA] pt-4">
+                      {order.rating_id ? (
+                        <div className="rounded-xl bg-[#F5F7FA] p-3">
+                          <p className="text-sm font-semibold text-[#1D1D1F]">Evaluación enviada</p>
+                          <p className="mt-1 text-sm text-[#55555D]">Tu calificación general: {order.overall_score}/5. Gracias por ayudarnos a reconocer el buen servicio.</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div>
+                            <h3 className="text-sm font-semibold text-[#1D1D1F]">¿Cómo fue el servicio del técnico?</h3>
+                            <p className="mt-1 text-xs text-[#6E6E73]">Tu evaluación es privada y nos ayuda a asignar mejor los próximos trabajos.</p>
+                          </div>
+                          {([
+                            ['overallScore','Calificación general'],
+                            ['workmanshipScore','Calidad del trabajo'],
+                            ['cleanlinessScore','Limpieza y orden'],
+                            ['presentationScore','Presentación profesional'],
+                            ['communicationScore','Trato y comunicación'],
+                          ] as [keyof RatingDraft,string][]).map(([key,title]) => (
+                            <label key={key} className="flex items-center justify-between gap-3 text-sm text-[#55555D]">
+                              <span>{title}</span>
+                              <select className="min-h-10 rounded-lg border border-[#D2D2D7] bg-white px-2.5 text-sm text-[#1D1D1F]" value={String(ratingDrafts[order.id]?.[key] ?? 5)} onChange={e => updateRating(order.id,key,Number(e.target.value))}>
+                                {[5,4,3,2,1].map(score => <option key={score} value={score}>{score} / 5</option>)}
+                              </select>
+                            </label>
+                          ))}
+                          <textarea className="w-full rounded-xl border border-[#D2D2D7] p-3 text-sm" rows={3} maxLength={1200} placeholder="Comentario opcional sobre tu experiencia" value={ratingDrafts[order.id]?.comment || ''} onChange={e => updateRating(order.id,'comment',e.target.value)} />
+                          <button type="button" disabled={busyId === order.id} onClick={() => void submitRating(order)} className="min-h-11 w-full rounded-xl bg-[#1D1D1F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                            {busyId === order.id ? 'Enviando evaluación…' : 'Enviar evaluación'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {order.status === 'ready' && (
                     <button type="button" disabled={busyId === order.id} onClick={() => void confirmDelivery(order)} className="mt-3 min-h-11 w-full rounded-xl bg-[#1D1D1F] px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-50">
                       {busyId === order.id ? 'Confirmando…' : 'Confirmar que recibí mi equipo'}
