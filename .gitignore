@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Neon CLI project/branch link (contains resource identifiers, not credentials)
+.neon
