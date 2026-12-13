@@ -1008,9 +1008,14 @@ export default function App() {
       (acc, item) => {
         if (isCatalogCartPart(item.catalogPart)) {
           const part = item.catalogPart;
+          const product = catalogCartPartToProduct(part, item.productId);
+          const repairUnitPrice =
+            storeConfig.repairServiceEnabled && item.withRepair
+              ? storeConfig.repairPricesByCategory[product.category] ?? 0
+              : 0;
           return {
             count: acc.count + item.quantity,
-            total: acc.total + part.unitPrice * item.quantity,
+            total: acc.total + (part.unitPrice + repairUnitPrice) * item.quantity,
           };
         }
         const product = products.find((p) => p.id === item.productId);
