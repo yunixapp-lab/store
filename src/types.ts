@@ -11,7 +11,6 @@ export type AppRoute =
 export type AccountRole = 'customer' | 'admin' | 'technician' | 'supplier';
 
 export interface AuthSession {
-  token: string;
   email: string;
   name: string;
   role: AccountRole;
