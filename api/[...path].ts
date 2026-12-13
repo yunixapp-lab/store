@@ -1236,11 +1236,18 @@ export default async function handler(req: any, res: any): Promise<void> {
                     (r.parts_amount=0 OR COALESCE(pr.request_count,0)>0) AS supplier_cost_recorded,
                     CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0) END AS gross_margin,
                     CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0)-r.technician_amount-r.delivery_driver_amount END AS net_margin,
-                    da.id AS delivery_assignment_id,da.status AS delivery_status,da.advance_amount_mxn,da.advance_submitted_amount_mxn,da.advance_reference,da.store_settlement_amount_mxn,da.settlement_reference,dp.full_name AS delivery_partner_name,da.pickup_address,da.customer_phone AS delivery_customer_phone,da.pickup_city
+                    da.id AS delivery_assignment_id,da.status AS delivery_status,da.advance_amount_mxn,da.advance_submitted_amount_mxn,da.advance_reference,da.store_settlement_amount_mxn,da.settlement_reference,dp.full_name AS delivery_partner_name,da.pickup_address,da.customer_phone AS delivery_customer_phone,da.pickup_city,COALESCE(cp.total_paid,0) AS courier_paid_total,COALESCE(cp.payments,'[]'::jsonb) AS courier_payments
              FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id
              LEFT JOIN app_users t ON t.id=r.assigned_technician_id
              LEFT JOIN repair_delivery_assignments da ON da.repair_order_id=r.id
              LEFT JOIN app_users dp ON dp.id=da.delivery_partner_user_id
+              LEFT JOIN LATERAL (
+                SELECT sum(p.amount_mxn) AS total_paid,
+                       jsonb_agg(jsonb_build_object('id',p.id,'courierName',p.courier_name_snapshot,'amount',p.amount_mxn,
+                         'method',p.payment_method,'reference',p.payment_reference,'paidAt',p.paid_at,'notes',p.notes)
+                         ORDER BY p.paid_at DESC) AS payments
+                FROM delivery_courier_payments p WHERE p.assignment_id=da.id
+              ) cp ON true
              LEFT JOIN LATERAL (SELECT COALESCE(sum(p.assigned_amount),0) AS supplier_cost,count(*)::int AS request_count,
                       string_agg(DISTINCT sp.business_name,', ') AS supplier_name,string_agg(DISTINCT p.status,', ') AS part_status
                FROM part_requests p LEFT JOIN supplier_profiles sp ON sp.user_id=p.supplier_user_id WHERE p.repair_order_id=r.id) pr ON true
@@ -1573,6 +1580,37 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       if ('error' in result && result.error) { fail(res,409,result.error); return; }
       send(res,200,{submitted:true,message:'Liquidación enviada para validación administrativa.'}); return;
+    }
+
+    const courierPaymentMatch = pathname.match(/^\/api\/admin\/delivery\/assignments\/([a-f0-9-]{36})\/courier-payments$/i);
+    if (courierPaymentMatch && req.method === 'POST') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      const courierName = cleanString(body.courierName,120);
+      const courierPhone = cleanString(body.courierPhone,30) || null;
+      const paidAmount = amount(body.amountMxn);
+      const method = body.paymentMethod === 'transfer' ? 'transfer' : body.paymentMethod === 'cash' ? 'cash' : '';
+      const reference = cleanString(body.paymentReference,120) || null;
+      const notes = cleanString(body.notes,500) || null;
+      if (courierName.length < 2 || paidAmount === null || paidAmount <= 0 || !method || (method === 'transfer' && !reference)) {
+        fail(res,400,'Registra nombre del mandadito, importe y método; la transferencia requiere referencia.'); return;
+      }
+      const result = await withTransaction(async(client) => {
+        const assignment = await client.query(`SELECT id,repair_order_id FROM repair_delivery_assignments WHERE id=$1 FOR UPDATE`,[courierPaymentMatch[1]]);
+        if (!assignment.rowCount) return null;
+        const row = await client.query(
+          `INSERT INTO delivery_courier_payments
+            (assignment_id,repair_order_id,courier_name_snapshot,courier_phone_snapshot,amount_mxn,payment_method,payment_reference,notes,recorded_by)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           RETURNING id,courier_name_snapshot,courier_phone_snapshot,amount_mxn,payment_method,payment_reference,paid_at,notes`,
+          [assignment.rows[0].id,assignment.rows[0].repair_order_id,courierName,courierPhone,paidAmount,method,reference,notes,user.id]
+        );
+        await event(client,assignment.rows[0].repair_order_id,user,'external_courier_payment_recorded',{paymentId:row.rows[0].id,amount:paidAmount,method,courierName});
+        return row.rows[0];
+      });
+      if (!result) { fail(res,404,'No encontramos la asignación de entrega.'); return; }
+      send(res,201,{payment:result,message:'Pago al mandadito registrado en el historial financiero de la orden.'});
+      return;
     }
 
     const verifySettlementMatch = pathname.match(/^\/api\/admin\/delivery\/assignments\/([a-f0-9-]{36})\/verify-settlement$/i);
