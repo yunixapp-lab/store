@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import type { MouseEvent } from 'react';
-import { ArrowRight, ChevronRight, Search, X } from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import type { AppleSeries, CartItem, Category, OrderRecord, Product, StoreConfig } from '../types';
+import type { CartItem, OrderRecord, Product, StoreConfig } from '../types';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
 import { getProductPath } from '../utils/slug';
 import { ProductImage } from './ProductImage';
 import { RecommendationStrip } from './RecommendationStrip';
 import { ScreenInstallationFaq } from './ScreenInstallationFaq';
+import { LivePartsCatalog } from './LivePartsCatalog';
 
 interface StorefrontViewProps {
   products: Product[];
@@ -22,14 +23,6 @@ interface StorefrontViewProps {
   onAddToCart: (productId: string, quantity?: number, withRepair?: boolean) => boolean;
 }
 
-const CATEGORIES: { category: Category; label: string; detail: string }[] = [
-  { category: 'Pantalla OLED', label: 'Pantallas', detail: 'Displays y módulos de imagen' },
-  { category: 'Batería', label: 'Baterías', detail: 'Energía y autonomía' },
-  { category: 'Tapa trasera', label: 'Tapas traseras', detail: 'Cristal y acabado exterior' },
-  { category: 'Flex de carga', label: 'Flex y conectores', detail: 'Puertos y componentes' },
-];
-
-const SERIES: AppleSeries[] = ['iPhone 15', 'iPhone 14', 'iPhone 13', 'iPhone 12'];
 const APPLE_SHOWCASE = [
   {
     title: 'iPhone Duo',
@@ -58,37 +51,14 @@ export function StorefrontView({
   products, cartItems, orders, recentProductIds, storeConfig, searchTerm,
   onSearchChange, onSelectProduct, onAddToCart,
 }: StorefrontViewProps) {
-  const [series, setSeries] = useState<AppleSeries | 'Todas'>('Todas');
-  const [category, setCategory] = useState<Category | 'Todas'>('Todas');
-  const [addedId, setAddedId] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
-  const timerRef = useRef<number | null>(null);
-  const featuredRailRef = useRef<HTMLDivElement>(null);
+    const featuredRailRef = useRef<HTMLDivElement>(null);
   const appleShowcaseRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
-
-  useEffect(() => () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-  }, []);
 
   const live = useMemo(
     () => products.filter(p => p.published && p.brand === 'Apple'),
     [products]
   );
-  const seriesOptions = useMemo(() => {
-    const present = new Set(live.map(p => p.series).filter(Boolean));
-    return SERIES.filter(s => present.has(s));
-  }, [live]);
-  const filtered = useMemo(() => {
-    const q = searchTerm.trim().toLocaleLowerCase('es-MX');
-    return live.filter(p => {
-      const matchSeries = series === 'Todas' || p.series === series || p.name.toLocaleLowerCase('es-MX').includes(series.toLocaleLowerCase('es-MX'));
-      const matchCategory = category === 'Todas' || p.category === category;
-      const searchable = [p.name, p.series || '', p.category, p.shortNote, ...p.specs.map(s => s.value)].join(' ').toLocaleLowerCase('es-MX');
-      return matchSeries && matchCategory && (!q || searchable.includes(q));
-    });
-  }, [live, series, category, searchTerm]);
-
   const recommendations = useMemo(() => getSmartRecommendations({
     products, cartItems, orders, recentProductIds,
     expressThresholdMxn: storeConfig.express24hFreeThresholdMxn,
@@ -105,33 +75,6 @@ export function StorefrontView({
     ? 'https://wa.me/' + storeConfig.sellerWhatsappNumber + '?text=' + encodeURIComponent('Hola, necesito ayuda para encontrar una refacción para iPhone.')
     : null;
 
-  const goCatalog = () => document.getElementById('productos')?.scrollIntoView({
-    behavior: reduceMotion ? 'auto' : 'smooth',
-    block: 'start',
-  });
-  const chooseCategory = (value: Category) => {
-    setCategory(value);
-    setSeries('Todas');
-    goCatalog();
-  };
-  const clearFilters = () => {
-    setSeries('Todas');
-    setCategory('Todas');
-    onSearchChange('');
-  };
-  const add = (id: string) => {
-    if (!onAddToCart(id, 1)) {
-      setNotice('No fue posible agregar la pieza. Revisa su disponibilidad.');
-      return;
-    }
-    setAddedId(id);
-    setNotice('La refacción se agregó a tu bolsa.');
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      setAddedId(v => v === id ? null : v);
-      setNotice('');
-    }, 1700);
-  };
   const scrollFeatured = (direction: number) => {
     const rail = featuredRailRef.current;
     if (!rail) return;
@@ -342,117 +285,11 @@ export function StorefrontView({
         </div>
       </section>
 
-      <section className="pt-12" aria-labelledby="categories-heading">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">COMPRA POR CATEGORÍA</p>
-            <h2 id="categories-heading" className="mt-2 text-[27px] font-semibold tracking-[-.04em] text-[#24242A] sm:text-[33px]">Encuentra tu tipo de refacción.</h2>
-          </div>
-          <button type="button" onClick={() => { setCategory('Todas'); goCatalog(); }} className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-[#1269D3] hover:gap-2">Ver catálogo completo <ArrowRight className="h-4 w-4" /></button>
-        </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {CATEGORIES.map((item, index) => {
-            const count = live.filter(p => p.category === item.category).length;
-            return (
-              <button key={item.category} type="button" onClick={() => chooseCategory(item.category)} className="group flex min-h-[145px] flex-col justify-between rounded-[20px] bg-white p-4 text-left shadow-[0_6px_22px_rgba(28,28,35,.045)] transition hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(28,28,35,.08)] sm:min-h-[165px] sm:p-5">
-                <div className="flex items-start justify-between">
-                  <span className="text-[30px] font-semibold leading-none tracking-[-.06em] text-[#E6D4DB] transition group-hover:text-[#8A1738]">0{index + 1}</span>
-                  <span className="h-px w-10 bg-[#E8E3E5] transition group-hover:w-14 group-hover:bg-[#8A1738]" />
-                </div>
-                <div className="mt-5">
-                  <h3 className="text-sm font-semibold text-[#27272D] sm:text-base">{item.label}</h3>
-                  <p className="mt-1 text-[11px] leading-5 text-[#66666D]">{count} {count === 1 ? 'producto' : 'productos'}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section id="productos" className="scroll-mt-24 pt-14" aria-labelledby="catalog-heading">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO EN LÍNEA</p>
-            <h2 id="catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Todas las refacciones.</h2>
-            <p className="mt-2 text-sm text-[#66666D]">Filtra por modelo y tipo de pieza para encontrar la compatible.</p>
-          </div>
-          <span className="text-sm tabular-nums text-[#66666D]">{filtered.length} {filtered.length === 1 ? 'resultado' : 'resultados'}</span>
-        </div>
-
-        <div className="mt-5 flex min-h-[54px] items-center gap-3 rounded-2xl bg-white px-4 shadow-sm">
-          <Search className="h-5 w-5 shrink-0 text-[#898991]" />
-          <input type="search" value={searchTerm} onChange={e => onSearchChange(e.target.value)} aria-label="Buscar en el catálogo" placeholder="Busca por modelo, refacción o característica..." className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#25252B] outline-none placeholder:text-[#707078]" />
-          {searchTerm && <button type="button" onClick={() => onSearchChange('')} aria-label="Limpiar búsqueda" className="rounded-full p-2 text-[#66666D] hover:bg-[#F2F2F4]"><X className="h-4 w-4" /></button>}
-        </div>
-
-        <div className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[10px] font-bold tracking-[.12em] text-[#66666D]">MODELO</span>
-            <button type="button" onClick={() => setSeries('Todas')} aria-pressed={series === 'Todas'} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (series === 'Todas' ? 'bg-[#25252B] text-white' : 'bg-white text-[#626269]')}>Todos</button>
-            {seriesOptions.map(s => <button key={s} type="button" onClick={() => setSeries(s)} aria-pressed={series === s} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (series === s ? 'bg-[#25252B] text-white' : 'bg-white text-[#626269]')}>{s}</button>)}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[10px] font-bold tracking-[.12em] text-[#66666D]">PIEZA</span>
-            <button type="button" onClick={() => setCategory('Todas')} aria-pressed={category === 'Todas'} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (category === 'Todas' ? 'bg-[#F8E5EB] text-[#8A1738]' : 'bg-white text-[#626269]')}>Todas</button>
-            {CATEGORIES.map(item => <button key={item.category} type="button" onClick={() => setCategory(item.category)} aria-pressed={category === item.category} className={"min-h-9 rounded-full px-4 text-xs font-semibold " + (category === item.category ? 'bg-[#F8E5EB] text-[#8A1738]' : 'bg-white text-[#626269]')}>{item.label}</button>)}
-          </div>
-        </div>
-
-        {(series !== 'Todas' || category !== 'Todas' || searchTerm.trim()) && (
-          <div className="mt-3 text-right"><button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#1269D3] hover:underline">Limpiar filtros</button></div>
-        )}
-
-        {filtered.length ? (
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((p, index) => {
-              const qty = cartItems.find(i => i.productId === p.id)?.quantity ?? 0;
-              const available = p.stock > 0;
-              const canAdd = available && qty < p.stock;
-              const compatible = p.specs.find(s => s.label.toLowerCase().includes('compatibilidad'))?.value;
-              const href = getProductPath(p);
-              const open = (e: MouseEvent<HTMLAnchorElement>) => {
-                if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                  e.preventDefault();
-                  onSelectProduct(p.id);
-                }
-              };
-              return (
-                <motion.article key={p.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }} viewport={{ once: true, amount: .12 }} transition={{ duration: .28, delay: (index % 3) * .04 }} className="group flex flex-col overflow-hidden rounded-[22px] border border-transparent bg-transparent shadow-none transition duration-200 hover:-translate-y-1 hover:border-[#E7E7EB]">
-                  <a href={href} onClick={open} className="relative flex aspect-[3/4] items-center justify-center overflow-hidden bg-transparent p-2 sm:p-4">
-                    <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.04]" />
-                    <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[10px] font-semibold text-[#5F5F67]">{p.series ?? 'Apple'}</span>
-                  </a>
-                  <div className="flex flex-1 flex-col p-5">
-                    <div className="flex items-center justify-between gap-2"><p className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#8A1738]">{p.category}</p><span className="text-[10px] font-medium text-[#777B82]">{p.series ?? "Apple"}</span></div>
-                    <a href={href} onClick={open} className="mt-2 text-left"><h3 className="line-clamp-2 text-[17px] font-semibold leading-snug text-[#25252B] group-hover:text-[#8A1738]">{p.name}</h3></a>
-                    <p className="mt-2 line-clamp-2 min-h-10 text-[12px] leading-5 text-[#66666D]">{p.shortNote}</p>
-                    {compatible && <p className="mt-3 line-clamp-2 text-[11px] leading-5 text-[#6D6D75]"><strong>Compatibilidad:</strong> {compatible}</p>}
-                    <div className="mt-auto pt-5">
-                      <div className="flex items-center justify-between border-t border-[#EEEEF1] pt-4">
-                        <div><p className="text-[10px] font-semibold tracking-[.1em] text-[#777B82]">PRECIO DE LA PIEZA</p><p className="text-lg font-semibold tabular-nums text-[#25252B]">{formatMxn(p.price)}</p></div>
-                        <span className={"text-[11px] font-semibold " + (available ? 'text-[#13856B]' : 'text-[#A26B34]')}>{available ? 'Disponible' : 'Agotado'}</span>
-                      </div>
-                      <div className="mt-4 flex gap-2">
-                        <button type="button" disabled={!canAdd} onClick={() => add(p.id)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-4 text-xs font-semibold text-white transition hover:bg-[#6F102D] disabled:bg-[#B9B9C0]">
-                          {addedId === p.id ? 'Agregado' : canAdd ? 'Agregar a la bolsa' : 'No disponible'}
-                        </button>
-                        <button type="button" onClick={() => onSelectProduct(p.id)} aria-label={"Ver detalles de " + p.name} className="grid h-11 w-11 place-items-center rounded-full bg-[#EEEEF1] text-[#55555D] hover:bg-[#DEDEE3]"><ArrowRight className="h-4 w-4" /></button>
-                      </div>
-                    </div>
-                  </div>
-                </motion.article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="mt-6 rounded-[24px] bg-white px-6 py-14 text-center">
-            <Search className="mx-auto h-8 w-8 text-[#66666D]" />
-            <h3 className="mt-4 text-lg font-semibold text-[#25252B]">No encontramos esa refacción.</h3>
-            <p className="mt-2 text-sm text-[#66666D]">Prueba con otro modelo o tipo de pieza.</p>
-            <button type="button" onClick={clearFilters} className="mt-5 rounded-full bg-[#8A1738] px-5 py-3 text-sm font-semibold text-white">Ver todo el catálogo</button>
-          </div>
-        )}
-      </section>
+      <LivePartsCatalog
+        searchTerm={searchTerm}
+        onSearchChange={onSearchChange}
+        whatsappNumber={storeConfig.sellerWhatsappNumber}
+      />
 
       <section className="mt-14 rounded-[26px] bg-[#25252B] px-6 py-8 text-white sm:px-9">
         <div className="grid items-center gap-5 lg:grid-cols-[1fr_auto]">
