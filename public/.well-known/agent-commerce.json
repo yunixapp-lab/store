@@ -21,7 +21,8 @@
     "public_product_discovery": true,
     "live_availability": true,
     "public_sale_prices": true,
-    "merchant_hosted_checkout_handoff": true,
+    "merchant_website_checkout": true,
+    "agent_cart_handoff": false,
     "direct_agent_checkout": false,
     "delegated_agent_payment": false
   },
@@ -41,8 +42,9 @@
   },
   "checkout": {
     "url": "/carrito",
-    "mode": "merchant_hosted",
+    "mode": "merchant_website",
     "customer_account_required": true,
+    "agent_cart_handoff": false,
     "payment_methods": ["SPEI"]
   }
 }
