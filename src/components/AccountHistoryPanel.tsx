@@ -49,7 +49,8 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
       }
     };
     void load();
-    return () => { active = false; };
+    window.addEventListener('account-history-refresh', load);
+    return () => { active = false; window.removeEventListener('account-history-refresh', load); };
   }, [admin, session.token, roleFilter, accountFilter]);
 
   const summary = data?.summary;
