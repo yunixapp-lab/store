@@ -220,6 +220,7 @@ export interface OrderLineItem {
   unitPrice: number;
   withRepair?: boolean;
   repairUnitPrice?: number;
+  repairAssessment?: RepairAssessment;
 }
 
 export interface OrderRecord {
