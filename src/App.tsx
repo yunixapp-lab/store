@@ -450,6 +450,23 @@ export default function App() {
   useEffect(() => {
     if (authSession?.role !== 'admin') return;
     const controller = new AbortController();
+    fetch('/api/admin/store-shipping-config', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
+      body: JSON.stringify({ config: {
+        express24hEnabled: storeConfig.express24hEnabled,
+        express24hLabel: storeConfig.express24hLabel,
+        express24hPriceMxn: storeConfig.express24hPriceMxn,
+        express24hFreeThresholdMxn: storeConfig.express24hFreeThresholdMxn,
+        tapachula1hEnabled: storeConfig.tapachula1hEnabled,
+        tapachula1hLabel: storeConfig.tapachula1hLabel,
+        tapachulaMaxAutoKm: storeConfig.tapachulaMaxAutoKm,
+        distanceTiers: storeConfig.distanceTiers,
+        repairPickupReturnFeeMxn: 100,
+        repairPickupReturnFreeThresholdMxn: 2000,
+      } }),
+    }).catch(() => undefined);
     fetch('/api/admin/store-catalog/sync', {
       method: 'POST',
       signal: controller.signal,
@@ -682,8 +699,9 @@ export default function App() {
         shippingAddress: shipping.address,
         shippingCity: shipping.city,
         postalCode: shipping.postalCode,
-        deliveryLabel: shipping.deliveryLabel,
-        shippingCost: Math.max(0, shipping.shippingCost || 0) + Math.max(0, shipping.repairPickupReturn?.feeMxn || 0),
+        deliveryMethod: shipping.deliveryMethod,
+        distanceKm: shipping.distanceKm,
+        repairPickupReturnSelected: Boolean(shipping.repairPickupReturn),
       }),
     });
     const payload = await response.json().catch(() => ({}));
