@@ -1181,7 +1181,7 @@ export default async function handler(req: any, res: any): Promise<void> {
              LEFT JOIN app_users u ON u.id=i.supplier_user_id
              LEFT JOIN supplier_profiles sp ON sp.user_id=i.supplier_user_id
              WHERE p.status<>'archived'
-             GROUP BY p.id,l.id
+             GROUP BY p.id,l.product_id
              ORDER BY p.device_model,p.color_name`
           ),
           pool.query(
