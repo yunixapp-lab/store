@@ -332,19 +332,19 @@ export function StorefrontView({
                 }
               };
               return (
-                <motion.article key={p.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }} viewport={{ once: true, amount: .12 }} transition={{ duration: .28, delay: (index % 3) * .04 }} className="group flex flex-col overflow-hidden rounded-[22px] bg-white shadow-[0_7px_26px_rgba(28,28,35,.05)] transition hover:-translate-y-1 hover:shadow-[0_18px_38px_rgba(28,28,35,.09)]">
-                  <a href={href} onClick={open} className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-[#F2F3F6] p-7">
+                <motion.article key={p.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={reduceMotion ? undefined : { opacity: 1, y: 0 }} viewport={{ once: true, amount: .12 }} transition={{ duration: .28, delay: (index % 3) * .04 }} className="group flex flex-col overflow-hidden rounded-[22px] border border-[#E7E7EB] bg-white shadow-[0_7px_26px_rgba(28,28,35,.045)] transition duration-200 hover:-translate-y-1 hover:border-[#D9C3CC] hover:shadow-[0_18px_38px_rgba(28,28,35,.09)]">
+                  <a href={href} onClick={open} className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-gradient-to-br from-[#F7F7F9] to-[#ECEEF2] p-7">
                     <ProductImage src={p.gallery[0]?.src ?? ''} alt={p.gallery[0]?.alt ?? p.name} fallbackLabel={p.name} className="h-full w-full object-contain transition duration-500 group-hover:scale-[1.04]" />
                     <span className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1 text-[10px] font-semibold text-[#5F5F67]">{p.series ?? 'Apple'}</span>
                   </a>
                   <div className="flex flex-1 flex-col p-5">
-                    <p className="text-[10px] font-semibold text-[#8A1738]">{p.category}</p>
+                    <div className="flex items-center justify-between gap-2"><p className="text-[10px] font-semibold uppercase tracking-[.1em] text-[#8A1738]">{p.category}</p><span className="text-[10px] font-medium text-[#777B82]">{p.series ?? "Apple"}</span></div>
                     <a href={href} onClick={open} className="mt-2 text-left"><h3 className="line-clamp-2 text-[17px] font-semibold leading-snug text-[#25252B] group-hover:text-[#8A1738]">{p.name}</h3></a>
-                    <p className="mt-2 line-clamp-2 min-h-10 text-xs leading-5 text-[#66666D]">{p.shortNote}</p>
+                    <p className="mt-2 line-clamp-2 min-h-10 text-[12px] leading-5 text-[#66666D]">{p.shortNote}</p>
                     {compatible && <p className="mt-3 line-clamp-2 text-[11px] leading-5 text-[#6D6D75]"><strong>Compatibilidad:</strong> {compatible}</p>}
                     <div className="mt-auto pt-5">
                       <div className="flex items-center justify-between border-t border-[#EEEEF1] pt-4">
-                        <div><p className="text-[10px] text-[#66666D]">PRECIO</p><p className="text-lg font-semibold tabular-nums text-[#25252B]">{formatMxn(p.price)}</p></div>
+                        <div><p className="text-[10px] font-semibold tracking-[.1em] text-[#777B82]">PRECIO DE LA PIEZA</p><p className="text-lg font-semibold tabular-nums text-[#25252B]">{formatMxn(p.price)}</p></div>
                         <span className={"text-[11px] font-semibold " + (available ? 'text-[#13856B]' : 'text-[#A26B34]')}>{available ? 'Disponible' : 'Agotado'}</span>
                       </div>
                       <div className="mt-4 flex gap-2">
