@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Category, Product, RepairAssessment, ScreenTechnology, StoreConfig } from '../types';
 import { SCREEN_TECHNOLOGY_LABELS } from '../types';
+import { APPLE_REPAIR_MODELS } from '../data/appleRepairModels';
 import { formatMxn } from '../utils/currency';
 
 interface RepairServicesViewProps {
@@ -149,15 +150,15 @@ export function RepairServicesView({
       })
       .then((models: string[]) => {
         if (!active) return;
-        setScreenModels(models);
+        setScreenModels(models.length ? models : [...APPLE_REPAIR_MODELS]);
         setSelectedScreenModel((current) => current && models.includes(current) ? current : (models[0] || ''));
-        setScreenInventoryError(models.length ? '' : 'Todavía no hay pantallas publicadas para reparación. El inventario aparecerá aquí cuando el proveedor registre la pieza y Tapachula Store la publique.');
+        setScreenInventoryError('Selecciona tu modelo. Las variantes y precios aparecerán cuando exista inventario publicado y disponible.');
       })
       .catch((error) => {
         if (!active) return;
-        setScreenModels([]);
-        setSelectedScreenModel('');
-        setScreenInventoryError(error instanceof Error ? error.message : 'No se pudo consultar el inventario de pantallas.');
+        setScreenModels([...APPLE_REPAIR_MODELS]);
+        setSelectedScreenModel((current) => current || APPLE_REPAIR_MODELS[0]);
+        setScreenInventoryError('No se pudo consultar la disponibilidad en este momento. El catálogo de modelos sigue disponible.');
       })
       .finally(() => {
         if (active) setScreenModelsLoading(false);
