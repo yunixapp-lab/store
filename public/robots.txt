@@ -11,5 +11,8 @@ Disallow: /carrito
 Disallow: /envio
 Disallow: /pago-stp/
 Disallow: /cuenta
+Disallow: /admin
+Disallow: /api/
+Disallow: /pago-stp
 
 Sitemap: /sitemap.xml
