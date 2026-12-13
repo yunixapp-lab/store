@@ -63,6 +63,15 @@ export type Category =
   | 'Batería'
   | 'Flex de carga';
 
+export type ScreenTechnology = 'incell' | 'oled' | 'soft_oled' | 'remanufactured';
+
+export const SCREEN_TECHNOLOGY_LABELS: Record<ScreenTechnology, string> = {
+  incell: 'Incell',
+  oled: 'OLED',
+  soft_oled: 'Soft OLED',
+  remanufactured: 'Remanufacturada',
+};
+
 export type PaymentMethod = 'stp' | 'card' | 'cash';
 
 export type OrderStatus =
@@ -89,6 +98,9 @@ export interface Product {
   brand: Brand;
   series?: AppleSeries;
   category: Category;
+  screenInventoryId?: string;
+  screenTechnology?: ScreenTechnology;
+  deviceModel?: string;
   price: number;
   compareAtPrice?: number;
   discountPercent?: number;
@@ -141,6 +153,8 @@ export interface RepairAssessment {
   preference: 'budget_daily_use' | 'oled_original_like';
   summary: string;
   answers: { question: string; answer: string }[];
+  screenTechnology?: ScreenTechnology;
+  screenInventoryId?: string;
   completedAt: number;
 }
 
