@@ -1,13 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BatteryFull, CircleHelp, Search, Smartphone, Wrench } from 'lucide-react';
+import {
+  ArrowRight, BatteryFull, Check, ChevronRight, CircleHelp,
+  Search, ShieldCheck, Smartphone, Wrench, X,
+} from 'lucide-react';
 import { formatMxn } from '../utils/currency';
 
-type CategoryKey = 'screens' | 'batteries' | 'backglasses' | 'other' | 'services';
+type CategoryKey = 'screens' | 'batteries' | 'backglasses';
 type CatalogModel = { id: string; displayName: string; generation: number; sortOrder: number };
 type CatalogVariant = {
-  id: string; deviceModel: string; variant: string; title: string;
-  description: string; imageUrl: string; salePrice: number | null;
-  priceConfigured: boolean; published: boolean; available: boolean;
+  id: string;
+  deviceModel: string;
+  variant: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  salePrice: number | null;
+  priceConfigured: boolean;
+  published: boolean;
+  available: boolean;
 };
 type OtherProduct = {
   id: string; name: string; category: string; description: string;
@@ -18,16 +28,20 @@ type CatalogService = {
   serviceName: string; price: number;
 };
 type PublicCatalog = {
-  models: CatalogModel[]; screens: CatalogVariant[]; batteries: CatalogVariant[];
-  backglasses: CatalogVariant[]; otherProducts: OtherProduct[];
+  models: CatalogModel[];
+  screens: CatalogVariant[];
+  batteries: CatalogVariant[];
+  backglasses: CatalogVariant[];
+  otherProducts: OtherProduct[];
   services: CatalogService[];
+  bundleOffer?: { active: boolean; discountMxn: number };
 };
-const TABS: { id: CategoryKey; label: string; detail: string }[] = [
-  { id: 'screens', label: 'Pantallas', detail: 'Incell, OLED, Soft OLED y remanufacturadas' },
-  { id: 'batteries', label: 'Baterías', detail: 'Opciones para cada modelo compatible' },
-  { id: 'backglasses', label: 'Tapas traseras', detail: 'Elige el acabado de tu iPhone' },
-  { id: 'other', label: 'Otros repuestos', detail: 'Conectores y piezas adicionales' },
-  { id: 'services', label: 'Servicios', detail: 'Reparaciones y asistencia técnica' },
+type ModalSelection = Partial<Record<CategoryKey, string>>;
+
+const DETAIL_TABS: { id: CategoryKey; label: string; subtitle: string }[] = [
+  { id: 'screens', label: 'Pantalla', subtitle: 'Tecnologías y calidades' },
+  { id: 'batteries', label: 'Batería', subtitle: 'Opciones de reemplazo' },
+  { id: 'backglasses', label: 'Tapa trasera', subtitle: 'Colores y acabados' },
 ];
 const SCREEN_LABELS: Record<string, string> = {
   incell: 'Incell', oled: 'OLED', soft_oled: 'Soft OLED', remanufactured: 'Remanufacturada',
@@ -50,64 +64,89 @@ const SWATCHES: Record<string, string> = {
   'titanio del desierto': '#B5A18B', burdeos: '#6D293A', borgoña: '#6D293A',
   glaciar: '#C9D8E4', 'blanco nube': '#E8E8E6', 'oro claro': '#D9C7A5',
   'cielo nocturno': '#3C4558', rojo: '#C93543', '(product)red': '#C93543',
-  salvia: '#9AA68C', 'azul pacifico': '#526E91', medianoche: '#363A47',
+  salvia: '#9AA68C', medianoche: '#363A47,
 };
 const SERVICE_DEFAULTS = [
-  { category: 'screen_installation', title: 'Cambio de pantalla', description: 'Opciones de pantalla por modelo y tecnología.' },
-  { category: 'battery_installation', title: 'Cambio de batería', description: 'Sustitución de batería y revisión de autonomía.' },
-  { category: 'backglass_installation', title: 'Cambio de tapa trasera', description: 'Elige el modelo y el color de la tapa.' },
-  { category: 'port_maintenance', title: 'Centro de carga', description: 'Revisión y mantenimiento del puerto de carga.' },
-  { category: 'technical_service', title: 'Diagnóstico técnico', description: 'Orientación y revisión de fallas del dispositivo.' },
+  { category: 'screen_installation', title: 'Cambio de pantalla', description: 'Reemplazo de pantalla y revisión de respuesta táctil.' },
+  { category: 'battery_installation', title: 'Cambio de batería', description: 'Atiende problemas de autonomía o apagados inesperados.' },
+  { category: 'backglass_installation', title: 'Cambio de tapa trasera', description: 'Elige el color y acabado compatible con tu iPhone.' },
+  { category: 'port_maintenance', title: 'Centro de carga', description: 'Diagnóstico y mantenimiento del puerto de carga.' },
+  { category: 'technical_service', title: 'Diagnóstico técnico', description: 'Orientación para identificar la falla de tu dispositivo.' },
 ];
-function normalizeColor(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}
+const formatMoney = (value: number) => formatMxn(value);
+const normalizeColor = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
 function colorSwatch(value: string): string {
   const key = normalizeColor(value);
-  const exact = Object.entries(SWATCHES).find(([name]) => normalizeColor(name) === key);
-  if (exact) return exact[1];
+  const match = Object.entries(SWATCHES).find(([name]) => normalizeColor(name) === key);
+  if (match) return match[1];
   if (key.includes('rojo')) return '#C93543';
   if (key.includes('verde')) return '#6F9279';
   if (key.includes('azul')) return '#6687B6';
   if (key.includes('negro')) return '#292A2C';
   return '#B9BBC1';
 }
-function deviceImage(model: CatalogModel): string | null {
+
+function modelImage(model: CatalogModel): string | null {
   const match = model.displayName.match(/iPhone\s+(1[1-8])/i);
   if (match) return '/api/iphone-image/' + match[1];
-  if (model.displayName === 'iPhone Air') return '/api/iphone-image/17';
   return null;
 }
-function publicPrice(item: CatalogVariant): string {
+
+function itemPrice(item: CatalogVariant): string {
   return item.published && item.priceConfigured && item.salePrice !== null
-    ? formatMxn(item.salePrice)
+    ? formatMoney(item.salePrice)
     : 'Precio por definir';
 }
-function statusLabel(item: CatalogVariant): string {
+
+function itemStatus(item: CatalogVariant): string {
   if (!item.available) return item.published ? 'Sin existencias' : 'Disponibilidad por confirmar';
-  if (!item.published) return 'Pendiente de publicación';
+  if (!item.published) return 'Pendiente de publicar';
   if (!item.priceConfigured || item.salePrice === null) return 'Precio por definir';
   return 'Disponible';
 }
-function whatsappLink(phone: string, model: string, item: CatalogVariant): string {
-  const normalized = phone.replace(/\D/g, '');
-  const publicPriceText = item.published && item.priceConfigured && item.salePrice !== null
-    ? formatMxn(item.salePrice)
-    : 'por confirmar';
-  const message = 'Hola Tapachula Store. Quiero consultar ' + item.title + '. Modelo: ' +
-    model + '. Variante: ' + item.variant + '. Precio: ' + publicPriceText +
-    '. ¿Me confirman disponibilidad y compatibilidad?';
-  return 'https://wa.me/' + normalized + '?text=' + encodeURIComponent(message);
+
+function isPubliclyOrderable(item: CatalogVariant): boolean {
+  return item.available && item.published && item.priceConfigured && item.salePrice !== null;
 }
-function optionTitle(category: CategoryKey, value: string): string {
-  if (category === 'screens') return SCREEN_LABELS[value] || value;
-  if (category === 'batteries') return BATTERY_LABELS[value] || value;
-  return value;
+
+function requestHref(phone: string, model: string, item: CatalogVariant, extras = ''): string {
+  const digits = phone.replace(/\D/g, '');
+  const price = item.published && item.priceConfigured && item.salePrice !== null
+    ? formatMoney(item.salePrice) : 'por confirmar';
+  const message = 'Hola Tapachula Store. Quiero consultar ' + item.title +
+    '. Modelo: ' + model + '. Variante: ' + item.variant +
+    '. Precio mostrado: ' + price + '. ' + extras;
+  return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(message);
 }
-function ProductStatus({ item }: { item: CatalogVariant }) {
-  const state = statusLabel(item);
-  const available = state === 'Disponible';
-  return <span className={'text-[11px] font-semibold ' + (available ? 'text-[#14856A]' : 'text-[#777B82]')}>{state}</span>;
+
+function StatusText({ item }: { item: CatalogVariant }) {
+  const available = isPubliclyOrderable(item);
+  return <span className={'text-[11px] font-semibold ' + (available ? 'text-[#168365]' : 'text-[#74747C]')}>{itemStatus(item)}</span>;
+}
+
+function VariantCard({
+  item, selected, onSelect, phone, model,
+}: {
+  item: CatalogVariant; selected: boolean; onSelect: () => void; phone: string; model: string;
+}) {
+  const label = item.variant in SCREEN_LABELS ? SCREEN_LABELS[item.variant]
+    : item.variant in BATTERY_LABELS ? BATTERY_LABELS[item.variant] : item.variant;
+  return <div className={'rounded-2xl border p-3 transition ' + (selected ? 'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15' : 'border-[#E6E6EA] bg-white')}>
+    <button type="button" onClick={onSelect} aria-pressed={selected} className="flex min-h-11 w-full items-start justify-between gap-3 text-left">
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-[#25252B]">{label}</span>
+        <span className="mt-1 block text-xs leading-5 text-[#777780]">{item.title}</span>
+      </span>
+      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#BFC0C7] text-white" style={selected ? { background: '#8A1738', borderColor: '#8A1738' } : undefined}>
+        {selected && <Check className="h-3.5 w-3.5" />}
+      </span>
+    </button>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECECF0] pt-2.5">
+      <div className="flex flex-col gap-0.5"><strong className="text-sm tabular-nums text-[#292930]">{itemPrice(item)}</strong><StatusText item={item} /></div>
+      {phone.length >= 10 && <a href={requestHref(phone, model, item, 'Quiero confirmar compatibilidad, existencia y costo de instalación.')} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold text-[#8A1738] hover:bg-[#F9EDF1]">Consultar <ArrowRight className="h-3.5 w-3.5" /></a>}
+    </div>
+  </div>;
 }
 
 export function LivePartsCatalog({
@@ -116,8 +155,9 @@ export function LivePartsCatalog({
   searchTerm: string; onSearchChange: (value: string) => void; whatsappNumber: string;
 }) {
   const [catalog, setCatalog] = useState<PublicCatalog | null>(null);
-  const [category, setCategory] = useState<CategoryKey>('screens');
-  const [selectedColors, setSelectedColors] = useState<Record<string, string>>({});
+  const [selectedModel, setSelectedModel] = useState<CatalogModel | null>(null);
+  const [activeTab, setActiveTab] = useState<CategoryKey>('screens');
+  const [selection, setSelection] = useState<ModalSelection>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -137,155 +177,209 @@ export function LivePartsCatalog({
         if (controller.signal.aborted) return;
         setError(reason instanceof Error ? reason.message : 'No se pudo consultar el catálogo.');
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [retry]);
 
-  const variants = category === 'screens' ? (catalog?.screens || [])
-    : category === 'batteries' ? (catalog?.batteries || [])
-      : category === 'backglasses' ? (catalog?.backglasses || []) : [];
+  useEffect(() => {
+    if (!selectedModel) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedModel(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedModel]);
+
   const query = searchTerm.trim().toLocaleLowerCase('es-MX');
   const visibleModels = useMemo(() => {
-    if (!catalog || category === 'other' || category === 'services') return [];
-    return catalog.models.filter(model => {
-      if (!query) return true;
-      const modelText = model.displayName.toLocaleLowerCase('es-MX');
-      return modelText.includes(query) || variants.some(item =>
-        item.deviceModel === model.displayName &&
-        (item.title + ' ' + item.variant + ' ' + item.description).toLocaleLowerCase('es-MX').includes(query)
-      );
+    const models = catalog?.models || [];
+    if (!query) return models;
+    return models.filter(model => {
+      if (model.displayName.toLocaleLowerCase('es-MX').includes(query)) return true;
+      return ['screens', 'batteries', 'backglasses'].some(key => {
+        const rows = catalog?.[key as CategoryKey] || [];
+        return rows.some(item => item.deviceModel === model.displayName &&
+          (item.variant + ' ' + item.title + ' ' + item.description).toLocaleLowerCase('es-MX').includes(query));
+      });
     });
-  }, [catalog, category, variants, query]);
+  }, [catalog, query]);
 
-  const otherProducts = (catalog?.otherProducts || []).filter(item =>
-    !query || (item.name + ' ' + item.category + ' ' + item.description).toLocaleLowerCase('es-MX').includes(query)
-  );
   const counts = {
-    screens: catalog?.screens.length || 0,
-    batteries: catalog?.batteries.length || 0,
-    backglasses: catalog?.backglasses.length || 0,
-    other: otherProducts.length,
-    services: SERVICE_DEFAULTS.length,
+    models: catalog?.models.length ?? 0,
+    screens: catalog?.screens.length ?? 0,
+    batteries: catalog?.batteries.length ?? 0,
+    backglasses: catalog?.backglasses.length ?? 0,
   };
   const phone = whatsappNumber.replace(/\D/g, '');
+  const modelVariants = selectedModel ? {
+    screens: (catalog?.screens || []).filter(item => item.deviceModel === selectedModel.displayName),
+    batteries: (catalog?.batteries || []).filter(item => item.deviceModel === selectedModel.displayName),
+    backglasses: (catalog?.backglasses || []).filter(item => item.deviceModel === selectedModel.displayName),
+  } : { screens: [], batteries: [], backglasses: [] };
+  const selectedScreen = modelVariants.screens.find(item => item.id === selection.screens) || modelVariants.screens[0] || null;
+  const selectedBackglass = modelVariants.backglasses.find(item => item.id === selection.backglasses) || modelVariants.backglasses[0] || null;
+  const bundleDiscount = catalog?.bundleOffer?.active ? Math.max(0, Number(catalog.bundleOffer.discountMxn) || 0) : 0;
+  const bundleEligible = Boolean(selectedScreen && selectedBackglass &&
+    isPubliclyOrderable(selectedScreen) && isPubliclyOrderable(selectedBackglass) &&
+    selectedScreen.salePrice !== null && selectedBackglass.salePrice !== null && bundleDiscount > 0);
+  const rawBundleTotal = bundleEligible
+    ? (selectedScreen?.salePrice || 0) + (selectedBackglass?.salePrice || 0) : 0;
+  const actualBundleSaving = bundleEligible ? Math.min(bundleDiscount, rawBundleTotal) : 0;
+  const bundleTotal = Math.max(0, rawBundleTotal - actualBundleSaving);
+
+  const openModel = (model: CatalogModel) => {
+    setSelectedModel(model);
+    setActiveTab('screens');
+    setSelection({
+      screens: (catalog?.screens || []).find(item => item.deviceModel === model.displayName && isPubliclyOrderable(item))?.id
+        || (catalog?.screens || []).find(item => item.deviceModel === model.displayName)?.id,
+      batteries: (catalog?.batteries || []).find(item => item.deviceModel === model.displayName && isPubliclyOrderable(item))?.id
+        || (catalog?.batteries || []).find(item => item.deviceModel === model.displayName)?.id,
+      backglasses: (catalog?.backglasses || []).find(item => item.deviceModel === model.displayName && isPubliclyOrderable(item))?.id
+        || (catalog?.backglasses || []).find(item => item.deviceModel === model.displayName)?.id,
+    });
+  };
+
+  const submitBundleRequest = () => {
+    if (!selectedModel || !selectedScreen || !selectedBackglass || phone.length < 10) return;
+    const text = 'Hola Tapachula Store. Quiero cotizar el paquete de reparación combinada para ' +
+      selectedModel.displayName + ': pantalla ' + selectedScreen.variant + ' y tapa trasera ' +
+      selectedBackglass.variant + '. Precio de ambas refacciones antes del ahorro: ' +
+      formatMoney(rawBundleTotal) + '. Ahorro de paquete publicado: ' + formatMoney(actualBundleSaving) +
+      '. Total de refacciones del paquete: ' + formatMoney(bundleTotal) +
+      '. Confirmen mano de obra, compatibilidad y disponibilidad antes de confirmar.';
+    window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+  };
 
   return <section id="productos" className="scroll-mt-24 pt-14" aria-labelledby="master-catalog-heading">
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO MAESTRO · NEON</p>
-        <h2 id="master-catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Cada iPhone. Cada refacción.</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Todos los modelos permanecen visibles. El precio y la existencia se actualizan desde el panel administrativo.</p>
+        <p className="text-[11px] font-semibold tracking-[.16em] text-[#8A1738]">CATÁLOGO DE PRODUCTOS Y SERVICIOS</p>
+        <h2 id="master-catalog-heading" className="mt-2 text-[29px] font-semibold tracking-[-.045em] text-[#24242A] sm:text-[37px]">Encuentra la pieza para tu iPhone.</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#66666D]">Selecciona tu modelo para explorar pantallas, baterías y tapas traseras compatibles.</p>
       </div>
-      <div className="shrink-0 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#55555D] shadow-sm">
-        {catalog?.models.length ?? '—'} modelos
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[['models',counts.models+' modelos'],['screens',counts.screens+' pantallas'],['batteries',counts.batteries+' baterías'],['backglasses',counts.backglasses+' tapas']].map(([key,label]) =>
+          <div key={key} className="rounded-xl bg-white px-3 py-2 text-center shadow-sm"><strong className="block text-sm tabular-nums text-[#25252B]">{label.split(' ')[0]}</strong><span className="text-[10px] text-[#777780]">{label.split(' ').slice(1).join(' ')}</span></div>
+        )}
       </div>
     </div>
 
     <div className="mb-5 flex min-h-[52px] items-center gap-3 rounded-2xl bg-white px-4 shadow-sm">
       <Search className="h-5 w-5 shrink-0 text-[#898991]" />
       <input type="search" value={searchTerm} onChange={event => onSearchChange(event.target.value)}
-        aria-label="Buscar modelo o refacción" placeholder="Busca iPhone 14, pantalla OLED, batería o color…"
+        aria-label="Buscar modelo de iPhone" placeholder="Busca iPhone 14, 15 Pro, color morado…"
         className="min-w-0 flex-1 bg-transparent py-3 text-sm text-[#25252B] outline-none placeholder:text-[#707078]" />
       {searchTerm && <button type="button" onClick={() => onSearchChange('')} className="text-xs font-semibold text-[#8A1738]">Limpiar</button>}
     </div>
 
-    <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-5" role="tablist" aria-label="Catálogo de productos y servicios">
-      {TABS.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={category === tab.id}
-        onClick={() => setCategory(tab.id)}
-        className={'rounded-2xl border px-3 py-3 text-left transition ' + (category === tab.id ? 'border-[#8A1738] bg-[#F9EDF1]' : 'border-[#E5E5EA] bg-white hover:border-[#C9A1AE]')}>
-        <span className="block text-sm font-semibold text-[#25252B]">{tab.label}</span>
-        <span className="mt-1 block text-[10px] leading-4 text-[#74747C]">{tab.detail}</span>
-        <span className="mt-2 block text-[11px] font-semibold text-[#8A1738]">{counts[tab.id]} {tab.id === 'other' ? 'productos' : tab.id === 'services' ? 'servicios' : 'variantes'}</span>
-      </button>)}
-    </div>
+    {loading && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({length:8},(_,index)=><div key={index} className="h-[260px] animate-pulse rounded-[22px] bg-[#F0F0F3]"/>)}</div>}
+    {!loading && error && <div className="rounded-2xl border border-[#E5E5EA] bg-white px-5 py-8 text-center"><CircleHelp className="mx-auto h-8 w-8 text-[#777B82]"/><p className="mt-3 text-sm text-[#55555D]">{error}</p><button type="button" onClick={()=>setRetry(value=>value+1)} className="mt-4 rounded-full bg-[#25252B] px-5 py-2.5 text-xs font-semibold text-white">Reintentar</button></div>}
 
-    {loading && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, index) => <div key={index} className="h-[390px] animate-pulse rounded-[22px] bg-[#F0F0F3]" />)}</div>}
-    {!loading && error && <div className="rounded-2xl border border-[#E5E5EA] bg-white px-5 py-8 text-center">
-      <CircleHelp className="mx-auto h-8 w-8 text-[#777B82]" /><p className="mt-3 text-sm text-[#55555D]">{error}</p>
-      <button type="button" onClick={() => setRetry(value => value + 1)} className="mt-4 rounded-full bg-[#25252B] px-5 py-2.5 text-xs font-semibold text-white">Reintentar</button>
-    </div>}
-
-    {!loading && !error && category !== 'other' && category !== 'services' && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    {!loading && !error && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {visibleModels.map(model => {
-        const options = variants.filter(item => item.deviceModel === model.displayName);
-        const selectedId = selectedColors[model.id];
-        const selected = options.find(item => item.id === selectedId) || options[0];
-        const backglass = category === 'backglasses';
-        const image = selected?.imageUrl || options.find(item => item.imageUrl)?.imageUrl || deviceImage(model);
-        return <article key={model.id} className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-[#E5E5EA] bg-white shadow-[0_5px_20px_rgba(25,25,35,.045)]">
-          <div className="relative flex h-[190px] items-center justify-center overflow-hidden bg-[#F7F7F8] px-5 py-3">
-            {image
-              ? <img src={image} alt={'Imagen de referencia del ' + model.displayName} loading="lazy" decoding="async" className="h-full w-full object-contain" />
-              : <div className="flex flex-col items-center gap-2 text-[#9A9AA2]"><Smartphone className="h-16 w-16" /><span className="text-xs">{model.displayName}</span></div>}
-            <span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[10px] font-semibold text-[#66666D]">Imagen de referencia</span>
+        const image = modelImage(model);
+        const modelScreens = (catalog?.screens || []).filter(item => item.deviceModel === model.displayName).length;
+        const modelBatteries = (catalog?.batteries || []).filter(item => item.deviceModel === model.displayName).length;
+        const modelBackglasses = (catalog?.backglasses || []).filter(item => item.deviceModel === model.displayName).length;
+        return <button key={model.id} type="button" onClick={() => openModel(model)}
+          className="group flex min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E5E5EA] bg-white text-left shadow-[0_5px_20px_rgba(25,25,35,.035)] transition hover:-translate-y-1 hover:border-[#D7B8C4] hover:shadow-[0_14px_30px_rgba(28,28,35,.09)]">
+          <div className="flex h-[154px] w-full items-center justify-center overflow-hidden bg-[#F7F7F8] px-4 py-2">
+            {image ? <img src={image} alt={'iPhone '+model.displayName.replace(/^iPhone\s*/i,'')} loading="lazy" decoding="async" className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.035]"/> : <Smartphone className="h-16 w-16 text-[#A8A8AF]"/>}
           </div>
           <div className="flex flex-1 flex-col p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#8A1738]">{backglass ? 'TAPA TRASERA' : category === 'screens' ? 'PANTALLAS' : 'BATERÍAS'}</p><h3 className="mt-1 text-lg font-semibold tracking-[-.025em] text-[#24242A]">{model.displayName}</h3></div>
-              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] font-semibold text-[#55555D]">{options.length} opciones</span>
+            <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold text-[#25252B]">{model.displayName}</h3><ChevronRight className="h-4 w-4 shrink-0 text-[#92929A] transition-transform group-hover:translate-x-1"/></div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">{modelScreens} pantallas</span>
+              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">{modelBatteries} baterías</span>
+              <span className="rounded-full bg-[#F4F4F6] px-2 py-1 text-[10px] text-[#65656D]">{modelBackglasses} colores</span>
             </div>
+            <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#8A1738]">Ver piezas disponibles <ArrowRight className="h-3.5 w-3.5"/></span>
+          </div>
+        </button>;
+      })}
+      {!visibleModels.length && <div className="col-span-full rounded-2xl bg-white px-5 py-12 text-center text-sm text-[#777780]">No encontramos ese modelo. Prueba otra búsqueda.</div>}
+    </div>}
 
-            {backglass ? <>
-              <p className="mt-4 text-xs font-semibold text-[#55555D]">Elige el color de la tapa</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {options.map(option => <button key={option.id} type="button" aria-label={'Seleccionar ' + option.variant + ' para ' + model.displayName}
-                  aria-pressed={selected?.id === option.id} onClick={() => setSelectedColors(current => ({ ...current, [model.id]: option.id }))}
-                  className={'flex min-h-9 items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium transition ' + (selected?.id === option.id ? 'border-[#8A1738] bg-[#F9EDF1] text-[#571027]' : 'border-[#E3E3E7] bg-white text-[#4D4D55] hover:border-[#AAAAB2]')}>
-                  <span className="h-4 w-4 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: colorSwatch(option.variant) }} />
-                  {option.variant}
-                </button>)}
-              </div>
-              {selected && <div className="mt-auto pt-4">
-                <div className="flex flex-wrap items-end justify-between gap-2 border-t border-[#EEEEF1] pt-3">
-                  <div><p className="text-[10px] font-semibold uppercase tracking-wide text-[#777B82]">Color seleccionado</p><p className="mt-1 text-sm font-semibold text-[#25252B]">{selected.variant}</p></div>
-                  <div className="text-right"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#777B82]">Precio de la pieza</p><p className="mt-1 text-base font-semibold tabular-nums text-[#25252B]">{publicPrice(selected)}</p></div>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <ProductStatus item={selected} />
-                  {phone.length >= 10 && <a href={whatsappLink(phone, model.displayName, selected)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#8A1738] px-4 text-[11px] font-semibold text-white">Consultar color <ArrowRight className="h-3.5 w-3.5" /></a>}
-                </div>
+    {!loading && !error && <section className="mt-12" aria-labelledby="store-services-heading">
+      <div className="mb-4"><p className="text-[11px] font-semibold tracking-[.14em] text-[#8A1738]">SERVICIOS</p><h3 id="store-services-heading" className="mt-1 text-xl font-semibold text-[#25252B]">También podemos ayudarte con</h3></div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {SERVICE_DEFAULTS.map(service => {
+          const prices=(catalog?.services||[]).filter(item=>item.category===service.category).map(item=>item.price).filter(value=>Number.isFinite(value)&&value>0);
+          return <a key={service.category} href="/reparaciones" className="flex gap-3 rounded-2xl border border-[#E5E5EA] bg-white p-4 transition hover:border-[#D7B8C4]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F9EDF1] text-[#8A1738]"><Wrench className="h-5 w-5"/></span>
+            <span className="min-w-0"><strong className="block text-sm text-[#25252B]">{service.title}</strong><span className="mt-1 block text-xs leading-5 text-[#777780]">{service.description}</span><span className="mt-2 block text-xs font-semibold text-[#8A1738]">{prices.length?'Desde '+formatMoney(Math.min(...prices)):'Cotización según modelo'}</span></span>
+          </a>;
+        })}
+      </div>
+      {(catalog?.otherProducts||[]).length>0 && <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {(catalog?.otherProducts||[]).map(item=><article key={item.id} className="rounded-2xl border border-[#E5E5EA] bg-white p-4"><p className="text-[10px] font-semibold uppercase tracking-wide text-[#8A1738]">{item.category}</p><h4 className="mt-2 text-sm font-semibold text-[#25252B]">{item.name}</h4><p className="mt-1 text-xs text-[#777780]">{item.description}</p><div className="mt-3 flex justify-between gap-2 text-xs"><strong>{item.published&&item.priceConfigured&&item.salePrice!==null?formatMoney(item.salePrice):'Precio por definir'}</strong><span className="text-[#777780]">{item.available?'Disponible':'Consultar'}</span></div></article>)}
+      </div>}
+    </section>}
+
+    {selectedModel && <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 p-0 backdrop-blur-[3px] sm:items-center sm:p-4" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedModel(null);}}>
+      <section role="dialog" aria-modal="true" aria-labelledby="device-modal-title" className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[28px] bg-[#F8F8FA] shadow-2xl sm:max-h-[90vh] sm:rounded-[28px]">
+        <header className="flex items-start justify-between gap-4 border-b border-[#E5E5EA] bg-white px-5 py-4 sm:px-7">
+          <div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#8A1738]">CATÁLOGO COMPATIBLE</p><h3 id="device-modal-title" className="mt-1 text-xl font-semibold tracking-[-.03em] text-[#25252B]">{selectedModel.displayName}</h3><p className="mt-1 text-xs text-[#777780]">Selecciona la pieza que necesitas.</p></div>
+          <button type="button" onClick={()=>setSelectedModel(null)} aria-label="Cerrar detalles del modelo" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F1F1F4] text-[#36363D] hover:bg-[#E6E6EA]"><X className="h-5 w-5"/></button>
+        </header>
+        <div className="grid min-h-0 flex-1 overflow-hidden md:grid-cols-[220px_minmax(0,1fr)]">
+          <aside className="flex gap-2 overflow-x-auto border-b border-[#E5E5EA] bg-white p-3 md:flex-col md:overflow-visible md:border-b-0 md:border-r md:p-4">
+            {DETAIL_TABS.map((tab,index)=>{
+              const total=modelVariants[tab.id].length;
+              return <button key={tab.id} type="button" onClick={()=>setActiveTab(tab.id)} aria-pressed={activeTab===tab.id}
+                className={'flex min-w-[150px] items-center gap-3 rounded-xl px-3 py-3 text-left transition md:min-w-0 '+(activeTab===tab.id?'bg-[#F9EDF1] text-[#6F1736]':'text-[#505059] hover:bg-[#F5F5F7]')}>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">{index===0?<Smartphone className="h-5 w-5"/>:index===1?<BatteryFull className="h-5 w-5"/>:<span className="h-4 w-4 rounded-full border border-[#888]" style={{background:'#B6A0BD'}}/>}</span>
+                <span className="min-w-0 flex-1"><strong className="block text-xs">{tab.label}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{total} opciones</span></span>
+                <ChevronRight className="hidden h-4 w-4 shrink-0 md:block"/>
+              </button>;
+            })}
+            <div className="hidden rounded-xl bg-[#F7F7F8] p-3 text-[11px] leading-5 text-[#777780] md:block">Las opciones permanecen visibles aunque todavía no tengan precio o existencias registradas.</div>
+          </aside>
+
+          <div className="min-h-0 overflow-y-auto p-4 sm:p-6">
+            {activeTab==='screens' && <div className="space-y-4">
+              <div><h4 className="text-lg font-semibold text-[#25252B]">Pantallas para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Compara tecnologías y selecciona una opción para consultar.</p></div>
+              {modelVariants.screens.map(item=><VariantCard key={item.id} item={item} selected={selection.screens===item.id} onSelect={()=>setSelection(current=>({...current,screens:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
+              {!modelVariants.screens.length && <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Las variantes de pantalla para este modelo todavía se están registrando.</p>}
+              {selectedScreen && modelVariants.backglasses.length>0 && <div className="rounded-2xl border border-[#E7D5DC] bg-[#FFF9FB] p-4 sm:p-5">
+                <p className="text-[10px] font-semibold uppercase tracking-[.13em] text-[#8A1738]">RECOMENDACIÓN PARA TU REPARACIÓN</p>
+                <h5 className="mt-1 text-base font-semibold text-[#29252A]">¿El golpe también dañó la tapa trasera?</h5>
+                <p className="mt-1 text-sm leading-6 text-[#6F6268]">A veces una misma caída rompe la pantalla y la cubierta posterior. Revisa el color de la tapa de {selectedModel.displayName} y consulta ambas piezas en una sola solicitud.</p>
+                <button type="button" onClick={()=>setActiveTab('backglasses')} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-[#8A1738] px-4 text-xs font-semibold text-white">Ver colores de tapa <ArrowRight className="h-4 w-4"/></button>
+                {bundleEligible && <div className="mt-4 rounded-xl border border-[#E5D2DA] bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#29252B]">Ahorro por combinar las dos piezas</strong><span className="rounded-full bg-[#EAF5EF] px-2.5 py-1 text-[11px] font-semibold text-[#18734F]">Ahorras {formatMoney(actualBundleSaving)}</span></div>
+                  <div className="mt-2 flex items-center justify-between gap-3 text-xs text-[#777780]"><span>Pantalla + tapa seleccionadas</span><span className="tabular-nums line-through">{formatMoney(rawBundleTotal)}</span></div>
+                  <div className="mt-1 flex items-center justify-between gap-3"><span className="text-sm font-semibold text-[#25252B]">Total de refacciones con ahorro</span><strong className="text-lg tabular-nums text-[#25252B]">{formatMoney(bundleTotal)}</strong></div>
+                  <p className="mt-1 text-[10px] leading-4 text-[#777780]">El descuento se aplica a las dos refacciones. La instalación y disponibilidad se confirman antes de aceptar.</p>
+                  {phone.length>=10 && <button type="button" onClick={submitBundleRequest} className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full bg-[#25252B] px-4 text-xs font-semibold text-white">Cotizar reparación combinada <ArrowRight className="h-4 w-4"/></button>}
+                </div>}
               </div>}
-              {!options.length && <p className="mt-4 text-xs text-[#777B82]">Los colores de este modelo se están registrando.</p>}
-            </> : <div className="mt-4 flex flex-1 flex-col gap-2">
-              {options.map(option => <div key={option.id} className="rounded-xl border border-[#E8E8EC] px-3 py-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#292930]">{optionTitle(category, option.variant)}</span><ProductStatus item={option} />
-                </div>
-                <div className="mt-1 flex items-center justify-between gap-2"><span className="text-xs text-[#777B82]">{option.title}</span><strong className="text-xs tabular-nums text-[#292930]">{publicPrice(option)}</strong></div>
-                {phone.length >= 10 && <a href={whatsappLink(phone, model.displayName, option)} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex text-[11px] font-semibold text-[#8A1738]">Consultar esta opción <ArrowRight className="ml-1 h-3.5 w-3.5" /></a>}
-              </div>)}
-              {!options.length && <p className="text-xs text-[#777B82]">El administrador está completando las opciones de este modelo.</p>}
+            </div>}
+
+            {activeTab==='batteries' && <div className="space-y-4">
+              <div><h4 className="text-lg font-semibold text-[#25252B]">Baterías para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Elige el tipo de batería que quieres consultar.</p></div>
+              {modelVariants.batteries.map(item=><VariantCard key={item.id} item={item} selected={selection.batteries===item.id} onSelect={()=>setSelection(current=>({...current,batteries:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
+              {!modelVariants.batteries.length && <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Las variantes de batería para este modelo todavía se están registrando.</p>}
+            </div>}
+
+            {activeTab==='backglasses' && <div className="space-y-4">
+              <div><h4 className="text-lg font-semibold text-[#25252B]">Tapas traseras para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Selecciona el acabado que buscas.</p></div>
+              {modelVariants.backglasses.length>0 ? <div className="grid gap-3 sm:grid-cols-2">
+                {modelVariants.backglasses.map(item=><button key={item.id} type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))}
+                  className={'rounded-2xl border p-3 text-left transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
+                  <div className="flex items-center gap-3"><span className="h-8 w-8 shrink-0 rounded-full border border-black/10 shadow-inner" style={{backgroundColor:colorSwatch(item.variant)}}/><span className="min-w-0 flex-1"><strong className="block text-sm text-[#292930]">{item.variant}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{itemStatus(item)}</span></span>{selection.backglasses===item.id&&<Check className="h-4 w-4 text-[#8A1738]"/>}</div>
+                  <div className="mt-3 flex items-center justify-between border-t border-[#ECECF0] pt-2.5"><strong className="text-sm tabular-nums text-[#292930]">{itemPrice(item)}</strong>{phone.length>=10&&<a href={requestHref(phone,selectedModel.displayName,item,'Quiero confirmar color, disponibilidad y costo de instalación.')} onClick={event=>event.stopPropagation()} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#8A1738]">Consultar color</a>}</div>
+                </button>)}
+              </div> : <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Los colores para este modelo todavía se están registrando.</p>}
             </div>}
           </div>
-        </article>;
-      })}
+        </div>
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] bg-white px-5 py-3 sm:px-7">
+          <span className="text-[10px] leading-4 text-[#777780]">Los precios y existencias dependen de la actualización del panel administrativo.</span>
+          <button type="button" onClick={()=>setSelectedModel(null)} className="inline-flex min-h-10 items-center rounded-full bg-[#25252B] px-5 text-xs font-semibold text-white">Cerrar</button>
+        </footer>
+      </section>
     </div>}
-
-    {!loading && !error && category === 'other' && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {otherProducts.map(item => <article key={item.id} className="rounded-[22px] border border-[#E5E5EA] bg-white p-4 shadow-sm">
-        <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-semibold uppercase tracking-wide text-[#8A1738]">{item.category}</span><Smartphone className="h-7 w-7 text-[#A5A5AC]" /></div>
-        <h3 className="mt-3 text-base font-semibold text-[#25252B]">{item.name}</h3><p className="mt-1 text-sm text-[#777B82]">{item.description}</p>
-        <div className="mt-4 flex items-center justify-between border-t border-[#EEEEF1] pt-3"><strong className="text-sm">{item.published && item.priceConfigured && item.salePrice !== null ? formatMxn(item.salePrice) : 'Precio por definir'}</strong><span className="text-xs text-[#777B82]">{item.available ? 'Disponible' : 'Consultar'}</span></div>
-      </article>)}
-      {!otherProducts.length && <div className="rounded-2xl bg-white px-5 py-10 text-center text-sm text-[#777B82]">Los repuestos adicionales aparecerán aquí cuando se agreguen al catálogo maestro.</div>}
-    </div>}
-
-    {!loading && !error && category === 'services' && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {SERVICE_DEFAULTS.map(service => {
-        const matches = (catalog?.services || []).filter(item => item.category === service.category);
-        const prices = matches.map(item => item.price).filter(value => Number.isFinite(value) && value >= 0);
-        const priceLabel = prices.length ? 'Desde ' + formatMxn(Math.min(...prices)) : 'Cotización según modelo';
-        return <article key={service.category} className="flex flex-col rounded-[22px] border border-[#E5E5EA] bg-white p-5 shadow-sm">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F9EDF1] text-[#8A1738]"><Wrench className="h-5 w-5" /></div>
-          <h3 className="mt-4 text-lg font-semibold text-[#25252B]">{service.title}</h3>
-          <p className="mt-2 flex-1 text-sm leading-6 text-[#777B82]">{service.description}</p>
-          <div className="mt-4 flex items-center justify-between border-t border-[#EEEEF1] pt-3"><strong className="text-sm text-[#25252B]">{priceLabel}</strong><a href="/reparaciones" className="inline-flex items-center gap-1 text-xs font-semibold text-[#8A1738]">Ver servicio <ArrowRight className="h-3.5 w-3.5" /></a></div>
-        </article>;
-      })}
-    </div>}
-
-    <p className="mt-5 text-xs leading-5 text-[#777B82]">Las imágenes de los modelos son referenciales. Los precios y la disponibilidad que se muestran corresponden únicamente a la información publicada y al inventario activo; no se exponen costos ni datos de proveedores.</p>
   </section>;
 }
