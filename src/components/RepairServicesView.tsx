@@ -72,8 +72,8 @@ const SCREEN_SURVEY = [
     title: '¿Qué tipo de pantalla buscas?',
     helper: 'Queremos recomendarte una opción que se adapte a tu presupuesto y a tu forma de usar el celular.',
     options: [
-      { value: 'budget_daily_use', label: 'Una opción económica para uso básico o temporal' },
-      { value: 'oled_original_like', label: 'Una Pantalla OLED con una imagen más cercana a la original' },
+      { value: 'budget_daily_use', label: 'Una pantalla económica para uso ligero: llamadas, mensajes y consultar información' },
+      { value: 'oled_original_like', label: 'Una Pantalla OLED con una calidad de imagen más cercana a la original' },
     ],
   },
 ] as const;
@@ -200,8 +200,13 @@ export function RepairServicesView({
   const diagnosticHref = useMemo(() => {
     if (!selectedScreen || !surveyResult) return '';
     const details = surveyResult.answers.map((answer) => answer.question + ': ' + answer.answer).join('\n');
+    const contactIntent = surveyResult.outcome === 'diagnostic_required'
+      ? 'Quiero coordinar una revisión de mi equipo antes de reparar.'
+      : surveyResult.preference === 'budget_daily_use'
+        ? 'Quiero consultar disponibilidad de una pantalla económica para uso ligero.'
+        : 'Quiero continuar con la cotización preliminar de una Pantalla OLED.';
     const message =
-      'Hola Tapachula Store. Quiero coordinar una revisión de mi equipo.\n' +
+      'Hola Tapachula Store. ' + contactIntent + '\n' +
       'Modelo y pieza consultada: ' + selectedScreen.name + '\n' +
       details;
     return 'https://wa.me/' +
