@@ -21,6 +21,7 @@ export function StoreOrderReviewPanel({ session }: { session: AuthSession }) {
   const [references, setReferences] = useState<Record<string, string>>({});
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [cancelConfirmId, setCancelConfirmId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
@@ -44,6 +45,36 @@ export function StoreOrderReviewPanel({ session }: { session: AuthSession }) {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const cancel = async (order: PendingStoreOrder) => {
+    if (cancelConfirmId !== order.id) {
+      setCancelConfirmId(order.id);
+      setNotice('Vuelve a pulsar para cancelar el pedido pendiente y liberar el inventario reservado.');
+      return;
+    }
+    setBusy(order.id);
+    setNotice('');
+    try {
+      const response = await fetch('/api/admin/store/orders/' + order.id + '/cancel', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice(data.error || 'No se pudo cancelar el pedido.');
+        return;
+      }
+      setNotice('Pedido cancelado e inventario liberado.');
+      setOrders(prev => prev.filter(item => item.id !== order.id));
+      setCancelConfirmId(null);
+    } catch {
+      setNotice('No se pudo conectar con el servidor.');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const confirm = async (order: PendingStoreOrder) => {
     const reference = (references[order.id] || '').trim();
@@ -104,7 +135,10 @@ export function StoreOrderReviewPanel({ session }: { session: AuthSession }) {
           <div className="grid gap-2 sm:grid-cols-[1fr_180px_auto]">
             <input aria-label="Referencia bancaria" value={references[order.id] || ''} onChange={event => setReferences(prev => ({ ...prev, [order.id]: event.target.value }))} placeholder="Referencia bancaria real" className="min-h-11 rounded-lg border border-[#D2D2D7] px-3 text-sm" />
             <input aria-label="Importe recibido" inputMode="decimal" value={amounts[order.id] || ''} onChange={event => setAmounts(prev => ({ ...prev, [order.id]: event.target.value }))} className="min-h-11 rounded-lg border border-[#D2D2D7] px-3 text-sm" />
-            <button type="button" disabled={busy === order.id} onClick={() => void confirm(order)} className="min-h-11 rounded-lg bg-[#1D1D1F] px-4 text-sm font-medium text-white disabled:opacity-50">{busy === order.id ? 'Verificando…' : 'Confirmar pago'}</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy === order.id} onClick={() => void confirm(order)} className="min-h-11 rounded-lg bg-[#1D1D1F] px-4 text-sm font-medium text-white disabled:opacity-50">{busy === order.id ? 'Verificando…' : 'Confirmar pago'}</button>
+              <button type="button" disabled={busy === order.id} onClick={() => void cancel(order)} className="min-h-11 rounded-lg border border-[#D9B7B7] bg-white px-4 text-sm font-medium text-[#A32626] disabled:opacity-50">{cancelConfirmId === order.id ? 'Confirmar cancelación' : 'Cancelar pedido'}</button>
+            </div>
           </div>
         </article>
       ))}
