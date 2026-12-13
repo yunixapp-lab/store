@@ -164,11 +164,14 @@ function rateLimitHash(scope: string, key: string): string {
   return crypto.createHmac('sha256', secret).update(scope + ':' + key).digest('hex');
 }
 function requestIp(req: any): string {
-  const forwarded = typeof req.headers?.['x-forwarded-for'] === 'string'
-    ? req.headers['x-forwarded-for'].split(',')[0].trim() : '';
-  const vercelIp = typeof req.headers?.['x-real-ip'] === 'string' ? req.headers['x-real-ip'].trim() : '';
-  const candidate = forwarded || vercelIp || 'unknown';
-  return /^[a-f0-9:.]{3,64}$/i.test(candidate) ? candidate : 'unknown';
+  // Trust platform-provided headers only when the request is known to come
+  // through Vercel. On standalone Node, Express req.ip respects TRUST_PROXY_HOPS;
+  // otherwise the direct socket address is used, never a client-supplied XFF.
+  const candidate = process.env.VERCEL === '1'
+    ? String(req.headers?.['x-real-ip'] || '')
+    : String(req.ip || req.socket?.remoteAddress || req.connection?.remoteAddress || '');
+  const normalized = candidate.trim().replace(/^::ffff:/i,'');
+  return /^[a-f0-9:.]{3,64}$/i.test(normalized) ? normalized : 'unknown';
 }
 async function consumeRateLimit(scope: string, key: string, maxAttempts: number, windowMinutes: number): Promise<boolean> {
   const result = await pool.query(
@@ -262,12 +265,19 @@ async function authenticate(req: any): Promise<SessionUser | null> {
 }
 function validateSameOrigin(req: any): boolean {
   const origin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
-  const host = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').toLowerCase();
-  if (!origin || !host) return false;
+  const behindTrustedProxy = process.env.VERCEL === '1' ||
+    (Number.isInteger(Number(process.env.TRUST_PROXY_HOPS)) && Number(process.env.TRUST_PROXY_HOPS) > 0);
+  const hostHeader = behindTrustedProxy
+    ? (req.headers?.['x-forwarded-host'] || req.headers?.host)
+    : req.headers?.host;
+  const protocol = process.env.VERCEL === '1'
+    ? String(req.headers?.['x-forwarded-proto'] || 'https').split(',')[0].trim()
+    : String(req.protocol || (req.socket?.encrypted ? 'https' : process.env.NODE_ENV === 'production' ? 'https' : 'http')).toLowerCase();
+  const host = String(hostHeader || '').split(',')[0].trim().toLowerCase();
+  if (!origin || !host || !['http','https'].includes(protocol)) return false;
   try {
     const parsed = new URL(origin);
-    const forwardedProto = String(req.headers?.['x-forwarded-proto'] || (process.env.NODE_ENV === 'production' ? 'https' : 'http')).split(',')[0].trim();
-    return parsed.host.toLowerCase() === host && parsed.protocol === `${forwardedProto}:`;
+    return parsed.host.toLowerCase() === host && parsed.protocol === `${protocol}:`;
   } catch {
     return false;
   }
@@ -1698,8 +1708,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         `SELECT o.id,o.order_number,o.customer_name,o.customer_phone,o.customer_email,o.shipping_city,o.shipping_address,
           o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,o.payment_status,o.created_at,
           COALESCE(sum(l.supplier_unit_cost*l.quantity),0) AS supplier_cost,
-          COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL),false) AS supplier_cost_recorded,
-          CASE WHEN bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL)
+          COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND
+            (l.supplier_inventory_id IS NOT NULL OR l.battery_supplier_inventory_id IS NOT NULL OR l.backglass_supplier_inventory_id IS NOT NULL)),false) AS supplier_cost_recorded,
+          CASE WHEN bool_and(l.supplier_user_id IS NOT NULL AND
+            (l.supplier_inventory_id IS NOT NULL OR l.battery_supplier_inventory_id IS NOT NULL OR l.backglass_supplier_inventory_id IS NOT NULL))
             THEN sum((l.unit_price+l.repair_unit_price-l.supplier_unit_cost)*l.quantity) END AS gross_margin,
           COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'lineTotal',l.line_total,
             'supplierCost',l.supplier_unit_cost,'screenProductId',l.screen_product_id)) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
