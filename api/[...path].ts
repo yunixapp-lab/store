@@ -1356,7 +1356,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
 
       const result = await pool.query(
-        `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.status,r.payment_status,r.total_amount,r.created_at,r.delivered_at,rt.id AS rating_id,rt.overall_score,rt.workmanship_score,rt.cleanliness_score,rt.presentation_score,rt.communication_score,rt.comment AS rating_comment FROM repair_orders r LEFT JOIN technician_service_ratings rt ON rt.repair_order_id=r.id WHERE r.customer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
+        `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.status,r.payment_status,r.total_amount,r.created_at,r.delivered_at,(r.assigned_technician_id IS NOT NULL) AS has_technician,rt.id AS rating_id,rt.overall_score,rt.workmanship_score,rt.cleanliness_score,rt.presentation_score,rt.communication_score,rt.comment AS rating_comment FROM repair_orders r LEFT JOIN technician_service_ratings rt ON rt.repair_order_id=r.id WHERE r.customer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
         [user.id]
       );
       send(res, 200, { role: user.role, orders: result.rows });
