@@ -291,8 +291,9 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] =
     useState<ShippingDeliveryMethod>('express_24h');
   const [distanceKm, setDistanceKm] = useState<number>(3);
-  // Bearer session held strictly in React memory (never persisted in localStorage)
+  // The opaque HttpOnly session cookie stays inaccessible to JavaScript.
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const authBootstrapAttempted = useRef(false);
   const isSignedIn = authSession !== null;
 
   const initialLocation = useMemo(
@@ -423,29 +424,27 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [products, orders, initialLocation]);
 
-  // Verify Bearer token with backend whenever viewing protected account workspace
+  // Rehydrate UI state from the server; JavaScript never reads the session cookie.
   useEffect(() => {
-    if (route !== 'account' || !authSession) return;
+    if (route !== 'account' || authBootstrapAttempted.current) return;
+    authBootstrapAttempted.current = true;
     let cancelled = false;
-
-    fetch('/api/auth/me', {
-      headers: {
-        Authorization: `Bearer ${authSession.token}`,
-      },
-    })
-      .then((res) => {
-        if (!res.ok && !cancelled) {
-          setAuthSession(null);
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data?.role && data?.email) {
+          setAuthSession({
+            email: data.email,
+            name: data.name || data.email,
+            role: data.role,
+            permissions: Array.isArray(data.permissions) ? data.permissions : [],
+          });
         }
       })
-      .catch(() => {
-        // Keep current in-memory session on transient network failure
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [route, authSession]);
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [route]);
 
   useEffect(() => {
     if (authSession?.role !== 'admin') return;
@@ -453,7 +452,8 @@ export default function App() {
     fetch('/api/admin/store-shipping-config', {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ config: {
         express24hEnabled: storeConfig.express24hEnabled,
         express24hLabel: storeConfig.express24hLabel,
@@ -470,7 +470,8 @@ export default function App() {
     fetch('/api/admin/store-catalog/sync', {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authSession.token}` },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         products: products.map(product => ({
           id: product.id,
@@ -686,10 +687,8 @@ export default function App() {
     }));
     const response = await fetch('/api/store/orders', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authSession?.token ? { Authorization: `Bearer ${authSession.token}` } : {}),
-      },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items,
         paymentMethod: 'stp',
@@ -921,14 +920,11 @@ export default function App() {
   };
 
   const handleSignOut = () => {
-    const token = authSession?.token;
-    if (token) {
-      void fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => undefined);
-    }
-    setAuthSession(null);
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+    }).finally(() => setAuthSession(null));
   };
 
   const handleAuthenticated = (nextSession: AuthSession) => {
