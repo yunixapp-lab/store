@@ -158,6 +158,38 @@ function normalizeDeviceModel(value: string): string {
 function isSafeImageUrl(value: string): boolean {
   return (value.startsWith('/') && !value.startsWith('//')) || /^https:\/\//i.test(value);
 }
+function rateLimitHash(scope: string, key: string): string {
+  const secret = process.env.SESSION_SECRET || '';
+  if (secret.length < 32) throw new Error('SESSION_SECRET is missing or too short.');
+  return crypto.createHmac('sha256', secret).update(scope + ':' + key).digest('hex');
+}
+function requestIp(req: any): string {
+  const forwarded = typeof req.headers?.['x-forwarded-for'] === 'string'
+    ? req.headers['x-forwarded-for'].split(',')[0].trim() : '';
+  const vercelIp = typeof req.headers?.['x-real-ip'] === 'string' ? req.headers['x-real-ip'].trim() : '';
+  const candidate = forwarded || vercelIp || 'unknown';
+  return /^[a-f0-9:.]{3,64}$/i.test(candidate) ? candidate : 'unknown';
+}
+async function consumeRateLimit(scope: string, key: string, maxAttempts: number, windowMinutes: number): Promise<boolean> {
+  const result = await pool.query(
+    `INSERT INTO api_rate_limits(scope,key_hash,attempts,window_started_at)
+     VALUES($1,$2,1,now())
+     ON CONFLICT(scope,key_hash) DO UPDATE SET
+       attempts=CASE WHEN api_rate_limits.window_started_at <= now()-($3::int*interval '1 minute') THEN 1 ELSE api_rate_limits.attempts+1 END,
+       window_started_at=CASE WHEN api_rate_limits.window_started_at <= now()-($3::int*interval '1 minute') THEN now() ELSE api_rate_limits.window_started_at END,
+       blocked_until=CASE
+         WHEN api_rate_limits.window_started_at <= now()-($3::int*interval '1 minute') THEN NULL
+         WHEN api_rate_limits.blocked_until > now() THEN api_rate_limits.blocked_until
+         WHEN api_rate_limits.attempts+1 >= $4::int THEN now()+($3::int*interval '1 minute')
+         ELSE NULL END
+     RETURNING attempts,blocked_until,COALESCE(blocked_until>now(),false) AS blocked`,
+    [scope,rateLimitHash(scope,key),windowMinutes,maxAttempts]
+  );
+  return !result.rows[0]?.blocked && Number(result.rows[0]?.attempts || 0) <= maxAttempts;
+}
+async function clearRateLimit(scope: string, key: string): Promise<void> {
+  await pool.query('DELETE FROM api_rate_limits WHERE scope=$1 AND key_hash=$2',[scope,rateLimitHash(scope,key)]);
+}
 async function createSession(user: SessionUser): Promise<Record<string, unknown>> {
   const token = crypto.randomBytes(32).toString('base64url');
   await pool.query(
@@ -263,6 +295,18 @@ export default async function handler(req: any, res: any): Promise<void> {
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return;
+  }
+  const method = String(req.method || 'GET').toUpperCase();
+  if (['POST','PUT','PATCH','DELETE'].includes(method)) {
+    const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+    if (contentType && !contentType.includes('application/json')) {
+      fail(res, 415, 'El formato de solicitud no es compatible.');
+      return;
+    }
+    try {
+      const bodySize = Buffer.byteLength(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}), 'utf8');
+      if (bodySize > 65536) { fail(res, 413, 'La solicitud supera el tamaño permitido.'); return; }
+    } catch { fail(res, 400, 'El cuerpo de la solicitud no es válido.'); return; }
   }
   const pathname = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname.replace(/\/+$/, '') || '/';
   const body = bodyOf(req);
@@ -508,6 +552,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/auth/register' && req.method === 'POST') {
+      const ip = requestIp(req);
+      if (!await consumeRateLimit('register',ip,5,60)) { fail(res,429,'Demasiados intentos de registro. Intenta nuevamente más tarde.'); return; }
       const email = cleanString(body.email, 160).toLowerCase();
       const name = cleanString(body.name, 80);
       const password = typeof body.password === 'string' ? body.password : '';
@@ -528,12 +574,15 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     if (pathname === '/api/auth/login' && req.method === 'POST') {
       const email = cleanString(body.email, 160).toLowerCase();
-      const password = typeof body.password === 'string' ? body.password : '';
+      const password = typeof body.password === 'string' ? body.password.slice(0,128) : '';
+      const loginKey = requestIp(req) + ':' + email;
+      if (!await consumeRateLimit('login',loginKey,8,15)) { fail(res,429,'Demasiados intentos de acceso. Espera 15 minutos antes de volver a intentarlo.'); return; }
       const result = await pool.query(
         `SELECT id,email,full_name,password_hash,role FROM app_users WHERE lower(email)=lower($1) AND is_active=true LIMIT 1`,
         [email]
       );
       if (!result.rowCount) {
+        crypto.scryptSync(password, 'tapachula-store-login-dummy-salt', 64);
         const owner = await pool.query(`SELECT id FROM app_users WHERE role='admin' LIMIT 1`);
         if (!owner.rowCount && process.env.OWNER_BOOTSTRAP_TOKEN) {
           send(res, 409, { code: 'ADMIN_SETUP_REQUIRED', error: 'El acceso de propietario debe activarse con el código privado de configuración.' });
@@ -547,11 +596,14 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       const row = result.rows[0];
+      await clearRateLimit('login',loginKey);
       send(res, 200, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }));
       return;
     }
 
     if (pathname === '/api/auth/admin/claim' && req.method === 'POST') {
+      const claimIp = requestIp(req);
+      if (!await consumeRateLimit('admin_claim',claimIp,3,60)) { fail(res,429,'Demasiados intentos de activación. Intenta más tarde.'); return; }
       const email = cleanString(body.email, 160).toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
       const suppliedToken = typeof body.bootstrapToken === 'string' ? body.bootstrapToken : '';
