@@ -571,12 +571,14 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/storefront/screen-models' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
       const result = await pool.query(`SELECT display_name FROM apple_device_models WHERE is_active=true ORDER BY sort_order,display_name`);
       send(res, 200, { models: result.rows.map((row: any) => row.display_name) });
       return;
     }
 
     if (pathname === '/api/storefront/screen-options' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
       const parsedUrl = new URL(req.url || '/', 'https://tapachulastore.invalid');
       const model = cleanString(parsedUrl.searchParams.get('model'), 120);
       if (!model) { fail(res, 400, 'Selecciona el modelo del dispositivo.'); return; }
