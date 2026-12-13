@@ -2604,7 +2604,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (!row.rowCount) return {error:'Orden no encontrada.'};
         const order=row.rows[0];
         if(order.payment_mode==='cash_on_delivery') {
-          if(order.delivery_status!=='delivered_pending_customer') return {error:'El repartidor todavía no registra la entrega y el cobro.'};
+          if(order.delivery_status!=='delivered_pending_customer') return {error:'Tapachula Store todavía no ha registrado la entrega y el cobro de esta orden.'};
           await client.query(
             "UPDATE repair_orders SET status='delivered',payment_status='paid',paid_at=now(),payment_reference=$2,delivered_at=now(),updated_at=now() WHERE id=$1",
             [order.id,'COD-'+new Date().toISOString()]
