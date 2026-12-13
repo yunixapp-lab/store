@@ -323,11 +323,13 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
       const parsedUrl = new URL(req.url || '/', 'https://tapachulastore.invalid');
       const status = cleanString(parsedUrl.searchParams.get('status'), 20) || 'pending';
-      const integrationId = cleanString(parsedUrl.searchParams.get('integrationId'), 64);
+      const integrationIdValue = cleanString(parsedUrl.searchParams.get('integrationId'), 64);
+      const integrationId = integrationIdValue || null;
       const limitRaw = Number(parsedUrl.searchParams.get('limit') || 50);
       const limit = Number.isInteger(limitRaw) ? Math.min(100, Math.max(1, limitRaw)) : 50;
-      if (!['pending','processed','failed','all'].includes(status)) {
-        fail(res, 400, 'Filtro de estado no válido.');
+      if (!['pending','processed','failed','all'].includes(status) ||
+          (integrationId && !/^[a-f0-9-]{36}$/i.test(integrationId))) {
+        fail(res, 400, 'Filtro de estado o identificador de integración no válido.');
         return;
       }
       const result = await pool.query(
@@ -338,7 +340,7 @@ export default async function handler(req: any, res: any): Promise<void> {
          JOIN external_integrations e ON e.id=ev.integration_id
          JOIN app_users u ON u.id=e.owner_user_id
          WHERE ($1='all' OR ev.status=$1)
-           AND ($2='' OR ev.integration_id=$2::uuid)
+           AND ($2::uuid IS NULL OR ev.integration_id=$2::uuid)
          ORDER BY ev.received_at DESC LIMIT $3`,
         [status, integrationId, limit]
       );
@@ -382,12 +384,14 @@ export default async function handler(req: any, res: any): Promise<void> {
       const normalizedEvents: Array<{ eventId: string; eventType: string; occurredAt: string | null; payload: Record<string, any> }> = [];
       for (const item of events) {
         if (!isPlainObject(item)) { fail(res, 400, 'Cada evento debe ser un objeto JSON.'); return; }
-        const eventId = cleanString(item.eventId, 180);
-        const eventType = cleanString(item.eventType, 120);
-        const occurredAtText = cleanString(item.occurredAt, 60);
+        const eventId = typeof item.eventId === 'string' ? item.eventId.trim() : '';
+        const eventType = typeof item.eventType === 'string' ? item.eventType.trim() : '';
+        const occurredAtText = typeof item.occurredAt === 'string' ? item.occurredAt.trim() : '';
+        const invalidOccurredAtType = item.occurredAt !== undefined && item.occurredAt !== null && typeof item.occurredAt !== 'string';
         const occurredAtDate = occurredAtText ? new Date(occurredAtText) : null;
-        if (!eventId || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(eventType) ||
-            !isPlainObject(item.payload) || (occurredAtText && (!occurredAtDate || Number.isNaN(occurredAtDate.getTime())))) {
+        if (!eventId || eventId.length > 180 || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(eventType) ||
+            !isPlainObject(item.payload) || invalidOccurredAtType ||
+            (occurredAtText && (!occurredAtDate || Number.isNaN(occurredAtDate.getTime())))) {
           fail(res, 400, 'Cada evento requiere eventId, eventType, un payload de objeto JSON y una fecha válida opcional.');
           return;
         }
