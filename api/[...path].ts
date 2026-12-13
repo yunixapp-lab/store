@@ -1374,7 +1374,6 @@ export default async function handler(req: any, res: any): Promise<void> {
         fail(res, 400, 'Selecciona técnico, define su pago y registra importes válidos para proveedor y entrega.');
         return;
       }
-      }
       const result = await withTransaction(async (client) => {
         const locked = await client.query(`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE`, [assignOrderMatch[1]]);
         if (!locked.rowCount) return { error: 'Orden no encontrada.' };
