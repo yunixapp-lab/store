@@ -741,11 +741,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         });
         await client.query(
           `INSERT INTO account_history_entries(subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by)
-           SELECT supplier_user_id,'supplier','part_sale','store_order',$1,
-             string_agg(product_name,', ' ORDER BY product_name),sum(quantity)::int,
-             sum(supplier_unit_cost*quantity),'owner_verified_customer_payment', $2
+           SELECT supplier_user_id,'supplier','part_sale','store_order',id,
+             product_name,quantity,supplier_unit_cost*quantity,'owner_verified_customer_payment',$2
            FROM store_order_lines WHERE order_id=$1 AND supplier_user_id IS NOT NULL
-           GROUP BY supplier_user_id
            ON CONFLICT(subject_user_id,history_type,source_type,source_id) DO NOTHING`,
           [order.id,user.id]
         );
