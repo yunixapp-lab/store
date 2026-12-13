@@ -78,13 +78,20 @@ export function DeliveryPartnerPanel({session,onSignOut}:{session:AuthSession;on
     catch(e){setError(e instanceof Error?e.message:'No se pudo completar la operación.');}
     finally{setBusy('');}
   };
-  const draft=(id:string,assignment:Assignment):Draft=>drafts[id]||({
+  const defaultDraft=(assignment:Assignment):Draft=>({
     reference:'',
-    amount:String(assignment.advance_amount_mxn||assignment.total_amount||assignment.store_settlement_amount_mxn||''),
+    amount:String(assignment.delivery_status==='awaiting_advance'
+      ? assignment.advance_amount_mxn
+      : assignment.delivery_status==='returning'
+        ? assignment.total_amount
+        : assignment.delivery_status==='awaiting_settlement'
+          ? assignment.store_settlement_amount_mxn || 0
+          : ''),
     method:'cash',
   });
-  const updateDraft=(id:string,key:keyof Draft,value:string)=>{
-    setDrafts(current=>({ ...current,[id]:{...current[id],reference:current[id]?.reference||'',amount:current[id]?.amount||'',method:current[id]?.method||'cash',[key]:value} }));
+  const draft=(id:string,assignment:Assignment):Draft=>drafts[id]||defaultDraft(assignment);
+  const updateDraft=(id:string,assignment:Assignment,key:keyof Draft,value:string)=>{
+    setDrafts(current=>({ ...current,[id]:{...(current[id]||defaultDraft(assignment)),[key]:value} }));
   };
   const upload=(assignment:Assignment,evidenceType:string,file?:File)=>{
     if(!file)return;
@@ -110,7 +117,7 @@ export function DeliveryPartnerPanel({session,onSignOut}:{session:AuthSession;on
         <p className="text-sm text-[#55555D]">Transfiere el adelanto exacto a Tapachula Store. No inicies la recolección hasta que administración lo valide.</p>
         <div className="rounded-xl bg-[#F5F5F7] p-3"><span className="text-xs text-[#6E6E73]">Adelanto requerido</span><p className="text-xl font-semibold tabular-nums">{mxn(a.advance_amount_mxn)}</p></div>
         {photo(a,'advance_transfer','Adjuntar comprobante del adelanto')}
-        <input className={field} placeholder="Referencia de la transferencia" value={d.reference} onChange={e=>updateDraft(a.id,'reference',e.target.value)}/>
+        <input className={field} placeholder="Referencia de la transferencia" value={d.reference} onChange={e=>updateDraft(a.id,a,'reference',e.target.value)}/>
         <button className={button+' w-full'} disabled={busy===a.id||uploading===a.id} onClick={()=>void act(a,'/api/delivery/assignments/'+a.id+'/advance',{amountMxn:Number(d.amount),paymentReference:d.reference},'Adelanto enviado para revisión.')}>Enviar adelanto a revisión</button>
       </div>
     );
@@ -141,12 +148,12 @@ export function DeliveryPartnerPanel({session,onSignOut}:{session:AuthSession;on
         {photo(a,'customer_delivery','Fotografiar entrega del equipo al cliente')}
         <div className="rounded-xl bg-[#F5F5F7] p-3"><span className="text-xs text-[#6E6E73]">Cobrar al cliente</span><p className="text-xl font-semibold tabular-nums">{mxn(a.total_amount)}</p></div>
         <label className="block text-xs font-medium text-[#55555D]">Importe recibido
-          <input className={field+' mt-1'} type="number" min="0" step="0.01" value={d.amount} onChange={e=>updateDraft(a.id,'amount',e.target.value)}/>
+          <input className={field+' mt-1'} type="number" min="0" step="0.01" value={d.amount} onChange={e=>updateDraft(a.id,a,'amount',e.target.value)}/>
         </label>
         <label className="block text-xs font-medium text-[#55555D]">Forma de cobro
-          <select className={field+' mt-1'} value={d.method} onChange={e=>updateDraft(a.id,'method',e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option></select>
+          <select className={field+' mt-1'} value={d.method} onChange={e=>updateDraft(a.id,a,'method',e.target.value)}><option value="cash">Efectivo</option><option value="transfer">Transferencia</option></select>
         </label>
-        {d.method==='transfer'&&<input className={field} placeholder="Referencia de la transferencia" value={d.reference} onChange={e=>updateDraft(a.id,'reference',e.target.value)}/>}
+        {d.method==='transfer'&&<input className={field} placeholder="Referencia de la transferencia" value={d.reference} onChange={e=>updateDraft(a.id,a,'reference',e.target.value)}/>}
         <button className={button+' w-full'} disabled={busy===a.id||uploading===a.id} onClick={()=>void act(a,'/api/delivery/assignments/'+a.id+'/collect-payment',{collectedAmountMxn:Number(d.amount),collectionMethod:d.method,collectionReference:d.reference},'Cobro registrado. El cliente debe confirmar la recepción.')}>Registrar cobro y entrega</button>
       </div>
     );
@@ -155,7 +162,7 @@ export function DeliveryPartnerPanel({session,onSignOut}:{session:AuthSession;on
       <div className="mt-4 space-y-3 border-t border-[#E5E5EA] pt-4">
         <div className="rounded-xl bg-[#F5F5F7] p-3"><span className="text-xs text-[#6E6E73]">Saldo que debes entregar a Tapachula Store</span><p className="text-xl font-semibold tabular-nums">{mxn(a.store_settlement_amount_mxn||0)}</p><p className="mt-1 text-xs text-[#6E6E73]">Tu adelanto y tu compensación ya están descontados de este saldo.</p></div>
         {Number(a.store_settlement_amount_mxn||0)>0&&photo(a,'store_settlement','Adjuntar comprobante de liquidación')}
-        <input className={field} placeholder="Referencia de la liquidación" value={d.reference} onChange={e=>updateDraft(a.id,'reference',e.target.value)}/>
+        <input className={field} placeholder="Referencia de la liquidación" value={d.reference} onChange={e=>updateDraft(a.id,a,'reference',e.target.value)}/>
         <button className={button+' w-full'} disabled={busy===a.id||uploading===a.id} onClick={()=>void act(a,'/api/delivery/assignments/'+a.id+'/settle',{amountMxn:Number(a.store_settlement_amount_mxn||0),paymentReference:d.reference},'Liquidación enviada a Tapachula Store.')}>Enviar liquidación</button>
       </div>
     );
