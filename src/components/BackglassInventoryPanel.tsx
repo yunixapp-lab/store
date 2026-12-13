@@ -25,7 +25,7 @@ export function BackglassInventoryPanel({session,models,catalog,inventory,onRefr
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
-  const allowedModels=models.filter(m=>/^iPhone (13 Pro Max|14|15|16)( |$|e)/.test(m.display_name));
+  const allowedModels=models;
   const call=async(path:string,method='GET',body?:unknown)=>{const response=await fetch(path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'No se pudo completar la operación.');return data;};
   useEffect(()=>{let active=true;if(!model){setColors([]);setColor('');return;}fetch('/api/storefront/backglass-options?model='+encodeURIComponent(model),{credentials:'same-origin'}).then(r=>r.json()).then(data=>{if(!active)return;const next=(Array.isArray(data.options)?data.options:[]).map((x:any)=>x.colorName).filter((x:any)=>typeof x==='string');setColors(next);setColor(current=>next.includes(current)?current:(next[0]||''));}).catch(()=>{if(active){setColors([]);setColor('');}});return()=>{active=false;};},[model]);
   const run=async(action:()=>Promise<void>)=>{setBusy(true);setError('');setMessage('');try{await action();}catch(e){setError(e instanceof Error?e.message:'No se pudo guardar.');}finally{setBusy(false);}};
