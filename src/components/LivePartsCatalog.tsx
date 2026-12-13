@@ -64,7 +64,7 @@ const SWATCHES: Record<string, string> = {
   'titanio del desierto': '#B5A18B', burdeos: '#6D293A', borgoña: '#6D293A',
   glaciar: '#C9D8E4', 'blanco nube': '#E8E8E6', 'oro claro': '#D9C7A5',
   'cielo nocturno': '#3C4558', rojo: '#C93543', '(product)red': '#C93543',
-  salvia: '#9AA68C', medianoche: '#363A47,
+  salvia: '#9AA68C', medianoche: '#363A47',
 };
 const SERVICE_DEFAULTS = [
   { category: 'screen_installation', title: 'Cambio de pantalla', description: 'Reemplazo de pantalla y revisión de respuesta táctil.' },
@@ -196,11 +196,13 @@ export function LivePartsCatalog({
     if (!query) return models;
     return models.filter(model => {
       if (model.displayName.toLocaleLowerCase('es-MX').includes(query)) return true;
-      return ['screens', 'batteries', 'backglasses'].some(key => {
-        const rows = catalog?.[key as CategoryKey] || [];
-        return rows.some(item => item.deviceModel === model.displayName &&
-          (item.variant + ' ' + item.title + ' ' + item.description).toLocaleLowerCase('es-MX').includes(query));
-      });
+      const related = [
+        ...(catalog?.screens || []),
+        ...(catalog?.batteries || []),
+        ...(catalog?.backglasses || []),
+      ];
+      return related.some(item => item.deviceModel === model.displayName &&
+        (item.variant + ' ' + item.title + ' ' + item.description).toLocaleLowerCase('es-MX').includes(query));
     });
   }, [catalog, query]);
 
