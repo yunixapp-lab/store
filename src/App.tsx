@@ -25,6 +25,7 @@ import {
   CardPaymentDetails,
   ConektaBnplProvider,
   CartItem,
+  CatalogCartPart,
   OrderLineItem,
   OrderRecord,
   OrderStatus,
@@ -44,6 +45,7 @@ import {
   isTapachulaServiceCity,
 } from './utils/repairPickupReturn';
 import { applyRouteSeo } from './utils/seo';
+import { catalogCartPartToProduct, catalogPartCartKey, isCatalogCartPart } from './utils/catalogCart';
 import {
   findProductBySlugOrId,
   generateUniqueProductSlug,
@@ -245,13 +247,13 @@ export default function App() {
       false
     );
     const storedCart = loadStoredArray(STORAGE_KEYS.cart, INITIAL_CART, true);
-    return storedCart.filter(
-      (item) =>
-        typeof item?.productId === 'string' &&
-        typeof item?.quantity === 'number' &&
-        item.quantity > 0 &&
-        initialProducts.some((p) => p.id === item.productId)
-    );
+    return storedCart.filter((item) => {
+      if (typeof item?.productId !== 'string' || typeof item?.quantity !== 'number' || item.quantity < 1) return false;
+      if (isCatalogCartPart(item.catalogPart)) {
+        return item.productId === catalogPartCartKey(item.catalogPart);
+      }
+      return initialProducts.some((product) => product.id === item.productId);
+    });
   });
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
     loadStoredArray(STORAGE_KEYS.orders, INITIAL_ORDERS, true)
@@ -643,6 +645,24 @@ export default function App() {
     return true;
   };
 
+  const handleAddCatalogPart = (part: CatalogCartPart): boolean => {
+    if (!isCatalogCartPart(part)) return false;
+    const productId = catalogPartCartKey(part);
+    const partProduct = catalogCartPartToProduct(part, productId);
+    trackAnalyticsEvent('add_to_cart', {
+      productId: part.catalogProductId,
+      productName: part.title,
+      productType: part.kind,
+      deviceModel: part.deviceModel,
+      quantity: 1,
+    });
+    setCart((previous) => {
+      if (previous.some((item) => item.productId === productId)) return previous;
+      return [...previous, { productId, quantity: 1, catalogPart: part }];
+    });
+    return partProduct.published;
+  };
+
   const handleUpdateCartQty = (productId: string, quantity: number) => {
     const product = products.find((p) => p.id === productId);
     if (!product) return;
@@ -690,6 +710,12 @@ export default function App() {
     shipping: ShippingInfo
   ): Promise<{ order: OrderRecord | null; redirectUrl?: string; error?: string }> => {
     if (cart.length === 0) return { order: null, error: 'Tu carrito está vacío.' };
+    if (cart.some((item) => item.catalogPart)) {
+      return {
+        order: null,
+        error: 'Las piezas del catálogo requieren validación directa de disponibilidad y proveedor antes de crear el pedido. Contacta a un asesor; no se registró ningún cobro ni pedido.',
+      };
+    }
     if (shipping.paymentMethod !== 'conekta_bnpl') {
       return { order: null, error: 'El pago en línea requiere que Conekta esté habilitado en esta tienda.' };
     }
@@ -980,6 +1006,13 @@ export default function App() {
   const cartSummary = useMemo(() => {
     return cart.reduce(
       (acc, item) => {
+        if (isCatalogCartPart(item.catalogPart)) {
+          const part = item.catalogPart;
+          return {
+            count: acc.count + item.quantity,
+            total: acc.total + part.unitPrice * item.quantity,
+          };
+        }
         const product = products.find((p) => p.id === item.productId);
         if (!product || !product.published || product.stock <= 0) return acc;
         const effectiveQty = Math.min(item.quantity, product.stock);
@@ -1107,6 +1140,8 @@ export default function App() {
                 onSearchChange={setSearchTerm}
                 onSelectProduct={handleSelectProduct}
                 onAddToCart={handleAddToCart}
+                onAddCatalogPart={handleAddCatalogPart}
+                onGoToCart={() => navigate('cart')}
               />
             )}
 
