@@ -1776,6 +1776,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       fail(res, 409, 'No hay inventario suficiente para ' + code.slice('INSUFFICIENT_STOCK:'.length) + '. Actualiza tu carrito.');
     } else if (code === 'PRODUCT_UNAVAILABLE') {
       fail(res, 409, 'Uno de los productos ya no está disponible. Actualiza tu carrito.');
+    } else if (code === 'SCREEN_SUPPLIER_SELECTION_REQUIRED') {
+      fail(res, 409, 'Estamos preparando la asignación del proveedor para esta pantalla. Por ahora no podemos confirmar esta compra.');
     } else {
       fail(res, 500, 'Ocurrió un error interno. Intenta nuevamente.');
     }
