@@ -35,7 +35,6 @@ import {
   UserProfile,
 } from './types';
 import {
-  createInitialStpDetails,
   generateStpTrackingKey,
 } from './utils/stp';
 import {
@@ -658,63 +657,17 @@ export default function App() {
   };
 
   const handleVerifyStpPayment = useCallback(
-    (orderId: string, customTrackingKey?: string) => {
-      setOrders((prev) =>
-        prev.map((order) => {
-          if (order.id !== orderId || !order.stpDetails) return order;
-          if (order.stpDetails.paymentStatus !== 'pending') return order;
-
-          const trackingKey =
-            customTrackingKey || generateStpTrackingKey(orderId);
-
-          return {
-            ...order,
-            status: 'Preparando envío',
-            dateLabel: order.deliveryLabel
-              ? `Pago SPEI acreditado · ${order.deliveryLabel}`
-              : 'Pago SPEI acreditado · Envío en 24 horas',
-            stpDetails: {
-              ...order.stpDetails,
-              paymentStatus: 'accredited',
-              trackingKey,
-              accreditedAt: Date.now(),
-            },
-          };
-        })
-      );
+    (_orderId: string, _customTrackingKey?: string) => {
+      // Customer-side transfer claims never accredit a payment.
+      return;
     },
     []
   );
 
   const handlePayPendingOrderWithCard = useCallback(
-    (orderId: string, cardDetails: CardPaymentDetails) => {
-      setOrders((prev) =>
-        prev.map((order) => {
-          if (order.id !== orderId) return order;
-          if (
-            order.status !== 'Pendiente de pago' ||
-            order.stpDetails?.paymentStatus !== 'pending'
-          ) {
-            return order;
-          }
-
-          return {
-            ...order,
-            paymentMethod: 'card',
-            status: 'Preparando envío',
-            dateLabel: order.deliveryLabel
-              ? `Pago en línea acreditado · ${order.deliveryLabel}`
-              : 'Pago en línea acreditado · Envío en 24 horas',
-            cardDetails,
-            stpDetails: order.stpDetails
-              ? {
-                  ...order.stpDetails,
-                  paymentStatus: 'cancelled',
-                }
-              : undefined,
-          };
-        })
-      );
+    (_orderId: string, _cardDetails: CardPaymentDetails) => {
+      // Card payments remain disabled until a real gateway webhook is configured.
+      return;
     },
     []
   );
