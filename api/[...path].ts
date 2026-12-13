@@ -1,8 +1,18 @@
 import { Pool, type PoolClient } from 'pg';
 import crypto from 'node:crypto';
+import { createTotpProvisioningUri, generateTotpSecret, verifyTotpCode } from '../server/totp';
 
 type Role = 'admin' | 'customer' | 'technician' | 'supplier';
-type SessionUser = { id: string; email: string; name: string; role: Role };
+type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  sessionId?: string;
+  adminTotpEnabledAt?: string | null;
+  adminStepUpUntil?: string | null;
+  adminLastTotpStep?: number | null;
+};
 
 const globalPool = globalThis as typeof globalThis & { __tapachulaPool?: Pool };
 const pool = globalPool.__tapachulaPool || new Pool({
@@ -256,12 +266,23 @@ async function authenticate(req: any): Promise<SessionUser | null> {
   const token = readSessionCookie(req);
   if (!token) return null;
   const result = await pool.query(
-    `SELECT u.id,u.email,u.full_name,u.role FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.is_active=true AND u.role<>'delivery_partner' LIMIT 1`,
+    `SELECT u.id,u.email,u.full_name,u.role,u.admin_totp_enabled_at,
+            s.id AS session_id,s.admin_step_up_until,s.admin_last_totp_step
+     FROM app_sessions s JOIN app_users u ON u.id=s.user_id
+     WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
+       AND u.is_active=true AND u.role<>'delivery_partner'
+     LIMIT 1`,
     [hash(token)]
   );
   if (!result.rowCount) return null;
   const row = result.rows[0];
-  return { id: row.id, email: row.email, name: row.full_name, role: row.role };
+  return {
+    id: row.id, email: row.email, name: row.full_name, role: row.role,
+    sessionId: row.session_id,
+    adminTotpEnabledAt: row.admin_totp_enabled_at,
+    adminStepUpUntil: row.admin_step_up_until,
+    adminLastTotpStep: row.admin_last_totp_step === null ? null : Number(row.admin_last_totp_step),
+  };
 }
 function validateSameOrigin(req: any): boolean {
   const origin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
@@ -288,6 +309,22 @@ async function requireRole(req: any, res: any, allowed: Role[]): Promise<Session
   catch { fail(res, 503, 'No se pudo validar la sesión.'); return null; }
   if (!user) { fail(res, 401, 'Sesión inválida o expirada.'); return null; }
   if (!allowed.includes(user.role)) { fail(res, 403, 'No tienes permiso para esta operación.'); return null; }
+
+  const method = String(req.method || 'GET').toUpperCase();
+  const pathname = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname;
+  const mutating = ['POST','PUT','PATCH','DELETE'].includes(method);
+  const totpManagementRoute = pathname.startsWith('/api/admin/security/totp/');
+  if (user.role === 'admin' && mutating && !totpManagementRoute) {
+    if (!user.adminTotpEnabledAt) {
+      send(res, 428, { code:'ADMIN_TOTP_SETUP_REQUIRED', error:'Antes de administrar la tienda, activa la autenticación en dos pasos del propietario.' });
+      return null;
+    }
+    const stepUpUntil = user.adminStepUpUntil ? new Date(user.adminStepUpUntil).getTime() : 0;
+    if (!Number.isFinite(stepUpUntil) || stepUpUntil <= Date.now()) {
+      send(res, 428, { code:'ADMIN_TOTP_REQUIRED', error:'Verifica el código de tu aplicación autenticadora para autorizar esta acción administrativa.' });
+      return null;
+    }
+  }
   return user;
 }
 async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
