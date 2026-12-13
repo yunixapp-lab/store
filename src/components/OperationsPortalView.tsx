@@ -997,7 +997,17 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <p className="mt-1 text-xs text-[#6E6E73]">No muestra la identidad del proveedor ni información del cliente.</p>
                   </div>
                 )}
-                {order.status === 'repairing' && <button type="button" className={button + ' mt-3'} disabled={busy} onClick={() => void updateTechStatus(order.id, 'ready')}>Marcar equipo listo para entrega</button>}
+                {order.status === 'repairing' && (
+                  <div className="mt-3 space-y-2">
+                    {order.payment_mode === 'cash_on_delivery' && order.delivery_assignment_id && (
+                      <>
+                        <p className="text-xs leading-5 text-[#6E6E73]">Antes de devolver el equipo, documenta su estado final y las pruebas realizadas. Esta evidencia queda asociada a la orden.</p>
+                        <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-dashed border-[#B8B8C0] px-3 text-sm font-semibold text-[#45454D]">Fotografiar equipo reparado y pruebas<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const file=e.target.files?.[0];void uploadTechnicianEvidence(order,'ready_device_pickup',file);e.currentTarget.value='';}}/></label>
+                      </>
+                    )}
+                    <button type="button" className={button} disabled={busy} onClick={() => void updateTechStatus(order.id, 'ready')}>Marcar equipo listo para entrega</button>
+                  </div>
+                )}
               </article>
             ))}
             {(workspace?.orders || []).length === 0 && <p className="text-sm text-[#6E6E73]">No tienes órdenes asignadas.</p>}
