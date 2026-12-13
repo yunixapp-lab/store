@@ -900,7 +900,7 @@ export function CheckoutView({
                 Elige cómo deseas completar tu pedido en pesos mexicanos (MXN).
               </p>
               <p role="note" className="mt-3 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-3.5 py-3 text-[12px] leading-5 text-[#704B17]">
-                Entorno de desarrollo: los pagos y fichas SPEI son simulados. No introduzcas tarjetas reales ni realices transferencias.
+                Los pagos aún no están conectados a STP ni a una pasarela de tarjeta. Registrar el pedido no cobra ni confirma la compra. Espera las instrucciones oficiales de Tapachula Store.
               </p>
             </div>
 
@@ -1143,12 +1143,12 @@ export function CheckoutView({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    <span>Autorizando tarjeta...</span>
+                    <span>Guardando pedido...</span>
                   </>
                 ) : paymentMethod === 'stp' ? (
                   <>
                     <Landmark className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Continuar con SPEI · {formatMxn(total)}</span>
+                    <span>Registrar pedido · {formatMxn(total)}</span>
                   </>
                 ) : (
                   <>
