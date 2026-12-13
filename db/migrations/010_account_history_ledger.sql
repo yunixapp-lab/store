@@ -21,3 +21,34 @@ CREATE INDEX IF NOT EXISTS account_history_type_recent_idx ON account_history_en
 DROP TRIGGER IF EXISTS account_history_append_only ON account_history_entries;
 CREATE TRIGGER account_history_append_only BEFORE UPDATE OR DELETE ON account_history_entries FOR EACH ROW EXECUTE FUNCTION reject_audit_mutation();
 INSERT INTO schema_migrations(version) VALUES ('010_account_history_ledger') ON CONFLICT (version) DO NOTHING;
+-- Backfill only operations already confirmed by the existing workflow.
+INSERT INTO account_history_entries
+  (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by,occurred_at)
+SELECT r.customer_user_id,'customer','repair','repair_order',r.id,
+       r.device_model || ' · ' || r.service_description,1,r.total_amount,
+       'legacy_paid_and_customer_delivered',NULL,r.delivered_at
+FROM repair_orders r
+WHERE r.payment_status='paid' AND r.status='delivered' AND r.delivered_at IS NOT NULL
+ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING;
+
+INSERT INTO account_history_entries
+  (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by,occurred_at)
+SELECT r.assigned_technician_id,'technician','repair','repair_order',r.id,
+       r.device_model || ' · ' || r.service_description,1,r.technician_amount,
+       'legacy_paid_and_customer_delivered',NULL,r.delivered_at
+FROM repair_orders r
+WHERE r.payment_status='paid' AND r.status='delivered'
+  AND r.delivered_at IS NOT NULL AND r.assigned_technician_id IS NOT NULL
+ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING;
+
+INSERT INTO account_history_entries
+  (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by,occurred_at)
+SELECT o.payee_user_id,'supplier','part_sale','supplier_payment',pe.id,
+       pr.part_description,pr.quantity,pe.amount,
+       'legacy_supplier_payment_recorded',pe.recorded_by,pe.paid_at
+FROM payment_entries pe
+JOIN payment_obligations o ON o.id=pe.obligation_id
+JOIN part_requests pr ON pr.id=o.part_request_id
+WHERE o.payee_role='supplier' AND o.status='paid'
+  AND pr.status='paid' AND o.part_request_id IS NOT NULL
+ON CONFLICT (subject_user_id,history_type,source_type,source_id) DO NOTHING;
