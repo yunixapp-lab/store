@@ -551,6 +551,20 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    if (pathname === '/api/health' && req.method === 'GET') {
+      if (!process.env.DATABASE_URL) {
+        fail(res, 503, 'La conexión de Neon no está configurada en este entorno.');
+        return;
+      }
+      try {
+        await pool.query('SELECT 1');
+        send(res, 200, { ok: true, database: 'connected', runtime: 'shared-api' });
+      } catch {
+        fail(res, 503, 'No se pudo conectar con Neon. Revisa DATABASE_URL y el estado de la rama.');
+      }
+      return;
+    }
+
     if (!process.env.DATABASE_URL) {
       fail(res, 503, 'La conexión de base de datos no está configurada.');
       return;
