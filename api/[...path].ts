@@ -190,14 +190,28 @@ async function consumeRateLimit(scope: string, key: string, maxAttempts: number,
 async function clearRateLimit(scope: string, key: string): Promise<void> {
   await pool.query('DELETE FROM api_rate_limits WHERE scope=$1 AND key_hash=$2',[scope,rateLimitHash(scope,key)]);
 }
-async function createSession(user: SessionUser): Promise<Record<string, unknown>> {
+function readSessionCookie(req: any): string {
+  const raw = typeof req.headers?.cookie === 'string' ? req.headers.cookie : '';
+  const item = raw.split(';').map((part: string) => part.trim()).find((part: string) => part.startsWith('ts_session='));
+  const token = item ? item.slice('ts_session='.length) : '';
+  return /^[A-Za-z0-9_-]{40,64}$/.test(token) ? token : '';
+}
+function setSessionCookie(res: any, token: string, maxAge = 8 * 60 * 60): void {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `ts_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`);
+}
+function clearSessionCookie(res: any): void {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `ts_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`);
+}
+async function createSession(user: SessionUser, res: any): Promise<Record<string, unknown>> {
   const token = crypto.randomBytes(32).toString('base64url');
   await pool.query(
     `INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '8 hours')`,
     [hash(token), user.id]
   );
+  setSessionCookie(res, token);
   return {
-    token,
     email: user.email,
     name: user.name,
     role: user.role,
@@ -205,10 +219,8 @@ async function createSession(user: SessionUser): Promise<Record<string, unknown>
   };
 }
 async function authenticate(req: any): Promise<SessionUser | null> {
-  const header = typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
-  if (!header.startsWith('Bearer ')) return null;
-  const token = header.slice(7).trim();
-  if (token.length < 32) return null;
+  const token = readSessionCookie(req);
+  if (!token) return null;
   const result = await pool.query(
     `SELECT u.id,u.email,u.full_name,u.role FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.is_active=true LIMIT 1`,
     [hash(token)]
@@ -216,6 +228,18 @@ async function authenticate(req: any): Promise<SessionUser | null> {
   if (!result.rowCount) return null;
   const row = result.rows[0];
   return { id: row.id, email: row.email, name: row.full_name, role: row.role };
+}
+function validateSameOrigin(req: any): boolean {
+  const origin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
+  const host = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').toLowerCase();
+  if (!origin || !host) return false;
+  try {
+    const parsed = new URL(origin);
+    const forwardedProto = String(req.headers?.['x-forwarded-proto'] || (process.env.NODE_ENV === 'production' ? 'https' : 'http')).split(',')[0].trim();
+    return parsed.host.toLowerCase() === host && parsed.protocol === `${forwardedProto}:`;
+  } catch {
+    return false;
+  }
 }
 async function requireRole(req: any, res: any, allowed: Role[]): Promise<SessionUser | null> {
   let user: SessionUser | null;
@@ -310,6 +334,14 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   const pathname = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname.replace(/\/+$/, '') || '/';
   const body = bodyOf(req);
+
+  // Cookie-authenticated writes and authentication mutations are same-origin only.
+  if (['POST','PUT','PATCH','DELETE'].includes(method) &&
+      (Boolean(readSessionCookie(req)) || pathname.startsWith('/api/auth/')) &&
+      !validateSameOrigin(req)) {
+    fail(res, 403, 'Solicitud de origen no válido.');
+    return;
+  }
 
   try {
     if (!process.env.DATABASE_URL) {
@@ -568,7 +600,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       );
       if (!result.rowCount) { fail(res, 409, 'Ya existe una cuenta con ese correo.'); return; }
       const row = result.rows[0];
-      send(res, 201, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }));
+      send(res, 201, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }, res));
       return;
     }
 
@@ -600,7 +632,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       const row = result.rows[0];
       await clearRateLimit('login',loginKey);
-      send(res, 200, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }));
+      send(res, 200, await createSession({ id: row.id, email: row.email, name: row.full_name, role: row.role }, res));
       return;
     }
 
@@ -630,7 +662,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         return result.rows[0];
       });
       if (!created) { fail(res, 409, 'El acceso de propietario ya fue activado.'); return; }
-      send(res, 201, await createSession({ id: created.id, email: created.email, name: created.full_name, role: created.role }));
+      send(res, 201, await createSession({ id: created.id, email: created.email, name: created.full_name, role: created.role }, res));
       return;
     }
 
@@ -648,10 +680,11 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/auth/logout' && req.method === 'POST') {
-      const header = typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
-      if (header.startsWith('Bearer ')) {
-        await pool.query(`UPDATE app_sessions SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL`, [hash(header.slice(7).trim())]);
+      const token = readSessionCookie(req);
+      if (token) {
+        await pool.query(`UPDATE app_sessions SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL`, [hash(token)]);
       }
+      clearSessionCookie(res);
       send(res, 200, { loggedOut: true });
       return;
     }
