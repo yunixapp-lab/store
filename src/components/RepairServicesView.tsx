@@ -137,6 +137,7 @@ export function RepairServicesView({
   const [feedback, setFeedback] = useState('');
   const [screenModels, setScreenModels] = useState<string[]>([]);
   const [selectedScreenModel, setSelectedScreenModel] = useState('');
+  const [modelLookup, setModelLookup] = useState('');
   const [screenOptions, setScreenOptions] = useState<ScreenOption[]>([]);
   const [screenModelsLoading, setScreenModelsLoading] = useState(true);
   const [screenOptionsLoading, setScreenOptionsLoading] = useState(false);
@@ -363,6 +364,11 @@ export function RepairServicesView({
     null
   );
   const hasScreenModels = screenModels.length > 0;
+  const selectedSeriesMatch = /iPhone\s+(\d+)/i.exec(selectedScreenModel);
+  const relatedRepairProducts = availableProducts
+    .filter((product) => product.category !== 'Pantalla OLED')
+    .filter((product) => product.deviceModel === selectedScreenModel || (selectedSeriesMatch && product.series === ('iPhone ' + selectedSeriesMatch[1])))
+    .slice(0, 3);
   const labor = storeConfig.repairPricesByCategory['Pantalla OLED'] ?? 0;
 
   const contactHref = useMemo(() => {
@@ -413,6 +419,28 @@ export function RepairServicesView({
       </section>
 
       <section className="mt-8 sm:mt-10">
+        <div className="mb-5 rounded-[22px] border border-[#E1E3E8] bg-white p-4 shadow-[0_8px_24px_rgba(23,33,43,.035)] sm:p-5">
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#8A1738]">Encuentra tu equipo</p>
+              <h2 className="mt-1 text-[19px] font-semibold tracking-[-.03em] text-[#17212B]">¿Qué modelo de iPhone tienes?</h2>
+              <p className="mt-1 text-[12px] leading-5 text-[#6E727A]">Busca el modelo una vez y úsalo como referencia para elegir la reparación.</p>
+            </div>
+            <input list="tapachula-iphone-models" value={modelLookup} onChange={(event) => {
+              const value = event.target.value;
+              setModelLookup(value);
+              if (screenModels.includes(value)) {
+                setSelectedScreenModel(value);
+                if (!value.startsWith('iPhone SE')) setSelectedBatteryModel(value);
+                if (/^iPhone (13 Pro Max|14|15|16)( |$|e)/.test(value)) setSelectedBackglassModel(value);
+              }
+            }} placeholder="Ej. iPhone 15 Pro Max" aria-label="Buscar modelo de iPhone"
+              className="min-h-12 w-full rounded-xl border border-[#D7D9DF] bg-[#F8F9FB] px-4 text-[14px] text-[#242830] outline-none transition focus:border-[#8A1738] focus:ring-2 focus:ring-[#8A1738]/10 sm:w-[280px]" />
+            <datalist id="tapachula-iphone-models">
+              {screenModels.map((model) => <option key={model} value={model} />)}
+            </datalist>
+          </div>
+        </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#98703B]">Servicios disponibles</p>
@@ -449,7 +477,7 @@ export function RepairServicesView({
             );
 
             return (
-              <article key={service.category} className="flex min-h-[310px] flex-col rounded-[22px] border border-[#E1E2E7] bg-white p-5 shadow-[0_8px_24px_rgba(23,33,43,.035)] sm:p-6">
+              <article key={service.category} className="group flex min-h-[310px] flex-col rounded-[22px] border border-[#E1E2E7] bg-white p-5 shadow-[0_8px_24px_rgba(23,33,43,.035)] transition duration-200 hover:-translate-y-1 hover:border-[#C8B7BE] hover:shadow-[0_18px_38px_rgba(23,33,43,.08)] sm:p-6">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#8A6A3F]">Reparación 0{index + 1}</p>
@@ -560,6 +588,45 @@ export function RepairServicesView({
             );
           })}
         </div>
+        {relatedRepairProducts.length > 0 && (
+          <section aria-labelledby="related-repairs-title" className="mt-8 overflow-hidden rounded-[24px] bg-[#17212B] p-5 text-white sm:p-7">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[.17em] text-[#E8C99A]">Opciones que complementan tu visita</p>
+                <h3 id="related-repairs-title" className="mt-2 text-[23px] font-semibold tracking-[-.04em] sm:text-[27px]">Aprovecha y revisa algo más de tu iPhone.</h3>
+                <p className="mt-2 max-w-2xl text-[12px] leading-5 text-white/65">Piezas compatibles con la misma línea de equipo. Puedes agregarlas con instalación a tu bolsa; cada servicio es opcional.</p>
+              </div>
+              <span className="text-[11px] font-medium text-white/55">{selectedScreenModel || 'Modelos compatibles'}</span>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {relatedRepairProducts.map((product) => {
+                const laborPrice = storeConfig.repairPricesByCategory[product.category] ?? 0;
+                const installedTotal = product.price + laborPrice;
+                return (
+                  <article key={product.id} className="flex flex-col rounded-[17px] border border-white/10 bg-white/[.07] p-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#E8C99A]">{product.category}</p>
+                    <h4 className="mt-2 min-h-10 text-[14px] font-semibold leading-5 text-white">{product.name}</h4>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-white/60">{product.shortNote}</p>
+                    <div className="mt-4 border-t border-white/10 pt-3">
+                      <div className="flex items-center justify-between text-[11px] text-white/65"><span>Refacción</span><span>{formatMxn(product.price)}</span></div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-white/65"><span>Instalación</span><span>{formatMxn(laborPrice)}</span></div>
+                      <div className="mt-2 flex items-center justify-between text-[14px] font-semibold text-white"><span>Total instalado</span><span>{formatMxn(installedTotal)}</span></div>
+                    </div>
+                    <button type="button" onClick={() => {
+                      if (!onAddToCart(product.id, 1, true)) {
+                        setFeedback('No fue posible agregar este servicio. Comprueba su disponibilidad.');
+                        return;
+                      }
+                      onGoToCart();
+                    }} className="mt-4 min-h-11 rounded-full bg-white px-4 text-[12px] font-semibold text-[#17212B] transition hover:bg-[#F0E7D9]">
+                      Agregar pieza + instalación
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
         {feedback && <p role="status" className="mt-4 rounded-xl border border-[#E2D1B7] bg-[#FFF9F0] px-4 py-3 text-[13px] leading-5 text-[#76572C]">{feedback}</p>}
       </section>
 
