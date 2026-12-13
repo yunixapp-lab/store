@@ -367,7 +367,7 @@ export default async function handler(req: any, res: any): Promise<void> {
             `SELECT o.id,o.repair_order_id,r.order_number,o.payee_role,o.amount,o.status,o.created_at,u.full_name AS payee_name,sp.business_name,COALESCE(pr.status,'') AS part_status FROM payment_obligations o JOIN repair_orders r ON r.id=o.repair_order_id JOIN app_users u ON u.id=o.payee_user_id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN part_requests pr ON pr.id=o.part_request_id ORDER BY o.created_at DESC LIMIT 100`
           ),
           pool.query(
-            `SELECT i.id,i.supplier_user_id,i.device_model,i.screen_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
+            `SELECT i.id,i.store_product_id,i.supplier_user_id,i.device_model,i.screen_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
                     COALESCE(sp.business_name,u.full_name) AS supplier_name,
                     COALESCE(l.store_title,'') AS store_title,COALESCE(l.sales_description,'') AS sales_description,
                     COALESCE(l.image_url,'') AS image_url,COALESCE(l.sale_price,0) AS sale_price,
@@ -375,7 +375,7 @@ export default async function handler(req: any, res: any): Promise<void> {
              FROM supplier_screen_inventory i
              JOIN app_users u ON u.id=i.supplier_user_id
              LEFT JOIN supplier_profiles sp ON sp.user_id=u.id
-             LEFT JOIN store_screen_listings l ON l.inventory_id=i.id
+             LEFT JOIN store_screen_product_listings l ON l.product_id=i.store_product_id
              ORDER BY i.updated_at DESC LIMIT 300`
           ),
         ]);
@@ -402,7 +402,7 @@ export default async function handler(req: any, res: any): Promise<void> {
             `SELECT i.id,i.device_model,i.screen_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
                     COALESCE(l.published,false) AS published
              FROM supplier_screen_inventory i
-             LEFT JOIN store_screen_listings l ON l.inventory_id=i.id
+             LEFT JOIN store_screen_product_listings l ON l.product_id=i.store_product_id
              WHERE i.supplier_user_id=$1
              ORDER BY i.updated_at DESC LIMIT 300`,
             [user.id]
