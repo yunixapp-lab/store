@@ -2002,7 +2002,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const assignOrderMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]+)\/assign$/i);
+    const assignOrderMatch = pathname.match(/^\\/api\\/admin\\/repair-orders\\/([a-f0-9-]+)\\/assign$/i);
     if (assignOrderMatch && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
@@ -2012,6 +2012,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       const supplierId = cleanString(body.supplierId, 80) || null;
       const supplierAmount = amount(body.supplierAmount ?? 0);
       const partDescription = cleanString(body.partDescription, 300);
+      const deliveryPartnerId = cleanString(body.deliveryPartnerId, 80);
+      const pickupAddress = cleanString(body.pickupAddress, 500);
+      const pickupPhone = cleanString(body.pickupPhone, 30);
+      const pickupCity = cleanString(body.pickupCity || 'Tapachula', 100);
+      const pickupPostalCode = cleanString(body.pickupPostalCode, 12);
       if (!technicianId || technicianAmount === null || technicianAmount <= 0 || deliveryDriverAmount === null ||
           supplierAmount === null || (supplierId && (supplierAmount <= 0 || !partDescription))) {
         fail(res, 400, 'Selecciona técnico, define su pago y registra importes válidos para proveedor y entrega.');
@@ -2021,6 +2026,69 @@ export default async function handler(req: any, res: any): Promise<void> {
         const locked = await client.query(`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE`, [assignOrderMatch[1]]);
         if (!locked.rowCount) return { error: 'Orden no encontrada.' };
         const order = locked.rows[0];
+        const isCashOnDelivery = order.payment_mode === 'cash_on_delivery';
+        if (isCashOnDelivery) {
+          if (order.payment_status !== 'unpaid' || order.status !== 'customer_approved' || !order.customer_approved_at) {
+            return { error: 'El cliente debe autorizar primero la cotización de pago al recibir.' };
+          }
+          if (!deliveryPartnerId || !pickupAddress || !pickupPhone || !pickupCity) {
+            return { error: 'Para pago al recibir debes asignar repartidor y registrar dirección, ciudad y teléfono.' };
+          }
+          const partner = await client.query(
+            `SELECT a.capital_limit_mxn,a.reserved_capital_mxn
+             FROM delivery_partner_accounts a JOIN app_users u ON u.id=a.user_id
+             WHERE a.user_id=$1 AND a.is_active=true AND u.is_active=true AND u.role='delivery_partner' FOR UPDATE OF a`,
+            [deliveryPartnerId]
+          );
+          if (!partner.rowCount) return { error: 'El repartidor seleccionado no tiene una cuenta financiera activa.' };
+          const advanceAmount = Number((technicianAmount + (supplierId ? supplierAmount : 0)).toFixed(2));
+          const settlementDue = Number((Number(order.total_amount) - advanceAmount - deliveryDriverAmount).toFixed(2));
+          if (settlementDue < 0) return { error: 'El precio al cliente no cubre el adelanto y la compensación del repartidor.' };
+          if (Number(partner.rows[0].capital_limit_mxn) - Number(partner.rows[0].reserved_capital_mxn) < advanceAmount) {
+            return { error: 'El capital disponible del repartidor no alcanza para financiar esta reparación.' };
+          }
+          const customer = await client.query(`SELECT full_name FROM app_users WHERE id=$1 AND role='customer'`, [order.customer_user_id]);
+          await client.query(
+            `INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)`,
+            [order.id, technicianId, technicianAmount]
+          );
+          let partRequestId: string | null = null;
+          if (supplierId) {
+            const part = await client.query(
+              `INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id`,
+              [order.id, supplierId, partDescription, order.part_quality, supplierAmount]
+            );
+            partRequestId = part.rows[0].id;
+            await client.query(
+              `INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)`,
+              [order.id, partRequestId, supplierId, supplierAmount]
+            );
+          }
+          const assignment = await client.query(
+            `INSERT INTO repair_delivery_assignments
+             (repair_order_id,delivery_partner_user_id,advance_amount_mxn,customer_name_snapshot,customer_phone,pickup_address,pickup_city,pickup_postal_code,store_settlement_amount_mxn)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+            [order.id, deliveryPartnerId, advanceAmount, customer.rows[0]?.full_name || 'Cliente', pickupPhone, pickupAddress, pickupCity, pickupPostalCode || null, settlementDue]
+          );
+          await client.query(
+            `UPDATE delivery_partner_accounts SET reserved_capital_mxn=reserved_capital_mxn+$2,updated_at=now() WHERE user_id=$1`,
+            [deliveryPartnerId, advanceAmount]
+          );
+          await client.query(
+            `INSERT INTO delivery_partner_ledger(delivery_partner_user_id,assignment_id,repair_order_id,movement_type,amount_mxn,note,actor_user_id)
+             VALUES($1,$2,$3,'capital_reserved',$4,'Capital comprometido para adelanto de reparación',$5)`,
+            [deliveryPartnerId, assignment.rows[0].id, order.id, advanceAmount, user.id]
+          );
+          await client.query(
+            `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,delivery_driver_amount=$5,status='awaiting_delivery_advance',updated_at=now() WHERE id=$1`,
+            [order.id, technicianId, supplierId, technicianAmount, deliveryDriverAmount]
+          );
+          await event(client, order.id, user, 'cash_on_delivery_partner_assigned', {
+            deliveryPartnerAssigned: true, advanceRequired: advanceAmount, deliveryDriverAmount, partRequestId
+          });
+          return { advanceRequired:true, advanceAmount, orderNumber:order.order_number, assignmentId:assignment.rows[0].id };
+        }
+
         if (order.payment_status !== 'paid' || order.status !== 'paid') return { error: 'Primero confirma el pago del cliente.' };
         if (order.assigned_technician_id) return { error: 'Esta orden ya tiene un técnico asignado.' };
         const tech = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true`, [technicianId]);
@@ -2059,7 +2127,53 @@ export default async function handler(req: any, res: any): Promise<void> {
         return { customerCode, orderNumber: order.order_number };
       });
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
+      if ('advanceRequired' in result && result.advanceRequired) {
+        send(res, 200, { advanceRequired:true, advanceAmount:result.advanceAmount, assignmentId:result.assignmentId, orderNumber:result.orderNumber,
+          message:'Repartidor asignado. Debe transferir el adelanto y cargar el comprobante antes de iniciar la recolección.' });
+        return;
+      }
       send(res, 200, { customerCodeA: result.customerCode, orderNumber: result.orderNumber, message: 'Orden asignada. Entrega el código A al cliente; caduca en 24 horas.' });
+      return;
+    }
+
+    const verifyDeliveryAdvanceMatch = pathname.match(/^\\/api\\/admin\\/delivery\\/assignments\\/([a-f0-9-]{36})\\/verify-advance$/i);
+    if (verifyDeliveryAdvanceMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const result = await withTransaction(async (client) => {
+        const locked = await client.query(
+          `SELECT da.*,r.id AS order_id,r.order_number,r.assigned_technician_id
+           FROM repair_delivery_assignments da JOIN repair_orders r ON r.id=da.repair_order_id
+           WHERE da.id=$1 FOR UPDATE OF da,r`, [verifyDeliveryAdvanceMatch[1]]
+        );
+        if (!locked.rowCount) return { error:'Asignación no encontrada.' };
+        const row = locked.rows[0];
+        if (row.status !== 'advance_submitted' || !row.advance_reference ||
+            Number(row.advance_submitted_amount_mxn) !== Number(row.advance_amount_mxn)) {
+          return { error:'El adelanto debe estar presentado con importe exacto y referencia.' };
+        }
+        const customerCode = await makeUniqueCode(client, row.assigned_technician_id, 'customer_authorization');
+        await client.query(
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at)
+           VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
+          [row.order_id,hashCode(customerCode),row.assigned_technician_id,user.id]
+        );
+        await client.query(
+          `UPDATE repair_delivery_assignments SET status='pickup_pending',advance_verified_by=$2,advance_verified_at=now(),updated_at=now() WHERE id=$1`,
+          [row.id,user.id]
+        );
+        await client.query(`UPDATE repair_orders SET status='assigned',updated_at=now() WHERE id=$1`,[row.order_id]);
+        await client.query(
+          `INSERT INTO delivery_partner_ledger(delivery_partner_user_id,assignment_id,repair_order_id,movement_type,amount_mxn,payment_reference,note,actor_user_id)
+           VALUES($1,$2,$3,'advance_verified',$4,$5,'Tapachula Store verificó el adelanto',$6)`,
+          [row.delivery_partner_user_id,row.id,row.order_id,row.advance_amount_mxn,row.advance_reference,user.id]
+        );
+        await event(client,row.order_id,user,'delivery_partner_advance_verified',{advanceAmount:row.advance_amount_mxn});
+        return {customerCode,orderNumber:row.order_number};
+      });
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
+      send(res,200,{customerCodeA:result.customerCode,orderNumber:result.orderNumber,
+        message:'Adelanto verificado. La recolección ya puede comenzar. Comparte el código A con el cliente.'});
       return;
     }
 
@@ -2179,6 +2293,29 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, result);
+      return;
+    }
+
+    const approveRepairQuoteMatch = pathname.match(/^\\/api\\/customer\\/repair-orders\\/([a-f0-9-]{36})\\/approve-cash-on-delivery$/i);
+    if (approveRepairQuoteMatch && req.method === 'POST') {
+      const user = await requireRole(req, res, ['customer']);
+      if (!user) return;
+      const result = await withTransaction(async (client) => {
+        const order = await client.query(
+          `SELECT id,order_number,status,payment_status,payment_mode FROM repair_orders WHERE id=$1 AND customer_user_id=$2 FOR UPDATE`,
+          [approveRepairQuoteMatch[1],user.id]
+        );
+        if (!order.rowCount) return {error:'No encontramos esa cotización.',status:404};
+        const row=order.rows[0];
+        if(row.payment_mode!=='cash_on_delivery'||row.status!=='awaiting_payment'||row.payment_status!=='unpaid') {
+          return {error:'Esta cotización no está disponible para autorización de pago al recibir.',status:409};
+        }
+        await client.query(`UPDATE repair_orders SET status='customer_approved',customer_approved_at=now(),updated_at=now() WHERE id=$1`,[row.id]);
+        await event(client,row.id,user,'customer_approved_cash_on_delivery',{orderNumber:row.order_number});
+        return {approved:true,orderNumber:row.order_number};
+      });
+      if ('error' in result && result.error) { fail(res,result.status||409,result.error); return; }
+      send(res,200,{...result,message:'Cotización autorizada. Tapachula Store coordinará la recolección y el cobro al recibir el equipo reparado.'});
       return;
     }
 
