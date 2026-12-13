@@ -1307,6 +1307,10 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/admin/security/totp/enable' && req.method === 'POST') {
       const user = await requireRole(req,res,['admin']);
       if (!user) return;
+      if (!await consumeRateLimit('admin_totp',user.id,10,15)) {
+        fail(res,429,'Demasiados intentos de activar el autenticador. Espera 15 minutos.');
+        return;
+      }
       if (user.adminTotpEnabledAt) { fail(res,409,'La autenticación en dos pasos ya está activa.'); return; }
       const code = cleanString(body.code,6);
       const pending = await pool.query(
@@ -1344,6 +1348,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           [user.id,user.sessionId]
         );
       });
+      await clearRateLimit('admin_totp',user.id);
       send(res,200,{enabled:true,stepUpMinutes:15,message:'Autenticación en dos pasos activada. Guarda el acceso a tu aplicación autenticadora y tu correo de recuperación.'});
       return;
     }
@@ -1351,6 +1356,10 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/admin/security/totp/step-up' && req.method === 'POST') {
       const user = await requireRole(req,res,['admin']);
       if (!user) return;
+      if (!await consumeRateLimit('admin_totp',user.id,10,15)) {
+        fail(res,429,'Demasiados intentos de verificación. Espera 15 minutos.');
+        return;
+      }
       if (!user.adminTotpEnabledAt || !user.sessionId) { fail(res,409,'Primero activa la autenticación en dos pasos del propietario.'); return; }
       const result = await pool.query(
         `SELECT admin_totp_secret_encrypted FROM app_users WHERE id=$1 AND role='admin' LIMIT 1`,
@@ -1370,6 +1379,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         [user.sessionId,matchedStep,user.id]
       );
       if (!updated.rowCount) { fail(res,409,'Ese código ya se utilizó. Espera al siguiente código de tu aplicación.'); return; }
+      await clearRateLimit('admin_totp',user.id);
       send(res,200,{verified:true,stepUpUntil:updated.rows[0].admin_step_up_until,stepUpMinutes:15});
       return;
     }
