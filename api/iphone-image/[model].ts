@@ -14,7 +14,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   const model = typeof req.query?.model === 'string' ? req.query.model : '';
   try {
     const image = await fetchMacStoreIphoneImage(model);
-    setMacStoreImageCacheHeaders(res, image.etag);
+    setMacStoreImageCacheHeaders(res, image.etag, image.contentType);
     res.setHeader('Content-Length', String(image.body.byteLength));
     res.status(200).send(image.body);
   } catch (error) {
