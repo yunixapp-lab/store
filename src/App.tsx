@@ -311,42 +311,63 @@ export default function App() {
     initialLocation.route === 'detail' ? [initialLocation.productId] : []
   );
   const [searchTerm, setSearchTerm] = useState(initialLocation.initialQuery);
-  const visitorIdRef = useRef<string>(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `v-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`
-  );
+  const visitorIdRef = useRef<string>((() => {
+    try {
+      const existing = window.localStorage.getItem('tapachula_analytics_visitor_v1');
+      if (existing && /^[a-zA-Z0-9_-]{10,80}$/.test(existing)) return existing;
+      const created = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `v-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+      window.localStorage.setItem('tapachula_analytics_visitor_v1', created);
+      return created;
+    } catch {
+      return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `v-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+    }
+  })());
 
-  // Track real storefront route visits and visitor geography
+  const trackAnalyticsEvent = useCallback((
+    eventType: string,
+    extra: Record<string, string | number | boolean> = {}
+  ) => {
+    if (typeof window === 'undefined' || authSession?.role === 'admin') return;
+    const params = new URLSearchParams(window.location.search);
+    let timezone = '';
+    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { timezone = ''; }
+    const queryValue = (key: string) => params.get(key) || '';
+    fetch('/api/analytics/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        visitorId: visitorIdRef.current,
+        eventType,
+        path: window.location.pathname || '/',
+        referrer: document.referrer || '',
+        timezone,
+        locale: navigator.language || '',
+        utm_source: queryValue('utm_source'),
+        utm_medium: queryValue('utm_medium'),
+        utm_campaign: queryValue('utm_campaign'),
+        utm_content: queryValue('utm_content'),
+        utm_term: queryValue('utm_term'),
+        gclid: queryValue('gclid'),
+        wbraid: queryValue('wbraid'),
+        gbraid: queryValue('gbraid'),
+        fbclid: queryValue('fbclid'),
+        ttclid: queryValue('ttclid'),
+        ...extra,
+      }),
+    }).catch(() => undefined);
+  }, [authSession?.role]);
+
+  // First-party analytics: anonymous visits and funnel actions; no payment is inferred here.
   useEffect(() => {
     if (authSession?.role === 'admin') return;
-
-    const currentPath =
-      typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
-    let timezone = '';
-    try {
-      timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    } catch {
-      timezone = '';
-    }
-    const locale =
-      typeof navigator !== 'undefined' ? navigator.language || '' : '';
-
-    fetch('/api/analytics/visit', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        path: currentPath,
-        visitorId: visitorIdRef.current,
-        timezone,
-        locale,
-      }),
-    }).catch(() => {
-      // Ignore transient analytics network errors
-    });
-  }, [route, selectedProductId, authSession?.role]);
+    trackAnalyticsEvent('page_view');
+    if (route === 'detail') trackAnalyticsEvent('product_view', { productId: selectedProductId });
+    if (route === 'checkout') trackAnalyticsEvent('begin_checkout');
+  }, [route, selectedProductId, authSession?.role, trackAnalyticsEvent]);
 
   // Upgrade legacy hash URLs or hidden /admin path to /cuenta & handle browser back/forward
   useEffect(() => {
@@ -535,6 +556,7 @@ export default function App() {
     }
 
     const qtyToAdd = Math.min(remaining, quantity);
+    trackAnalyticsEvent('add_to_cart', { productId: product.id, productName: product.name, quantity: qtyToAdd });
     setCart((prev) => {
       const itemExists = prev.find((item) => item.productId === productId);
       if (itemExists) {
@@ -891,6 +913,7 @@ export default function App() {
   };
 
   const handleQuickSearchFromAccount = (term: string) => {
+    if (term.trim()) trackAnalyticsEvent('search');
     setSearchTerm(term);
     navigate('catalog');
   };
