@@ -19,9 +19,27 @@ type Obligation = {
   payee_role: string; amount: string | number; status: string;
   payee_name: string; business_name?: string; part_status?: string;
 };
+type ScreenInventoryItem = {
+  id: string;
+  supplier_user_id?: string;
+  supplier_name?: string;
+  device_model: string;
+  screen_type: 'incell' | 'oled' | 'soft_oled' | 'remanufactured';
+  supplier_sku?: string | null;
+  supplier_cost: string | number;
+  quantity: number;
+  is_active?: boolean;
+  store_title?: string;
+  sales_description?: string;
+  image_url?: string;
+  sale_price?: string | number;
+  published?: boolean;
+};
+type SupplierInventoryDraft = { supplierSku: string; supplierCost: string; quantity: string };
+type StoreListingDraft = { storeTitle: string; salesDescription: string; imageUrl: string; salePrice: string; published: boolean };
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
-  obligations?: Obligation[]; requests?: any[];
+  obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[];
 };
 
 const field = 'w-full min-h-11 rounded-xl border border-[#D2D2D7] bg-white px-3.5 text-sm text-[#1D1D1F] outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/15';
@@ -62,6 +80,8 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [ownerSupplierCodes, setOwnerSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
   const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; partDescription: string }>>({});
+  const [supplierInventoryDrafts, setSupplierInventoryDrafts] = useState<Record<string, SupplierInventoryDraft>>({});
+  const [storeListingDrafts, setStoreListingDrafts] = useState<Record<string, StoreListingDraft>>({});
 
   const request = useCallback(async (path: string, method = 'GET', payload?: unknown) => {
     const response = await fetch(path, {
@@ -239,6 +259,59 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
+  const createSupplierScreenInventory = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    await run(async () => {
+      await request('/api/supplier/screen-inventory', 'POST', {
+        deviceModel: form.get('deviceModel'),
+        screenType: form.get('screenType'),
+        supplierSku: form.get('supplierSku'),
+        supplierCost: Number(form.get('supplierCost')),
+        quantity: Number(form.get('quantity')),
+      });
+      formElement.reset();
+      setNotice('Modelo y costo enviados al inventario de Tapachula Store.');
+      await refresh();
+    });
+  };
+
+  const saveSupplierScreenInventory = async (item: ScreenInventoryItem) => {
+    await run(async () => {
+      const draft = supplierInventoryDrafts[item.id] || {
+        supplierSku: item.supplier_sku || '',
+        supplierCost: String(item.supplier_cost),
+        quantity: String(item.quantity),
+      };
+      await request('/api/supplier/screen-inventory/' + item.id, 'PATCH', {
+        supplierSku: draft.supplierSku,
+        supplierCost: Number(draft.supplierCost),
+        quantity: Number(draft.quantity),
+      });
+      setNotice('Costo de compra y existencias actualizados.');
+      await refresh();
+    });
+  };
+
+  const saveStoreScreenListing = async (item: ScreenInventoryItem) => {
+    await run(async () => {
+      const draft = storeListingDrafts[item.id] || {
+        storeTitle: item.store_title || '',
+        salesDescription: item.sales_description || '',
+        imageUrl: item.image_url || '',
+        salePrice: String(item.sale_price || ''),
+        published: Boolean(item.published),
+      };
+      await request('/api/admin/screen-inventory/' + item.id + '/listing', 'POST', {
+        ...draft,
+        salePrice: Number(draft.salePrice || 0),
+      });
+      setNotice(draft.published ? 'La variante ya aparece en las opciones comerciales de la tienda.' : 'Ficha comercial guardada como borrador.');
+      await refresh();
+    });
+  };
+
   const heading = session.role === 'admin' ? 'Operación de reparaciones'
     : session.role === 'technician' ? 'Panel de técnico'
     : session.role === 'supplier' ? 'Panel de proveedor'
@@ -264,6 +337,67 @@ export function OperationsPortalView({ session, onSignOut }: {
 
       {session.role === 'admin' && (
         <>
+          <section className={card}>
+            <div className="mb-4">
+              <h2 className="text-lg font-semibold text-[#1D1D1F]">Inventario de pantallas</h2>
+              <p className="text-sm text-[#6E6E73]">Aquí ves los costos privados de cada proveedor. Tú preparas la ficha comercial, defines el precio de venta y decides qué variante se publica.</p>
+            </div>
+            <div className="flex flex-col gap-4">
+              {(workspace?.screenInventory || []).map(item => {
+                const draft = storeListingDrafts[item.id] || {
+                  storeTitle: item.store_title || '',
+                  salesDescription: item.sales_description || '',
+                  imageUrl: item.image_url || '',
+                  salePrice: String(item.sale_price || ''),
+                  published: Boolean(item.published),
+                };
+                const technologyLabel = item.screen_type === 'soft_oled' ? 'Soft OLED'
+                  : item.screen_type === 'remanufactured' ? 'Remanufacturada'
+                  : item.screen_type === 'incell' ? 'Incell' : 'OLED';
+                return (
+                  <article key={item.id} className="rounded-xl border border-[#E5E5EA] p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-[#1D1D1F]">{item.device_model} · {technologyLabel}</p>
+                        <p className="mt-1 text-xs text-[#6E6E73]">Proveedor: {item.supplier_name || 'Sin razón social'} {item.supplier_sku ? '· SKU: ' + item.supplier_sku : ''}</p>
+                      </div>
+                      <div className="rounded-lg bg-[#F5F5F7] px-3 py-2 text-right">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6E6E73]">Costo privado del proveedor</p>
+                        <strong className="text-base tabular-nums text-[#1D1D1F]">{mxn(item.supplier_cost)}</strong>
+                        <p className="text-xs text-[#6E6E73]">Existencias: {item.quantity}</p>
+                      </div>
+                    </div>
+                    <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={event => { event.preventDefault(); void saveStoreScreenListing(item); }}>
+                      <label className={label + ' md:col-span-2'}>Nombre comercial de la tienda
+                        <input className={field} value={draft.storeTitle} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, storeTitle: event.target.value } }))} placeholder="Ej. Pantalla OLED para iPhone 15 Pro" />
+                      </label>
+                      <label className={label + ' md:col-span-2'}>Descripción que verá el cliente
+                        <textarea className={field + ' min-h-20 py-3'} value={draft.salesDescription} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, salesDescription: event.target.value } }))} placeholder="Describe la pantalla y sus ventajas de manera clara." />
+                      </label>
+                      <label className={label}>Fotografía (URL de imagen)
+                        <input className={field} type="url" value={draft.imageUrl} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, imageUrl: event.target.value } }))} placeholder="https://..." />
+                      </label>
+                      <label className={label}>Precio de venta al cliente (MXN)
+                        <input className={field} type="number" min="1" step="0.01" value={draft.salePrice} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, salePrice: event.target.value } }))} />
+                      </label>
+                      <label className="flex items-center gap-2 text-sm font-medium text-[#40444C] md:col-span-2">
+                        <input type="checkbox" checked={draft.published} onChange={event => setStoreListingDrafts(current => ({ ...current, [item.id]: { ...draft, published: event.target.checked } }))} className="h-4 w-4 accent-[#1D1D1F]" />
+                        Publicar esta variante cuando sus datos estén completos
+                      </label>
+                      <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
+                        <span className="text-xs text-[#6E6E73]">{item.published ? 'Actualmente visible en la tienda' : 'Aún no publicada'}</span>
+                        <button type="submit" className={button} disabled={busy}>Guardar ficha comercial</button>
+                      </div>
+                    </form>
+                  </article>
+                );
+              })}
+              {(workspace?.screenInventory || []).length === 0 && (
+                <p className="rounded-xl bg-[#F5F5F7] px-4 py-5 text-sm text-[#6E6E73]">Aún no hay pantallas registradas por proveedores. Cuando un proveedor las cargue, podrás fijar su precio de venta y preparar su publicación.</p>
+              )}
+            </div>
+          </section>
+
           <section className={card}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -503,6 +637,78 @@ export function OperationsPortalView({ session, onSignOut }: {
       )}
 
       {session.role === 'supplier' && (
+        <>
+        <section className={card}>
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold text-[#1D1D1F]">Mi inventario de pantallas</h2>
+            <p className="text-sm text-[#6E6E73]">Registra cada modelo, tecnología, costo de compra y existencias. El costo solo lo ve tu cuenta y el propietario de Tapachula Store.</p>
+          </div>
+          <form onSubmit={createSupplierScreenInventory} className="grid gap-3 md:grid-cols-2">
+            <label className={label}>Modelo compatible
+              <input name="deviceModel" className={field} placeholder="Apple iPhone 15 Pro" minLength={3} required />
+            </label>
+            <label className={label}>Tipo de pantalla
+              <select name="screenType" className={field} required defaultValue="incell">
+                <option value="incell">Incell</option>
+                <option value="oled">OLED</option>
+                <option value="soft_oled">Soft OLED</option>
+                <option value="remanufactured">Remanufacturada</option>
+              </select>
+            </label>
+            <label className={label}>SKU o referencia (opcional)
+              <input name="supplierSku" className={field} />
+            </label>
+            <label className={label}>Tu costo de compra para Tapachula Store (MXN)
+              <input name="supplierCost" type="number" min="0" step="0.01" className={field} required />
+            </label>
+            <label className={label}>Existencias disponibles
+              <input name="quantity" type="number" min="0" step="1" defaultValue="1" className={field} required />
+            </label>
+            <div className="md:col-span-2">
+              <button className={button} type="submit" disabled={busy}>Registrar pantalla</button>
+            </div>
+          </form>
+
+          <div className="mt-5 flex flex-col gap-3">
+            {(workspace?.screenInventory || []).map(item => {
+              const draft = supplierInventoryDrafts[item.id] || {
+                supplierSku: item.supplier_sku || '',
+                supplierCost: String(item.supplier_cost),
+                quantity: String(item.quantity),
+              };
+              const technologyLabel = item.screen_type === 'soft_oled' ? 'Soft OLED'
+                : item.screen_type === 'remanufactured' ? 'Remanufacturada'
+                : item.screen_type === 'incell' ? 'Incell' : 'OLED';
+              return (
+                <article key={item.id} className="rounded-xl border border-[#E5E5EA] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-[#1D1D1F]">{item.device_model} · {technologyLabel}</p>
+                      <p className="mt-1 text-xs text-[#6E6E73]">{item.published ? 'La ficha ya está publicada por Tapachula Store' : 'Pendiente de revisión y publicación por Tapachula Store'}</p>
+                    </div>
+                    <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-xs text-[#55555D]">Costo visible solo para ti y el propietario</span>
+                  </div>
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    <label className={label}>SKU o referencia
+                      <input className={field} value={draft.supplierSku} onChange={event => setSupplierInventoryDrafts(current => ({ ...current, [item.id]: { ...draft, supplierSku: event.target.value } }))} />
+                    </label>
+                    <label className={label}>Tu costo de compra (MXN)
+                      <input className={field} type="number" min="0" step="0.01" value={draft.supplierCost} onChange={event => setSupplierInventoryDrafts(current => ({ ...current, [item.id]: { ...draft, supplierCost: event.target.value } }))} />
+                    </label>
+                    <label className={label}>Existencias
+                      <input className={field} type="number" min="0" step="1" value={draft.quantity} onChange={event => setSupplierInventoryDrafts(current => ({ ...current, [item.id]: { ...draft, quantity: event.target.value } }))} />
+                    </label>
+                  </div>
+                  <div className="mt-3 flex justify-end">
+                    <button type="button" className={secondary} disabled={busy} onClick={() => void saveSupplierScreenInventory(item)}>Actualizar mi inventario</button>
+                  </div>
+                </article>
+              );
+            })}
+            {(workspace?.screenInventory || []).length === 0 && <p className="text-sm text-[#6E6E73]">Aún no has registrado pantallas para Tapachula Store.</p>}
+          </div>
+        </section>
+
         <section className={card}>
           <div className="mb-4"><h2 className="text-lg font-semibold text-[#1D1D1F]">Solicitudes de piezas</h2><p className="text-sm text-[#6E6E73]">Solo ves las solicitudes asignadas a tu cuenta. No se muestran clientes, técnicos ni precios de venta.</p></div>
           <div className="mb-5 grid gap-3 md:grid-cols-2">
@@ -530,6 +736,7 @@ export function OperationsPortalView({ session, onSignOut }: {
             </form>
           </div>
         </section>
+        </>
       )}
 
       {session.role === 'customer' && (
