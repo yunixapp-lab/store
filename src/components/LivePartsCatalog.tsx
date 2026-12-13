@@ -140,12 +140,24 @@ function VariantCard({
   const label = item.variant in SCREEN_LABELS ? SCREEN_LABELS[item.variant]
     : item.variant in BATTERY_LABELS ? BATTERY_LABELS[item.variant] : item.variant;
   return <div className={'rounded-2xl border p-3 transition ' + (selected ? 'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15' : 'border-[#E6E6EA] bg-white')}>
-    <button type="button" onClick={onSelect} aria-pressed={selected} className="flex min-h-11 w-full items-start justify-between gap-3 text-left">
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-[#25252B]">{label}</span>
-        <span className="mt-1 block text-xs leading-5 text-[#777780]">{item.title}</span>
+    <button type="button" onClick={onSelect} aria-pressed={selected} className="flex min-h-11 w-full items-start gap-3 text-left">
+      <span className="flex h-[92px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ECECF0] bg-[#F6F6F8]">
+        {item.imageUrl ? <img src={item.imageUrl} alt={label + ' para ' + model} loading="lazy" decoding="async" className="h-full w-full object-contain" /> :
+          <span className="relative flex h-[68px] w-[38px] items-center justify-center rounded-[10px] border-[3px] border-[#9B9BA3] bg-white shadow-sm">
+            {item.deviceModel && <span className="absolute left-1/2 top-1.5 h-1 w-3 -translate-x-1/2 rounded-full bg-[#BFC0C7]"/>}
+            {item.variant in SWATCHES || Object.keys(SWATCHES).some(color => normalizeColor(color) === normalizeColor(item.variant))
+              ? <span className="h-8 w-5 rounded-md border border-black/10" style={{backgroundColor:colorSwatch(item.variant)}}/>
+              : item.variant.toLowerCase().includes('batter') || item.title.toLowerCase().includes('batería')
+                ? <BatteryFull className="h-7 w-7 text-[#777780]"/>
+                : <Smartphone className="h-7 w-7 text-[#777780]"/>}
+          </span>}
       </span>
-      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#BFC0C7] text-white" style={selected ? { background: '#8A1738', borderColor: '#8A1738' } : undefined}>
+      <span className="min-w-0 flex-1 pt-1">
+        <span className="block text-sm font-semibold text-[#25252B]">{label}</span>
+        <span className="mt-1 block text-xs leading-5 text-[#777780]">{item.description || item.title}</span>
+        <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-[#8A1738]">Seleccionar esta opción <ChevronRight className="h-3 w-3"/></span>
+      </span>
+      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#BFC0C7] text-white" style={selected ? { background: '#8A1738', borderColor: '#8A1738' } : undefined}>
         {selected && <Check className="h-3.5 w-3.5" />}
       </span>
     </button>
@@ -366,7 +378,7 @@ export function LivePartsCatalog({
             {!detailLoading && detailError && <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl bg-white p-5 text-center"><CircleHelp className="h-8 w-8 text-[#92929A]"/><p className="mt-3 text-sm text-[#55555D]">{detailError}</p><button type="button" onClick={()=>setDetailRetry(value=>value+1)} className="mt-4 rounded-full bg-[#25252B] px-5 py-2.5 text-xs font-semibold text-white">Reintentar</button></div>}
             {!detailLoading && !detailError && <>
             {activeTab==='screens' && <div className="space-y-4">
-              <div><h4 className="text-lg font-semibold text-[#25252B]">Pantallas para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Compara tecnologías y selecciona una opción para consultar.</p></div>
+              <div><h4 className="text-lg font-semibold text-[#25252B]">Pantallas para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Mira la referencia visual de cada alternativa, compara sus características y elige la que necesitas.</p></div>
               {modelVariants.screens.map(item=><VariantCard key={item.id} item={item} selected={selection.screens===item.id} onSelect={()=>setSelection(current=>({...current,screens:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
               {!modelVariants.screens.length && <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Las variantes de pantalla para este modelo todavía se están registrando.</p>}
               {selectedScreen && modelVariants.backglasses.length>0 && <div className="rounded-2xl border border-[#E7D5DC] bg-[#FFF9FB] p-4 sm:p-5">
@@ -385,20 +397,26 @@ export function LivePartsCatalog({
             </div>}
 
             {activeTab==='batteries' && <div className="space-y-4">
-              <div><h4 className="text-lg font-semibold text-[#25252B]">Baterías para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Elige el tipo de batería que quieres consultar.</p></div>
+              <div><h4 className="text-lg font-semibold text-[#25252B]">Baterías para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Revisa la imagen y descripción de cada tipo de batería antes de elegir.</p></div>
               {modelVariants.batteries.map(item=><VariantCard key={item.id} item={item} selected={selection.batteries===item.id} onSelect={()=>setSelection(current=>({...current,batteries:item.id}))} phone={whatsappNumber} model={selectedModel.displayName}/>)}
               {!modelVariants.batteries.length && <p className="rounded-xl bg-white p-4 text-sm text-[#777780]">Las variantes de batería para este modelo todavía se están registrando.</p>}
             </div>}
 
             {activeTab==='backglasses' && <div className="space-y-4">
-              <div><h4 className="text-lg font-semibold text-[#25252B]">Tapas traseras para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Selecciona el acabado que buscas.</p></div>
+              <div><h4 className="text-lg font-semibold text-[#25252B]">Tapas traseras para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Compara la imagen y el color de cada tapa trasera para identificar el acabado de tu equipo.</p></div>
               {modelVariants.backglasses.length>0 ? <div className="grid gap-3 sm:grid-cols-2">
                 {modelVariants.backglasses.map(item=><article key={item.id}
                   className={'rounded-2xl border p-3 transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
-                  <button type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))} className="flex min-h-11 w-full items-center gap-3 text-left">
-                    <span className="h-8 w-8 shrink-0 rounded-full border border-black/10 shadow-inner" style={{backgroundColor:colorSwatch(item.variant)}}/>
-                    <span className="min-w-0 flex-1"><strong className="block text-sm text-[#292930]">{item.variant}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{itemStatus(item)}</span></span>
-                    {selection.backglasses===item.id&&<Check className="h-4 w-4 text-[#8A1738]"/>}
+                  <button type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))} className="flex min-h-[112px] w-full items-center gap-3 text-left">
+                    <span className="flex h-[104px] w-[88px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ECECF0] bg-[#F6F6F8]">
+                      {item.imageUrl ? <img src={item.imageUrl} alt={'Tapa trasera color '+item.variant+' para '+selectedModel.displayName} loading="lazy" decoding="async" className="h-full w-full object-contain"/> :
+                        <span className="relative h-[82px] w-[42px] rounded-[11px] border-[3px] border-[#A5A5AD] p-1 shadow-sm" style={{backgroundColor:colorSwatch(item.variant)}}>
+                          <span className="absolute left-1.5 top-1.5 h-5 w-5 rounded-lg border border-black/15 bg-black/10"/>
+                          <span className="absolute bottom-1 left-1/2 h-1 w-3 -translate-x-1/2 rounded-full bg-black/20"/>
+                        </span>}
+                    </span>
+                    <span className="min-w-0 flex-1"><strong className="block text-sm text-[#292930]">{item.variant}</strong><span className="mt-1 block text-[10px] leading-4 text-[#777780]">{item.description || 'Acabado compatible con '+selectedModel.displayName}</span><span className="mt-1 block text-[10px] text-[#777780]">{itemStatus(item)}</span></span>
+                    {selection.backglasses===item.id&&<Check className="h-4 w-4 shrink-0 text-[#8A1738]"/>}
                   </button>
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#ECECF0] pt-2.5"><strong className="text-sm tabular-nums text-[#292930]">{itemPrice(item)}</strong>{phone.length>=10&&<a href={requestHref(phone,selectedModel.displayName,item,'Quiero confirmar color, disponibilidad y costo de instalación.')} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[#8A1738]">Consultar color</a>}</div>
                 </article>)}
