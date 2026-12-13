@@ -1,15 +1,17 @@
 export type AppRoute =
   | 'catalog'
+  | 'repairs'
   | 'detail'
   | 'cart'
   | 'checkout'
   | 'stp-gateway'
-  | 'account';
+  | 'conekta-return'
+  | 'account'
+  | 'legal';
 
-export type AccountRole = 'customer' | 'admin';
+export type AccountRole = 'customer' | 'admin' | 'technician' | 'supplier';
 
 export interface AuthSession {
-  token: string;
   email: string;
   name: string;
   role: AccountRole;
@@ -36,6 +38,19 @@ export interface MonthlyUsersMetric {
   totalUsers: number;
 }
 
+export interface AnalyticsCampaignMetric {
+  source: string;
+  medium: string;
+  campaign: string;
+  visits: number;
+  uniqueVisitors: number;
+}
+
+export interface AnalyticsEventMetric {
+  eventType: string;
+  total: number;
+}
+
 export interface SiteAnalyticsSnapshot {
   totalVisits: number;
   uniqueVisitors: number;
@@ -44,6 +59,8 @@ export interface SiteAnalyticsSnapshot {
   countries: GeoMetricEntry[];
   cities: GeoMetricEntry[];
   routes: RouteMetricEntry[];
+  campaigns?: AnalyticsCampaignMetric[];
+  eventCounts?: AnalyticsEventMetric[];
   lastUpdatedAt: number;
 }
 
@@ -61,7 +78,17 @@ export type Category =
   | 'Batería'
   | 'Flex de carga';
 
-export type PaymentMethod = 'stp' | 'card' | 'cash';
+export type ScreenTechnology = 'incell' | 'oled' | 'soft_oled' | 'remanufactured';
+
+export const SCREEN_TECHNOLOGY_LABELS: Record<ScreenTechnology, string> = {
+  incell: 'Incell',
+  oled: 'OLED',
+  soft_oled: 'Soft OLED',
+  remanufactured: 'Remanufacturada',
+};
+
+export type ConektaBnplProvider = 'azteca_bnpl' | 'aplazo_bnpl' | 'coppel_bnpl' | 'creditea_bnpl';
+export type PaymentMethod = 'stp' | 'card' | 'cash' | 'conekta_bnpl';
 
 export type OrderStatus =
   | 'Pendiente de pago'
@@ -87,6 +114,10 @@ export interface Product {
   brand: Brand;
   series?: AppleSeries;
   category: Category;
+  screenInventoryId?: string;
+  storeScreenProductId?: string;
+  screenTechnology?: ScreenTechnology;
+  deviceModel?: string;
   price: number;
   compareAtPrice?: number;
   discountPercent?: number;
@@ -133,10 +164,38 @@ export interface StoreConfig {
   sellerWhatsappNumber: string;
 }
 
+export interface RepairAssessment {
+  category: Category;
+  outcome: 'preliminary_quote' | 'diagnostic_required';
+  preference: 'budget_daily_use' | 'oled_original_like' | 'not_sure';
+  summary: string;
+  answers: { question: string; answer: string }[];
+  screenTechnology?: ScreenTechnology;
+  screenInventoryId?: string;
+  screenProductId?: string;
+  completedAt: number;
+}
+
+export type CatalogCartPartKind = 'screen' | 'battery' | 'backglass';
+
+export interface CatalogCartPart {
+  catalogProductId: string;
+  kind: CatalogCartPartKind;
+  deviceModel: string;
+  variant: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  unitPrice: number;
+  availableAtSelection: boolean;
+}
+
 export interface CartItem {
   productId: string;
   quantity: number;
   withRepair?: boolean;
+  repairAssessment?: RepairAssessment;
+  catalogPart?: CatalogCartPart;
 }
 
 export interface CardPaymentInput {
@@ -154,6 +213,25 @@ export interface CardPaymentDetails {
   paidAt: number;
 }
 
+export type RepairPickupReturnStatus =
+  | 'requested'
+  | 'scheduled'
+  | 'picked_up'
+  | 'received'
+  | 'repairing'
+  | 'returning'
+  | 'delivered';
+
+export interface RepairPickupReturnDetails {
+  fullName: string;
+  phone: string;
+  address: string;
+  city: string;
+  postalCode: string;
+  feeMxn: number;
+  status: RepairPickupReturnStatus;
+}
+
 export interface ShippingInfo {
   fullName: string;
   phone: string;
@@ -161,11 +239,13 @@ export interface ShippingInfo {
   city: string;
   postalCode: string;
   paymentMethod: PaymentMethod;
+  conektaProvider?: ConektaBnplProvider;
   deliveryMethod: ShippingDeliveryMethod;
   deliveryLabel: string;
   distanceKm?: number;
   shippingCost: number;
   repairTotal: number;
+  repairPickupReturn?: RepairPickupReturnDetails;
   cardDetails?: CardPaymentDetails;
 }
 
@@ -188,6 +268,11 @@ export interface OrderLineItem {
   unitPrice: number;
   withRepair?: boolean;
   repairUnitPrice?: number;
+  repairAssessment?: RepairAssessment;
+  screenInventoryId?: string;
+  screenProductId?: string;
+  screenTechnology?: ScreenTechnology;
+  deviceModel?: string;
 }
 
 export interface OrderRecord {
@@ -201,6 +286,7 @@ export interface OrderRecord {
   deliveryLabel?: string;
   shippingCost?: number;
   repairTotal?: number;
+  repairPickupReturn?: RepairPickupReturnDetails;
   paymentMethod: PaymentMethod;
   items?: OrderLineItem[];
   stpDetails?: StpPaymentDetails;

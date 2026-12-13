@@ -21,10 +21,13 @@ import {
 } from 'lucide-react';
 import {
   CartItem,
+  CatalogCartPart,
   OrderRecord,
   Product,
+  RepairAssessment,
   ShippingDeliveryMethod,
   StoreConfig,
+  SCREEN_TECHNOLOGY_LABELS,
 } from '../types';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
@@ -35,6 +38,7 @@ import {
   calculateUserDeliveryDistance,
 } from '../utils/shipping';
 import { ProductImage } from './ProductImage';
+import { catalogCartPartToProduct } from '../utils/catalogCart';
 import { RecommendationStrip } from './RecommendationStrip';
 
 interface CartViewProps {
@@ -111,9 +115,12 @@ export function CartView({
 
   const resolvedItems = items
     .map((item) => {
-      const product = products.find((p) => p.id === item.productId);
+      const product = products.find((p) => p.id === item.productId) ??
+        (item.catalogPart ? catalogCartPartToProduct(item.catalogPart, item.productId) : null);
       if (!product) return null;
-      const isUnavailable = !product.published || product.stock <= 0;
+      const isUnavailable = item.catalogPart
+        ? !item.catalogPart.availableAtSelection
+        : !product.published || product.stock <= 0;
       const exceedsStock = !isUnavailable && item.quantity > product.stock;
       const repairUnitPrice =
         storeConfig.repairServiceEnabled && item.withRepair
@@ -134,6 +141,8 @@ export function CartView({
         productId: string;
         quantity: number;
         withRepair?: boolean;
+        repairAssessment?: RepairAssessment;
+        catalogPart?: CatalogCartPart;
         product: Product;
         isUnavailable: boolean;
         exceedsStock: boolean;
@@ -314,7 +323,7 @@ export function CartView({
 
       {resolvedItems.length === 0 ? (
         <div className="w-full max-w-lg mx-auto bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-4">
-          <ShoppingBag className="w-10 h-10 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+          <ShoppingBag className="w-10 h-10 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
           <div className="flex flex-col gap-1.5">
             <p className="text-[20px] font-semibold text-[#1D1D1F]">
               Tu bolsa está vacía
@@ -363,6 +372,8 @@ export function CartView({
                   product,
                   quantity,
                   withRepair,
+                  repairAssessment,
+                  catalogPart,
                   repairUnitPrice,
                   isUnavailable,
                   exceedsStock,
@@ -391,30 +402,44 @@ export function CartView({
                       }`}
                     >
                       <div className="flex items-start gap-4">
-                        <button
-                          type="button"
-                          onClick={() => onSelectProduct(product.id)}
-                          aria-label={`Ver ${product.name}`}
-                          className="w-24 h-24 rounded-[12px] bg-[#F5F5F7] p-2 shrink-0 overflow-hidden flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
-                        >
-                          <ProductImage
-                            src={product.gallery[0]?.src ?? ''}
-                            alt={product.name}
-                            fallbackLabel={product.brand}
-                          />
-                        </button>
+                        {catalogPart ? (
+                          <div aria-hidden="true" className="w-24 h-24 rounded-[12px] bg-[#F5F5F7] p-2 shrink-0 overflow-hidden flex items-center justify-center">
+                            <ProductImage
+                              src={product.gallery[0]?.src ?? ''}
+                              alt={product.name}
+                              fallbackLabel={product.brand}
+                            />
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onSelectProduct(product.id)}
+                            aria-label={`Ver ${product.name}`}
+                            className="w-24 h-24 rounded-[12px] bg-[#F5F5F7] p-2 shrink-0 overflow-hidden flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+                          >
+                            <ProductImage
+                              src={product.gallery[0]?.src ?? ''}
+                              alt={product.name}
+                              fallbackLabel={product.brand}
+                            />
+                          </button>
+                        )}
 
                         <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                           <div className="flex items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => onSelectProduct(product.id)}
-                              className="text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-md"
-                            >
-                              <h2 className="text-[17px] leading-snug font-semibold text-[#1D1D1F] hover:text-[#0066CC] transition-colors">
-                                {product.name}
-                              </h2>
-                            </button>
+                            {catalogPart ? (
+                              <h2 className="text-[17px] leading-snug font-semibold text-[#1D1D1F]">{product.name}</h2>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onSelectProduct(product.id)}
+                                className="text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-md"
+                              >
+                                <h2 className="text-[17px] leading-snug font-semibold text-[#1D1D1F] hover:text-[#0066CC] transition-colors">
+                                  {product.name}
+                                </h2>
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -427,9 +452,31 @@ export function CartView({
                           </div>
 
                           <span className="text-[13px] text-[#6E6E73]">
-                            {product.series ? `${product.series} · ` : ''}
+                            {product.deviceModel ? product.deviceModel + ' · ' : product.series ? `${product.series} · ` : ''}
+                            {product.screenTechnology ? SCREEN_TECHNOLOGY_LABELS[product.screenTechnology] + ' · ' : ''}
                             {product.shortNote}
                           </span>
+                          {catalogPart && (
+                            <span className="text-[11px] leading-4 text-[#777780]">
+                              Pieza del catálogo · Existencias y compatibilidad se reconfirman antes de procesar el pedido.
+                            </span>
+                          )}
+                          {withRepair && repairAssessment && (
+                            <div className="mt-1 rounded-[10px] border border-[#E5E0D7] bg-[#FFFCF6] px-3 py-2 text-[12px] leading-5 text-[#514333]">
+                              <p className="font-semibold text-[#3F3020]">
+                                {repairAssessment.outcome === 'preliminary_quote'
+                                  ? 'Encuesta completada · Cotización preliminar'
+                                  : 'Encuesta completada · Revisión previa'}
+                              </p>
+                              <p>{repairAssessment.screenTechnology
+                                ? 'Tipo elegido: ' + SCREEN_TECHNOLOGY_LABELS[repairAssessment.screenTechnology]
+                                : repairAssessment.preference === 'budget_daily_use'
+                                  ? 'Preferencia: opción económica para uso ligero.'
+                                  : repairAssessment.preference === 'not_sure'
+                                    ? 'Preferencia: solicita orientación antes de elegir.'
+                                    : 'Preferencia: pantalla con calidad visual cercana a la original.'}</p>
+                            </div>
+                          )}
 
                           <div className="flex items-center justify-between gap-3 pt-2 flex-wrap">
                             <div className="flex flex-col">
@@ -443,7 +490,9 @@ export function CartView({
                               )}
                             </div>
 
-                            {!isUnavailable && (
+                            {!isUnavailable && (catalogPart ? (
+                              <span className="inline-flex min-h-10 items-center rounded-[10px] bg-[#F5F5F7] px-3 text-[12px] font-semibold text-[#55555D]">1 pieza</span>
+                            ) : (
                               <div className="inline-flex items-center border border-[#D2D2D7] rounded-[12px] bg-white overflow-hidden">
                                 <button
                                   type="button"
@@ -477,7 +526,7 @@ export function CartView({
                                   <Plus className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                                 </button>
                               </div>
-                            )}
+                            ))}
                           </div>
                         </div>
                       </div>
@@ -602,7 +651,7 @@ export function CartView({
 
               {/* Shipping Mode & Tapachula Distance Calculator */}
               <div className="flex flex-col gap-3 border-b border-[#E5E5EA] pb-4">
-                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   Modalidad de envío
                 </span>
 
@@ -913,7 +962,7 @@ export function CartView({
                     className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-[12px] bg-[#0071E3] text-white hover:bg-[#0077ED] active:scale-[0.99] transition-all text-[16px] font-medium tabular-nums cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
                   >
                     <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Finalizar compra</span>
+                    <span>Continuar con mi pedido</span>
                   </button>
                 )}
               </footer>

@@ -102,7 +102,7 @@ export function StpGatewayView({
   if (!stp) {
     return (
       <div className="max-w-lg mx-auto py-10 text-center flex flex-col items-center gap-4 bg-white rounded-[18px] p-8">
-        <AlertCircle className="w-9 h-9 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+        <AlertCircle className="w-9 h-9 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
         <p className="text-[16px] font-semibold text-[#1D1D1F]">
           No hay datos de transferencia STP para esta orden.
         </p>
@@ -114,6 +114,17 @@ export function StpGatewayView({
           Ver mis pedidos
         </button>
       </div>
+    );
+  }
+
+  if (stp.bankName.toLowerCase().includes('simulado') || stp.reference === 'NO OPERATIVA' || stp.beneficiary.includes('PRUEBA')) {
+    return (
+      <section className="mx-auto max-w-xl rounded-[20px] border border-[#E5E5EA] bg-white p-7 text-center flex flex-col items-center gap-4">
+        <AlertCircle className="h-8 w-8 text-[#6E6E73]" strokeWidth={1.75} aria-hidden="true" />
+        <h1 className="text-xl font-semibold text-[#1D1D1F]">Instrucciones de pago no disponibles</h1>
+        <p className="text-sm leading-relaxed text-[#6E6E73]">Esta ficha pertenece al entorno de pruebas. No realices transferencias ni introduzcas datos de tarjeta. El pago solo se reconocerá cuando el administrador confirme el abono real desde su panel.</p>
+        <button type="button" onClick={onGoToAccount} className="min-h-11 rounded-full bg-[#1D1D1F] px-5 text-sm font-medium text-white">Volver a mi cuenta</button>
+      </section>
     );
   }
 
@@ -367,7 +378,7 @@ export function StpGatewayView({
           >
             <div className="flex items-center justify-between gap-4 border-b border-[#E5E5EA] pb-4">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[12px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   Monto exacto a transferir
                 </span>
                 <span className="font-headline text-[30px] md:text-[32px] font-bold text-[#1D1D1F] tabular-nums">
@@ -402,6 +413,9 @@ export function StpGatewayView({
                 </dd>
               </div>
 
+              <div role="note" className="mb-4 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-3.5 py-3 text-[12px] leading-5 text-[#704B17]">
+                Ficha SPEI simulada para desarrollo. No realizar transferencias: no existe una cuenta bancaria STP conectada.
+              </div>
               <div className="py-3.5 flex items-center justify-between gap-4">
                 <dt className="text-[14px] text-[#6E6E73]">Beneficiario</dt>
                 <dd className="text-[15px] font-medium text-[#1D1D1F] text-right">
@@ -409,32 +423,9 @@ export function StpGatewayView({
                 </dd>
               </div>
 
-              <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-[14px] text-[#6E6E73]">
-                    CLABE interbancaria (18 dígitos)
-                  </dt>
-                  <dd className="font-mono text-[17px] font-semibold text-[#1D1D1F] tabular-nums tracking-tight">
-                    {formatClabeGroups(stp.clabe)}
-                  </dd>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('clabe', stp.clabe)}
-                  className="self-start sm:self-center inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] font-medium cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  {copiedField === 'clabe' ? (
-                    <>
-                      <Check className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                      <span>CLABE copiada</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Copiar CLABE</span>
-                    </>
-                  )}
-                </button>
+              <div className="py-4 flex flex-col gap-1">
+                <dt className="text-[14px] text-[#6E6E73]">CLABE interbancaria</dt>
+                <dd className="text-[14px] font-medium text-[#704B17]">No disponible en el entorno de desarrollo.</dd>
               </div>
 
               <div className="py-3.5 flex items-center justify-between gap-4">
@@ -443,26 +434,10 @@ export function StpGatewayView({
                     Referencia numérica
                   </dt>
                   <dd className="font-mono text-[15px] font-semibold text-[#1D1D1F] tabular-nums">
-                    {stp.reference}
+                    No operativa en desarrollo
                   </dd>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopy('ref', stp.reference)}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-[#F5F5F7] hover:bg-[#E8E8ED] text-[#1D1D1F] text-[13px] font-medium cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  {copiedField === 'ref' ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#008009]" strokeWidth={1.75} aria-hidden="true" />
-                      <span className="text-[#15803D]">Copiado</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-                      <span>Copiar</span>
-                    </>
-                  )}
-                </button>
+
               </div>
 
               <div className="py-3.5 flex items-center justify-between gap-4">
@@ -548,7 +523,7 @@ export function StpGatewayView({
                     value={trackingInput}
                     onChange={(e) => setTrackingInput(e.target.value)}
                     placeholder={`Ej. STP20261212${order.id.replace('-', '')}`}
-                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] font-mono text-[14px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] font-mono text-[14px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                   />
                 </label>
 

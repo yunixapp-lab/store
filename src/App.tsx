@@ -8,6 +8,10 @@ import { StorefrontView } from './components/StorefrontView';
 import { CheckoutView } from './components/CheckoutView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
+import { ConektaPaymentReturnView } from './components/ConektaPaymentReturnView';
+import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
+import { RepairServicesView } from './components/RepairServicesView';
+import { OperationsPortalView } from './components/OperationsPortalView';
 import {
   INITIAL_CART,
   INITIAL_ORDERS,
@@ -19,21 +23,29 @@ import {
   AppRoute,
   AuthSession,
   CardPaymentDetails,
+  ConektaBnplProvider,
   CartItem,
+  CatalogCartPart,
   OrderLineItem,
   OrderRecord,
   OrderStatus,
   Product,
+  RepairPickupReturnStatus,
+  RepairAssessment,
   ShippingDeliveryMethod,
   ShippingInfo,
   StoreConfig,
   UserProfile,
 } from './types';
 import {
-  createInitialStpDetails,
   generateStpTrackingKey,
 } from './utils/stp';
+import {
+  getRepairPickupReturnFeeMxn,
+  isTapachulaServiceCity,
+} from './utils/repairPickupReturn';
 import { applyRouteSeo } from './utils/seo';
+import { catalogCartPartToProduct, catalogPartCartKey, isCatalogCartPart } from './utils/catalogCart';
 import {
   findProductBySlugOrId,
   generateUniqueProductSlug,
@@ -103,6 +115,14 @@ function parseLocation(
       initialQuery,
     };
   }
+  if (segment === 'reparaciones') {
+    return {
+      route: 'repairs',
+      productId: fallbackProductId,
+      orderId: fallbackOrderId,
+      initialQuery: '',
+    };
+  }
   if (segment === 'carrito') {
     return {
       route: 'cart',
@@ -116,6 +136,14 @@ function parseLocation(
       route: 'checkout',
       productId: fallbackProductId,
       orderId: fallbackOrderId,
+      initialQuery: '',
+    };
+  }
+  if (segment === 'pago-conekta') {
+    return {
+      route: 'conekta-return',
+      productId: fallbackProductId,
+      orderId: searchParams.get('order') ?? '',
       initialQuery: '',
     };
   }
@@ -137,6 +165,14 @@ function parseLocation(
     return {
       route: matched ? 'detail' : 'catalog',
       productId: matched ? matched.id : fallbackProductId,
+      orderId: fallbackOrderId,
+      initialQuery: '',
+    };
+  }
+  if (getLegalPageFromPath('/' + segment)) {
+    return {
+      route: 'legal',
+      productId: fallbackProductId,
       orderId: fallbackOrderId,
       initialQuery: '',
     };
@@ -168,6 +204,8 @@ function buildPath(
   switch (route) {
     case 'catalog':
       return '/';
+    case 'repairs':
+      return '/reparaciones';
     case 'detail': {
       const target = products.find((p) => p.id === productId);
       if (target) return getProductPath(target);
@@ -179,13 +217,19 @@ function buildPath(
       return '/envio';
     case 'stp-gateway':
       return `/pago-stp/${encodeURIComponent(orderId ?? '')}`;
+    case 'conekta-return':
+      return `/pago-conekta?order=${encodeURIComponent(orderId ?? '')}`;
     case 'account':
       return '/cuenta';
+    case 'legal':
+      return window.location.pathname;
   }
 }
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>(() => {
+    // Demo merchandise is never published or treated as inventory in production.
+    if (import.meta.env.PROD) return [];
     const appleOnly = loadStoredArray(
       STORAGE_KEYS.products,
       INITIAL_PRODUCTS,
@@ -199,31 +243,37 @@ export default function App() {
     }));
   });
   const [cart, setCart] = useState<CartItem[]>(() => {
+    if (import.meta.env.PROD) return [];
     const initialProducts = loadStoredArray(
       STORAGE_KEYS.products,
       INITIAL_PRODUCTS,
       false
     );
     const storedCart = loadStoredArray(STORAGE_KEYS.cart, INITIAL_CART, true);
-    return storedCart.filter(
-      (item) =>
-        typeof item?.productId === 'string' &&
-        typeof item?.quantity === 'number' &&
-        item.quantity > 0 &&
-        initialProducts.some((p) => p.id === item.productId)
-    );
+    return storedCart.filter((item) => {
+      if (typeof item?.productId !== 'string' || typeof item?.quantity !== 'number' || item.quantity < 1) return false;
+      if (isCatalogCartPart(item.catalogPart)) {
+        return item.productId === catalogPartCartKey(item.catalogPart);
+      }
+      return initialProducts.some((product) => product.id === item.productId);
+    });
   });
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    loadStoredArray(STORAGE_KEYS.orders, INITIAL_ORDERS, true)
+    import.meta.env.PROD ? [] : loadStoredArray(STORAGE_KEYS.orders, INITIAL_ORDERS, true)
   );
   const [user, setUser] = useState<UserProfile>(() =>
-    loadStoredObject(STORAGE_KEYS.user, INITIAL_USER)
+    import.meta.env.PROD
+      ? { initials: '', name: '', email: '', phone: '', address: '', city: '', postalCode: '' }
+      : loadStoredObject(STORAGE_KEYS.user, INITIAL_USER)
   );
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(() => {
-    const loaded = loadStoredObject(STORAGE_KEYS.config, INITIAL_STORE_CONFIG);
+    const loaded = import.meta.env.PROD
+      ? INITIAL_STORE_CONFIG
+      : loadStoredObject(STORAGE_KEYS.config, INITIAL_STORE_CONFIG);
     return {
       ...INITIAL_STORE_CONFIG,
       ...loaded,
+      sellerName: 'Tapachula Store',
       distanceTiers:
         Array.isArray(loaded.distanceTiers) && loaded.distanceTiers.length > 0
           ? loaded.distanceTiers
@@ -262,8 +312,9 @@ export default function App() {
   const [deliveryMethod, setDeliveryMethod] =
     useState<ShippingDeliveryMethod>('express_24h');
   const [distanceKm, setDistanceKm] = useState<number>(3);
-  // Bearer session held strictly in React memory (never persisted in localStorage)
+  // The opaque HttpOnly session cookie stays inaccessible to JavaScript.
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const authBootstrapAttempted = useRef(false);
   const isSignedIn = authSession !== null;
 
   const initialLocation = useMemo(
@@ -282,42 +333,91 @@ export default function App() {
     initialLocation.route === 'detail' ? [initialLocation.productId] : []
   );
   const [searchTerm, setSearchTerm] = useState(initialLocation.initialQuery);
-  const visitorIdRef = useRef<string>(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `v-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`
-  );
-
-  // Track real storefront route visits and visitor geography
-  useEffect(() => {
-    if (authSession?.role === 'admin') return;
-
-    const currentPath =
-      typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
-    let timezone = '';
+  const visitorIdRef = useRef<string>((() => {
     try {
-      timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      const existing = window.localStorage.getItem('tapachula_analytics_visitor_v1');
+      if (existing && /^[a-zA-Z0-9_-]{10,80}$/.test(existing)) return existing;
+      const created = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `v-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+      window.localStorage.setItem('tapachula_analytics_visitor_v1', created);
+      return created;
     } catch {
-      timezone = '';
+      return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `v-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
     }
-    const locale =
-      typeof navigator !== 'undefined' ? navigator.language || '' : '';
+  })());
 
-    fetch('/api/analytics/visit', {
+  const trackAnalyticsEvent = useCallback((
+    eventType: string,
+    extra: Record<string, string | number | boolean> = {}
+  ) => {
+    if (typeof window === 'undefined' || (authSession && authSession.role !== 'customer')) return;
+    const params = new URLSearchParams(window.location.search);
+    let timezone = '';
+    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { timezone = ''; }
+    const attributionKeys = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','gclid','wbraid','gbraid','fbclid','ttclid'];
+    const attribution: Record<string, string> = {};
+    try {
+      const stored = JSON.parse(window.localStorage.getItem('tapachula_analytics_attribution_v1') || '{}');
+      if (stored && typeof stored === 'object') {
+        for (const key of attributionKeys) {
+          if (typeof stored[key] === 'string') attribution[key] = stored[key];
+        }
+      }
+      for (const key of attributionKeys) {
+        const value = params.get(key);
+        if (value) attribution[key] = value.slice(0, 200);
+      }
+      window.localStorage.setItem('tapachula_analytics_attribution_v1', JSON.stringify(attribution));
+    } catch { /* Analytics remains available without persistent attribution storage. */ }
+    fetch('/api/analytics/event', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        path: currentPath,
         visitorId: visitorIdRef.current,
+        eventType,
+        path: window.location.pathname || '/',
+        referrer: document.referrer || '',
         timezone,
-        locale,
+        locale: navigator.language || '',
+        ...attribution,
+        ...extra,
       }),
-    }).catch(() => {
-      // Ignore transient analytics network errors
-    });
-  }, [route, selectedProductId, authSession?.role]);
+    }).catch(() => undefined);
+  }, [authSession?.role]);
+
+  // First-party analytics: anonymous visits and funnel actions; no payment is inferred here.
+  useEffect(() => {
+    if (authSession && authSession.role !== 'customer') return;
+    if (route === 'account' || route === 'stp-gateway') return;
+    trackAnalyticsEvent('page_view');
+    if (route === 'detail') trackAnalyticsEvent('product_view', { productId: selectedProductId });
+  }, [route, selectedProductId, authSession?.role, trackAnalyticsEvent]);
+
+  useEffect(() => {
+    if (authSession && authSession.role !== 'customer') return;
+    if (route === 'checkout' && cart.length > 0) trackAnalyticsEvent('begin_checkout');
+  }, [route, cart.length, authSession?.role, trackAnalyticsEvent]);
+
+  useEffect(() => {
+    if (authSession && authSession.role !== 'customer') return;
+    const handleContactClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest('a[href],button');
+      if (!control) return;
+      const href = control.getAttribute('href') || '';
+      const label = (control.textContent || '').toLowerCase();
+      if (label.includes('solicitar esta reparación')) trackAnalyticsEvent('repair_lead');
+      if (/wa\.me|api\.whatsapp\.com/i.test(href)) {
+        trackAnalyticsEvent('contact_whatsapp');
+        if (window.location.pathname.includes('repar')) trackAnalyticsEvent('repair_lead');
+      }
+    };
+    document.addEventListener('click', handleContactClick);
+    return () => document.removeEventListener('click', handleContactClick);
+  }, [authSession?.role, trackAnalyticsEvent]);
 
   // Upgrade legacy hash URLs or hidden /admin path to /cuenta & handle browser back/forward
   useEffect(() => {
@@ -337,7 +437,7 @@ export default function App() {
       if (next.route === 'detail') {
         setSelectedProductId(next.productId);
       }
-      if (next.route === 'stp-gateway') {
+      if (next.route === 'stp-gateway' || next.route === 'conekta-return') {
         setSelectedOrderId(next.orderId);
       }
     };
@@ -345,31 +445,51 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [products, orders, initialLocation]);
 
-  // Verify Bearer token with backend whenever viewing protected account workspace
+  // Rehydrate UI state from the server; JavaScript never reads the session cookie.
   useEffect(() => {
-    if (route !== 'account' || !authSession) return;
+    if (route !== 'account' || authBootstrapAttempted.current) return;
+    authBootstrapAttempted.current = true;
     let cancelled = false;
-
-    fetch('/api/auth/me', {
-      headers: {
-        Authorization: `Bearer ${authSession.token}`,
-      },
-    })
-      .then((res) => {
-        if (!res.ok && !cancelled) {
-          setAuthSession(null);
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data?.role && data?.email) {
+          setAuthSession({
+            email: data.email,
+            name: data.name || data.email,
+            role: data.role,
+            permissions: Array.isArray(data.permissions) ? data.permissions : [],
+          });
         }
       })
-      .catch(() => {
-        // Keep current in-memory session on transient network failure
-      });
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [route]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [route, authSession]);
+  // Public checkout configuration is read-only from Neon; never overwrite server
+  // prices or inventory from localStorage or a demo catalogue.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/storefront/config', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    }).then(async (response) => {
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data?.config && typeof data.config === 'object' ? data.config : null;
+    }).then((config) => {
+      if (!controller.signal.aborted && config) {
+        setStoreConfig((current) => ({ ...current, ...config, sellerName: 'Tapachula Store' }));
+      }
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.products,
@@ -389,6 +509,7 @@ export default function App() {
   }, [cart]);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
     } catch {
@@ -397,6 +518,7 @@ export default function App() {
   }, [orders]);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
     } catch {
@@ -405,6 +527,7 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.config,
@@ -459,11 +582,20 @@ export default function App() {
   const handleAddToCart = (
     productId: string,
     quantity = 1,
-    withRepair = false
+    withRepair = false,
+    repairAssessment?: RepairAssessment,
+    productOverride?: Product
   ): boolean => {
-    const product = products.find((p) => p.id === productId);
+    const product = products.find((p) => p.id === productId) ??
+      (productOverride?.id === productId ? productOverride : undefined);
     if (!product || !product.published || product.stock <= 0 || quantity <= 0) {
       return false;
+    }
+
+    if (!products.some((item) => item.id === productId)) {
+      setProducts((previous) => previous.some((item) => item.id === productId)
+        ? previous
+        : [...previous, product]);
     }
 
     const existing = cart.find((item) => item.productId === productId);
@@ -474,6 +606,7 @@ export default function App() {
     }
 
     const qtyToAdd = Math.min(remaining, quantity);
+    trackAnalyticsEvent('add_to_cart', { productId: product.id, productName: product.name, quantity: qtyToAdd });
     setCart((prev) => {
       const itemExists = prev.find((item) => item.productId === productId);
       if (itemExists) {
@@ -483,6 +616,7 @@ export default function App() {
                 ...item,
                 quantity: Math.min(product.stock, item.quantity + qtyToAdd),
                 withRepair: Boolean(item.withRepair || withRepair),
+                repairAssessment: repairAssessment ?? item.repairAssessment,
               }
             : item
         );
@@ -493,10 +627,29 @@ export default function App() {
           productId,
           quantity: qtyToAdd,
           withRepair: Boolean(withRepair),
+          repairAssessment,
         },
       ];
     });
     return true;
+  };
+
+  const handleAddCatalogPart = (part: CatalogCartPart): boolean => {
+    if (!isCatalogCartPart(part)) return false;
+    const productId = catalogPartCartKey(part);
+    const partProduct = catalogCartPartToProduct(part, productId);
+    trackAnalyticsEvent('add_to_cart', {
+      productId: part.catalogProductId,
+      productName: part.title,
+      productType: part.kind,
+      deviceModel: part.deviceModel,
+      quantity: 1,
+    });
+    setCart((previous) => {
+      if (previous.some((item) => item.productId === productId)) return previous;
+      return [...previous, { productId, quantity: 1, catalogPart: part }];
+    });
+    return partProduct.published;
   };
 
   const handleUpdateCartQty = (productId: string, quantity: number) => {
@@ -514,7 +667,11 @@ export default function App() {
     setCart((prev) =>
       prev.map((item) =>
         item.productId === productId
-          ? { ...item, withRepair: !item.withRepair }
+          ? {
+              ...item,
+              withRepair: !item.withRepair,
+              repairAssessment: item.withRepair ? undefined : item.repairAssessment,
+            }
           : item
       )
     );
@@ -538,178 +695,76 @@ export default function App() {
     );
   }, []);
 
-  const handleConfirmOrder = (
+  const handleConfirmOrder = async (
     shipping: ShippingInfo
-  ): { order: OrderRecord | null; error?: string } => {
-    if (cart.length === 0) {
-      return { order: null, error: 'Tu carrito está vacío.' };
+  ): Promise<{ order: OrderRecord | null; redirectUrl?: string; error?: string }> => {
+    if (cart.length === 0) return { order: null, error: 'Tu carrito está vacío.' };
+    // All first-release orders use manual bank transfer. Prices, stock and supplier
+    // assignment for live catalogue parts are revalidated by the server against Neon.
+    if (shipping.paymentMethod !== 'stp') {
+      return { order: null, error: 'El método de pago seleccionado no está habilitado.' };
     }
-
-    const lineDescriptions: string[] = [];
-    const orderItems: OrderLineItem[] = [];
-    let orderTotal = 0;
-    let computedRepairTotal = 0;
-
-    for (const item of cart) {
-      const product = products.find((p) => p.id === item.productId);
-      if (!product || !product.published) {
-        return {
-          order: null,
-          error:
-            'Uno de los productos ya no está disponible en la tienda. Revisa tu carrito.',
-        };
-      }
-      if (product.stock < item.quantity) {
-        return {
-          order: null,
-          error: `Stock insuficiente para ${product.name} (${product.stock} disponibles).`,
-        };
-      }
-      const repairUnitPrice =
-        storeConfig.repairServiceEnabled && item.withRepair
-          ? storeConfig.repairPricesByCategory[product.category] ?? 0
-          : 0;
-
-      const qtySuffix = item.quantity > 1 ? ` (x${item.quantity})` : '';
-      const repairSuffix = repairUnitPrice > 0 ? ' + instalación' : '';
-      lineDescriptions.push(`${product.name}${qtySuffix}${repairSuffix}`);
-
-      orderItems.push({
-        productId: product.id,
-        name: product.name,
-        quantity: item.quantity,
-        unitPrice: product.price,
-        withRepair: repairUnitPrice > 0,
-        repairUnitPrice,
-      });
-
-      orderTotal += (product.price + repairUnitPrice) * item.quantity;
-      computedRepairTotal += repairUnitPrice * item.quantity;
-    }
-
-    const safeShippingCost = Math.max(0, shipping.shippingCost || 0);
-    orderTotal += safeShippingCost;
-
-    const maxNumericId = orders.reduce((maxId, ord) => {
-      const match = /^AR-(\d+)$/.exec(ord.id);
-      const num = match ? parseInt(match[1], 10) : 4829;
-      return Math.max(maxId, num);
-    }, 4829);
-
-    const nextNumericId = maxNumericId + 1;
-    const orderId = `AR-${nextNumericId}`;
-    const isStp = shipping.paymentMethod === 'stp';
-    const isCard = shipping.paymentMethod === 'card';
-
-    const newOrder: OrderRecord = {
-      id: orderId,
-      summary: lineDescriptions.join(' + '),
-      status: isStp ? 'Pendiente de pago' : 'Preparando envío',
-      dateLabel: isStp
-        ? `Pendiente de transferencia SPEI · ${shipping.deliveryLabel}`
-        : isCard && shipping.cardDetails
-          ? `Pago en línea acreditado · ${shipping.deliveryLabel}`
-          : shipping.deliveryLabel,
-      createdAt: Date.now(),
-      total: Number(orderTotal.toFixed(2)),
-      shippingCity: shipping.city,
-      deliveryLabel: shipping.deliveryLabel,
-      shippingCost: safeShippingCost,
-      repairTotal: Number(computedRepairTotal.toFixed(2)),
-      paymentMethod: shipping.paymentMethod,
-      items: orderItems,
-      stpDetails: isStp
-        ? createInitialStpDetails(orderId, nextNumericId)
-        : undefined,
-      cardDetails: isCard ? shipping.cardDetails : undefined,
-    };
-
-    setOrders((prev) => [newOrder, ...prev]);
-
-    setProducts((prev) =>
-      prev.map((product) => {
-        const purchased = cart.find((c) => c.productId === product.id);
-        if (!purchased) return product;
-        return {
-          ...product,
-          stock: Math.max(0, product.stock - purchased.quantity),
-        };
-      })
-    );
-
-    if (isSignedIn) {
-      setUser((prev) => ({
-        ...prev,
-        name: shipping.fullName,
-        phone: shipping.phone,
-        address: shipping.address,
-        city: shipping.city,
+    const items = cart.map(item => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      withRepair: Boolean(item.withRepair && storeConfig.repairServiceEnabled),
+      ...(item.catalogPart ? {
+        catalogPart: {
+          catalogProductId: item.catalogPart.catalogProductId,
+          kind: item.catalogPart.kind,
+        },
+      } : {}),
+    }));
+    const response = await fetch('/api/store/orders', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items,
+        paymentMethod: 'stp',
+        customerName: shipping.fullName,
+        customerPhone: shipping.phone,
+        customerEmail: authSession?.email ?? '',
+        shippingAddress: shipping.address,
+        shippingCity: shipping.city,
         postalCode: shipping.postalCode,
+        deliveryMethod: shipping.deliveryMethod,
+        distanceKm: shipping.distanceKm,
+        repairPickupReturnSelected: Boolean(shipping.repairPickupReturn),
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.order) {
+      return { order: null, error: payload.error || 'No se pudo guardar el pedido en el servidor. Intenta nuevamente.' };
+    }
+    const newOrder = payload.order as OrderRecord;
+    setOrders(prev => [newOrder, ...prev.filter(order => order.id !== newOrder.id)]);
+    setProducts(prev => prev.map(product => {
+      const purchased = cart.find(item => item.productId === product.id);
+      return purchased ? { ...product, stock: Math.max(0, product.stock - purchased.quantity) } : product;
+    }));
+    if (isSignedIn) {
+      setUser(prev => ({
+        ...prev, name: shipping.fullName, phone: shipping.phone, address: shipping.address,
+        city: shipping.city, postalCode: shipping.postalCode,
       }));
     }
-
     setCart([]);
-    return { order: newOrder };
+    return { order: newOrder, redirectUrl: typeof payload.redirectUrl === 'string' ? payload.redirectUrl : undefined };
   };
 
   const handleVerifyStpPayment = useCallback(
-    (orderId: string, customTrackingKey?: string) => {
-      setOrders((prev) =>
-        prev.map((order) => {
-          if (order.id !== orderId || !order.stpDetails) return order;
-          if (order.stpDetails.paymentStatus !== 'pending') return order;
-
-          const trackingKey =
-            customTrackingKey || generateStpTrackingKey(orderId);
-
-          return {
-            ...order,
-            status: 'Preparando envío',
-            dateLabel: order.deliveryLabel
-              ? `Pago SPEI acreditado · ${order.deliveryLabel}`
-              : 'Pago SPEI acreditado · Envío en 24 horas',
-            stpDetails: {
-              ...order.stpDetails,
-              paymentStatus: 'accredited',
-              trackingKey,
-              accreditedAt: Date.now(),
-            },
-          };
-        })
-      );
+    (_orderId: string, _customTrackingKey?: string) => {
+      // Customer-side transfer claims never accredit a payment.
+      return;
     },
     []
   );
 
   const handlePayPendingOrderWithCard = useCallback(
-    (orderId: string, cardDetails: CardPaymentDetails) => {
-      setOrders((prev) =>
-        prev.map((order) => {
-          if (order.id !== orderId) return order;
-          if (
-            order.status !== 'Pendiente de pago' ||
-            order.stpDetails?.paymentStatus !== 'pending'
-          ) {
-            return order;
-          }
-
-          return {
-            ...order,
-            paymentMethod: 'card',
-            status: 'Preparando envío',
-            dateLabel: order.deliveryLabel
-              ? `Pago en línea acreditado · ${order.deliveryLabel}`
-              : 'Pago en línea acreditado · Envío en 24 horas',
-            cardDetails,
-            stpDetails: order.stpDetails
-              ? {
-                  ...order.stpDetails,
-                  paymentStatus: 'cancelled',
-                }
-              : undefined,
-          };
-        })
-      );
+    (_orderId: string, _cardDetails: CardPaymentDetails) => {
+      // Card payments remain disabled until a real gateway webhook is configured.
+      return;
     },
     []
   );
@@ -863,6 +918,25 @@ export default function App() {
     );
   };
 
+  const handleUpdateRepairPickupStatus = (
+    orderId: string,
+    status: RepairPickupReturnStatus
+  ) => {
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId && order.repairPickupReturn
+          ? {
+              ...order,
+              repairPickupReturn: {
+                ...order.repairPickupReturn,
+                status,
+              },
+            }
+          : order
+      )
+    );
+  };
+
   const handleResetDemoData = () => {
     setProducts(INITIAL_PRODUCTS);
     setCart(INITIAL_CART);
@@ -873,6 +947,14 @@ export default function App() {
     setDistanceKm(3);
     setSelectedProductId(INITIAL_PRODUCTS[0].id);
     setSearchTerm('');
+  };
+
+  const handleSignOut = () => {
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+    }).catch(() => undefined).finally(() => setAuthSession(null));
   };
 
   const handleAuthenticated = (nextSession: AuthSession) => {
@@ -903,6 +985,7 @@ export default function App() {
   };
 
   const handleQuickSearchFromAccount = (term: string) => {
+    if (term.trim()) trackAnalyticsEvent('search');
     setSearchTerm(term);
     navigate('catalog');
   };
@@ -910,6 +993,18 @@ export default function App() {
   const cartSummary = useMemo(() => {
     return cart.reduce(
       (acc, item) => {
+        if (isCatalogCartPart(item.catalogPart)) {
+          const part = item.catalogPart;
+          const product = catalogCartPartToProduct(part, item.productId);
+          const repairUnitPrice =
+            storeConfig.repairServiceEnabled && item.withRepair
+              ? storeConfig.repairPricesByCategory[product.category] ?? 0
+              : 0;
+          return {
+            count: acc.count + item.quantity,
+            total: acc.total + (part.unitPrice + repairUnitPrice) * item.quantity,
+          };
+        }
         const product = products.find((p) => p.id === item.productId);
         if (!product || !product.published || product.stock <= 0) return acc;
         const effectiveQty = Math.min(item.quantity, product.stock);
@@ -957,7 +1052,9 @@ export default function App() {
         ? 'Envío y pago'
         : route === 'stp-gateway'
           ? 'Pago SPEI (STP)'
-          : undefined;
+          : route === 'conekta-return'
+            ? 'Estado del pago'
+            : undefined;
 
   const headerSubtitle =
     route === 'cart'
@@ -970,7 +1067,9 @@ export default function App() {
           ? activeStpOrder
             ? `Orden #${activeStpOrder.id} · Transferencia SPEI`
             : 'Transferencia SPEI'
-          : undefined;
+          : route === 'conekta-return'
+            ? selectedOrderId ? `Orden #${selectedOrderId}` : 'Confirmación de financiamiento'
+            : undefined;
 
   const routeKey =
     route === 'detail'
@@ -985,19 +1084,20 @@ export default function App() {
         route={route}
         onNavigate={(r) => navigate(r)}
         cartCount={cartSummary.count}
+        storePhone={storeConfig.sellerPhone}
         headerTitle={headerTitle}
         headerSubtitle={headerSubtitle}
         backRoute={
           route === 'checkout'
             ? 'cart'
-            : route === 'stp-gateway'
+            : route === 'stp-gateway' || route === 'conekta-return'
               ? 'account'
               : 'catalog'
         }
         backLabel={
           route === 'checkout'
             ? 'Volver a tu bolsa'
-            : route === 'stp-gateway'
+            : route === 'stp-gateway' || route === 'conekta-return'
               ? 'Ver mis pedidos'
               : 'Volver al catálogo'
         }
@@ -1010,6 +1110,17 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
           >
+            {route === 'legal' && <LegalPageView storeConfig={storeConfig} />}
+
+            {route === 'repairs' && (
+              <RepairServicesView
+                products={products}
+                storeConfig={storeConfig}
+                onAddToCart={handleAddToCart}
+                onGoToCart={() => navigate('cart')}
+              />
+            )}
+
             {route === 'catalog' && (
               <StorefrontView
                 products={products}
@@ -1021,6 +1132,8 @@ export default function App() {
                 onSearchChange={setSearchTerm}
                 onSelectProduct={handleSelectProduct}
                 onAddToCart={handleAddToCart}
+                onAddCatalogPart={handleAddCatalogPart}
+                onGoToCart={() => navigate('cart')}
               />
             )}
 
@@ -1064,7 +1177,7 @@ export default function App() {
             {route === 'checkout' && (
               <CheckoutView
                 user={user}
-                isSignedIn={isSignedIn}
+                isSignedIn={authSession?.role === 'customer'}
                 items={cart}
                 products={products}
                 orders={orders}
@@ -1081,6 +1194,14 @@ export default function App() {
                 onOpenStpGateway={handleOpenStpGateway}
                 onGoToCatalog={() => navigate('catalog')}
                 onGoToAccount={() => navigate('account')}
+              />
+            )}
+
+            {route === 'conekta-return' && (
+              <ConektaPaymentReturnView
+                orderNumber={selectedOrderId}
+                onGoToAccount={() => navigate('account')}
+                onGoToCatalog={() => navigate('catalog')}
               />
             )}
 
@@ -1104,7 +1225,7 @@ export default function App() {
                 orders={orders}
                 storeConfig={storeConfig}
                 onAuthenticated={handleAuthenticated}
-                onSignOut={() => setAuthSession(null)}
+                onSignOut={handleSignOut}
                 onUpdateAddress={handleUpdateAddress}
                 onQuickSearch={handleQuickSearchFromAccount}
                 onOpenStpGateway={handleOpenStpGateway}
@@ -1112,33 +1233,43 @@ export default function App() {
             )}
 
             {route === 'account' && authSession?.role === 'admin' && (
-              <AdminView
-                session={authSession}
-                products={products}
-                orders={orders}
-                cartItems={cart}
-                storeConfig={storeConfig}
-                onUpdateStoreConfig={setStoreConfig}
-                onPublishProduct={handlePublishProduct}
-                onTogglePublish={handleTogglePublish}
-                onUpdateProduct={handleUpdateProduct}
-                onDeleteProduct={handleDeleteProduct}
-                onUpdateOrderStatus={handleUpdateOrderStatus}
-                onVerifyStpPayment={(orderId) => handleVerifyStpPayment(orderId)}
-                onViewProduct={handleSelectProduct}
-                onResetDemoData={handleResetDemoData}
-                onSignOut={() => setAuthSession(null)}
-              />
+              <>
+                <AdminView
+                  session={authSession}
+                  products={products}
+                  orders={orders}
+                  cartItems={cart}
+                  storeConfig={storeConfig}
+                  onUpdateStoreConfig={setStoreConfig}
+                  onPublishProduct={handlePublishProduct}
+                  onTogglePublish={handleTogglePublish}
+                  onUpdateProduct={handleUpdateProduct}
+                  onDeleteProduct={handleDeleteProduct}
+                  onUpdateOrderStatus={handleUpdateOrderStatus}
+                  onUpdateRepairPickupStatus={handleUpdateRepairPickupStatus}
+                  onVerifyStpPayment={(orderId) => handleVerifyStpPayment(orderId)}
+                  onViewProduct={handleSelectProduct}
+                  onResetDemoData={handleResetDemoData}
+                  onSignOut={handleSignOut}
+                />
+                <div className="mt-10 border-t border-[#E5E5EA] pt-8">
+                  <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
+                </div>
+              </>
             )}
 
-            {route === 'account' && authSession?.role !== 'admin' && (
+            {route === 'account' && (authSession?.role === 'technician' || authSession?.role === 'supplier') && (
+              <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
+            )}
+
+            {route === 'account' && (authSession?.role === 'customer' || !authSession) && (
               <AccountView
                 session={authSession}
                 user={user}
                 orders={orders}
                 storeConfig={storeConfig}
                 onAuthenticated={handleAuthenticated}
-                onSignOut={() => setAuthSession(null)}
+                onSignOut={handleSignOut}
                 onUpdateAddress={handleUpdateAddress}
                 onQuickSearch={handleQuickSearchFromAccount}
                 onOpenStpGateway={handleOpenStpGateway}

@@ -35,7 +35,7 @@ export function OnlineCardForm({
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73]">
           <Lock className="w-3.5 h-3.5 text-[#008009]" strokeWidth={1.75} aria-hidden="true" />
-          <span>Pago en línea cifrado</span>
+          <span>Formulario de tarjeta en modo de prueba</span>
         </span>
         <button
           type="button"

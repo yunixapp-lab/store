@@ -48,10 +48,10 @@ export function createInitialStpDetails(
 ): StpPaymentDetails {
   const expiresAt = Date.now() + 30 * 60 * 1000;
   return {
-    clabe: generateStpClabe(orderNumericId),
-    beneficiary: 'ReparaCel México S.A. de C.V.',
-    bankName: 'STP (Sistema de Transferencias y Pagos)',
-    reference: generateStpReference(orderNumericId),
+    clabe: '',
+    beneficiary: 'BENEFICIARIO DE PRUEBA — NO TRANSFERIR',
+    bankName: 'STP simulado — entorno de desarrollo',
+    reference: 'NO OPERATIVA',
     concept: `Pago ${orderId}`,
     paymentStatus: 'pending',
     expiresAt,

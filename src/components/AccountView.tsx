@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Landmark,
   Loader2,
   Lock,
@@ -16,10 +14,13 @@ import {
   Truck,
   UserCheck,
   UserPlus,
-  Wrench,
 } from 'lucide-react';
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
+import { CustomerRepairOrders } from './CustomerRepairOrders';
+import { AccountHistoryPanel } from './AccountHistoryPanel';
+import { SupportCenter } from './SupportCenter';
+import { CustomerStoreOrders } from './CustomerStoreOrders';
 
 interface AccountViewProps {
   session: AuthSession | null;
@@ -44,11 +45,12 @@ export function AccountView({
   onQuickSearch,
   onOpenStpGateway,
 }: AccountViewProps) {
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'admin-claim'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'staff-login' | 'register' | 'admin-claim'>('login');
   const [emailInput, setEmailInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [bootstrapTokenInput, setBootstrapTokenInput] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -57,7 +59,6 @@ export function AccountView({
   const [addressDraft, setAddressDraft] = useState(user.address);
   const [cityDraft, setCityDraft] = useState(user.city);
   const [postalDraft, setPostalDraft] = useState(user.postalCode);
-  const [showWarrantyGuide, setShowWarrantyGuide] = useState(false);
 
   useEffect(() => {
     setAddressDraft(user.address);
@@ -99,13 +100,12 @@ export function AccountView({
         return;
       }
 
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo iniciar sesión.');
         return;
       }
 
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || cleanEmail,
         role: data.role,
@@ -139,13 +139,12 @@ export function AccountView({
         error?: string;
       };
 
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo crear la cuenta.');
         return;
       }
 
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || nameInput.trim(),
         role: data.role,
@@ -164,8 +163,12 @@ export function AccountView({
     if (isSubmitting) return;
     setAuthError(null);
 
-    if (passwordInput.length < 8) {
-      setAuthError('La contraseña debe tener al menos 8 caracteres.');
+    if (passwordInput.length < 12) {
+      setAuthError('La contraseña debe tener al menos 12 caracteres.');
+      return;
+    }
+    if (bootstrapTokenInput.trim().length < 20) {
+      setAuthError('Ingresa el código privado de activación entregado al propietario.');
       return;
     }
     if (passwordInput !== confirmPasswordInput) {
@@ -181,19 +184,19 @@ export function AccountView({
         body: JSON.stringify({
           email: emailInput.trim().toLowerCase(),
           password: passwordInput,
+          bootstrapToken: bootstrapTokenInput.trim(),
         }),
       });
       const data = (await response.json()) as Partial<AuthSession> & {
         error?: string;
       };
 
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo activar la cuenta.');
         return;
       }
 
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || 'Administrador ReparaCel',
         role: data.role,
@@ -201,6 +204,7 @@ export function AccountView({
       });
       setPasswordInput('');
       setConfirmPasswordInput('');
+      setBootstrapTokenInput('');
       setAuthMode('login');
     } catch {
       setAuthError('Error de conexión al configurar la cuenta.');
@@ -225,12 +229,11 @@ export function AccountView({
       const data = (await response.json()) as Partial<AuthSession> & {
         error?: string;
       };
-      if (!response.ok || !data.token || !data.role || !data.email) {
+      if (!response.ok || !data.role || !data.email) {
         setAuthError(data.error || 'No se pudo iniciar la sesión de cliente.');
         return;
       }
       onAuthenticated({
-        token: data.token,
         email: data.email,
         name: data.name || user.name,
         role: 'customer',
@@ -269,25 +272,36 @@ export function AccountView({
             </div>
             <h1 className="font-headline text-[24px] font-bold text-[#1D1D1F] tracking-[-0.022em]">
               {authMode === 'register'
-                ? 'Crear cuenta'
+                ? 'Crear cuenta de cliente'
                 : authMode === 'admin-claim'
-                  ? 'Activar contraseña inicial'
-                  : 'Inicia sesión en tu cuenta'}
+                  ? 'Activar acceso del propietario'
+                  : authMode === 'staff-login'
+                    ? 'Acceso de equipo'
+                    : 'Inicia sesión en tu cuenta'}
             </h1>
             <p className="text-[14px] text-[#6E6E73] text-pretty">
               {authMode === 'register'
-                ? 'Regístrate para guardar tus direcciones y seguir tus pedidos Apple.'
+                ? 'Regístrate para guardar tus direcciones y seguir tus pedidos.'
                 : authMode === 'admin-claim'
-                  ? 'Define una contraseña privada por primera vez para proteger el acceso de esta cuenta.'
-                  : 'Accede con tu correo y contraseña. Cada cuenta abre su espacio según sus permisos.'}
+                  ? 'Usa el correo de propietario y el código privado de configuración para activar tu panel.'
+                  : authMode === 'staff-login'
+                    ? 'Propietario, técnicos y proveedores: entra con el correo y contraseña que te asignaron. El sistema abrirá tu panel automáticamente.'
+                    : 'Accede con tu correo y contraseña para consultar tus pedidos y reparaciones.'}
             </p>
           </div>
+
+          {authMode === 'register' && (
+            <p className="rounded-xl bg-[#F5F5F7] px-3.5 py-3 text-[12px] leading-5 text-[#55555D]">
+              Usaremos tus datos para administrar tu cuenta, atender pedidos y coordinar entregas. Consulta el{' '}
+              <a href="/aviso-de-privacidad" className="font-semibold text-[#155E9A] underline underline-offset-2">aviso de privacidad integral</a>.
+            </p>
+          )}
 
           {authMode !== 'admin-claim' && (
             <div
               role="tablist"
               aria-label="Modo de acceso"
-              className="grid grid-cols-2 gap-1 p-1 bg-[#F5F5F7] rounded-full"
+              className="grid grid-cols-3 gap-1 p-1 bg-[#F5F5F7] rounded-full"
             >
               <button
                 type="button"
@@ -308,6 +322,23 @@ export function AccountView({
               <button
                 type="button"
                 role="tab"
+                aria-selected={authMode === 'staff-login'}
+                onClick={() => {
+                  setAuthMode('staff-login');
+                  setAuthError(null);
+                  setPasswordInput('');
+                }}
+                className={`min-h-[44px] px-3 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                  authMode === 'staff-login'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                Acceso de equipo
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={authMode === 'register'}
                 onClick={() => {
                   setAuthMode('register');
@@ -324,7 +355,7 @@ export function AccountView({
             </div>
           )}
 
-          {authMode === 'login' && (
+          {(authMode === 'login' || authMode === 'staff-login') && (
             <form onSubmit={handleLoginSubmit} noValidate className="flex flex-col gap-4">
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
@@ -337,7 +368,7 @@ export function AccountView({
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="nombre@correo.mx"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -352,7 +383,7 @@ export function AccountView({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Tu contraseña"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -379,7 +410,7 @@ export function AccountView({
                 ) : (
                   <>
                     <LogIn className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Continuar</span>
+                    <span>{authMode === 'staff-login' ? 'Acceder al panel de equipo' : 'Continuar'}</span>
                   </>
                 )}
               </button>
@@ -399,7 +430,7 @@ export function AccountView({
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
                   placeholder="Tu nombre y apellido"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -414,22 +445,23 @@ export function AccountView({
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="tu@correo.mx"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
-                  Contraseña (mínimo 6 caracteres)
+                  Contraseña (mínimo 8 caracteres)
                 </span>
                 <input
                   type="password"
                   required
+                  minLength={8}
                   autoComplete="new-password"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Elige una contraseña"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -465,22 +497,49 @@ export function AccountView({
 
           {authMode === 'admin-claim' && (
             <form onSubmit={handleAdminClaimSubmit} noValidate className="flex flex-col gap-4">
-              <div className="px-3.5 py-2.5 rounded-[12px] bg-[#F5F5F7] text-[13px] text-[#1D1D1F] font-medium">
-                Cuenta: <span className="font-mono">{emailInput.trim().toLowerCase()}</span>
-              </div>
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-[#6E6E73]">
+                  Correo electrónico del propietario
+                </span>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="tu-correo@dominio.com"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                />
+              </label>
 
               <label className="flex flex-col gap-1.5">
                 <span className="text-[13px] font-medium text-[#6E6E73]">
-                  Nueva contraseña (mínimo 8 caracteres)
+                  Código privado de activación del propietario
                 </span>
                 <input
                   type="password"
                   required
+                  autoComplete="off"
+                  value={bootstrapTokenInput}
+                  onChange={(e) => setBootstrapTokenInput(e.target.value)}
+                  placeholder="Pega el código privado"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-medium text-[#6E6E73]">
+                  Nueva contraseña (mínimo 12 caracteres)
+                </span>
+                <input
+                  type="password"
+                  required
+                  minLength={12}
                   autoComplete="new-password"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="Contraseña segura"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -495,7 +554,7 @@ export function AccountView({
                   value={confirmPasswordInput}
                   onChange={(e) => setConfirmPasswordInput(e.target.value)}
                   placeholder="Repite la contraseña"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
                 />
               </label>
 
@@ -543,7 +602,22 @@ export function AccountView({
             </form>
           )}
 
-          {authMode === 'login' && (
+          {(authMode === 'login' || authMode === 'staff-login') && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('admin-claim');
+                setAuthError(null);
+                setPasswordInput('');
+                setConfirmPasswordInput('');
+              }}
+              className="w-full min-h-[44px] rounded-[12px] border border-[#D2D2D7] px-4 py-2 text-[13px] font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors"
+            >
+              Configurar acceso inicial del propietario
+            </button>
+          )}
+
+          {authMode === 'login' && !import.meta.env.PROD && (
             <div className="pt-4 border-t border-[#E5E5EA] flex flex-col gap-2">
               <button
                 type="button"
@@ -590,7 +664,7 @@ export function AccountView({
           onChange={(e) => setSearchQuery(e.target.value)}
           aria-label="Buscar repuesto Apple iPhone"
           placeholder="Buscar pantalla, batería o tapa iPhone (ej. iPhone 15 Pro)..."
-          className="w-full bg-transparent border-0 p-0 text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
+          className="w-full bg-transparent border-0 p-0 text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none"
         />
         {searchQuery.trim() && (
           <button
@@ -627,14 +701,14 @@ export function AccountView({
                   <p className="text-[14px] text-[#6E6E73] break-words">
                     {displayEmail}
                   </p>
-                  <p className="text-[13px] font-medium text-[#86868B] tabular-nums">
+                  <p className="text-[13px] font-medium text-[#66666D] tabular-nums">
                     {user.phone}
                   </p>
                 </div>
               </div>
 
               <div className="pt-3 border-t border-[#E5E5EA] flex flex-col gap-2">
-                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
+                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
                   Permisos de tu cuenta
                 </span>
                 <ul className="flex flex-col gap-1.5">
@@ -732,60 +806,7 @@ export function AccountView({
                 )}
               </div>
 
-              <div className="w-full bg-white rounded-[18px] p-5 flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowWarrantyGuide((v) => !v)}
-                  aria-expanded={showWarrantyGuide}
-                  className="w-full min-h-[44px] flex items-start justify-between gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
-                >
-                  <div className="flex items-start gap-3">
-                    <Wrench
-                      className="w-5 h-5 text-[#0071E3] shrink-0 mt-0.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="text-[15px] font-semibold text-[#1D1D1F]">
-                        Garantía y soporte técnico
-                      </span>
-                      <span className="text-[14px] text-[#6E6E73]">
-                        Guía para probar pantallas antes de instalar
-                      </span>
-                    </div>
-                  </div>
-                  {showWarrantyGuide ? (
-                    <ChevronUp
-                      className="w-5 h-5 text-[#6E6E73] shrink-0 mt-0.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <ChevronDown
-                      className="w-5 h-5 text-[#6E6E73] shrink-0 mt-0.5"
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
 
-                {showWarrantyGuide && (
-                  <div className="pt-3 border-t border-[#E5E5EA] text-[14px] leading-relaxed text-[#6E6E73] flex flex-col gap-2">
-                    <p>
-                      1. Desconecta la batería antes de acoplar el flex de la
-                      pantalla nueva.
-                    </p>
-                    <p>
-                      2. Verifica imagen, brillo y respuesta táctil sin retirar
-                      las micas protectoras ni aplicar adhesivo.
-                    </p>
-                    <p className="font-medium text-[#B45309] bg-[#FFFBEB] px-3 py-2 rounded-[10px]">
-                      {storeConfig.installedScreenWarrantyNotice}
-                    </p>
-                    <p>{storeConfig.warrantyGeneralText}</p>
-                  </div>
-                )}
-              </div>
             </div>
           </section>
 
@@ -817,7 +838,7 @@ export function AccountView({
 
           {orders.length === 0 ? (
             <div className="w-full bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-2">
-              <Package className="w-8 h-8 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+              <Package className="w-8 h-8 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
               <p className="text-[16px] font-semibold text-[#1D1D1F]">
                 Aún no tienes pedidos
               </p>
@@ -931,6 +952,10 @@ export function AccountView({
           )}
         </section>
       </div>
+      {session?.role === 'customer' && <SupportCenter session={session} orders={orders} defaultPhone={user.phone} />}
+      {session?.role === 'customer' && <CustomerStoreOrders session={session} storeConfig={storeConfig} />}
+      <CustomerRepairOrders session={session} />
+      {session?.role === 'customer' && <AccountHistoryPanel session={session} />}
     </div>
   );
 }

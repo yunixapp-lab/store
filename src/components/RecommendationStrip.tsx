@@ -97,14 +97,14 @@ export function RecommendationStrip({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.25, 0.1, 0.25, 1] }}
-                className="bg-white rounded-[18px] p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.06)]"
+                className="bg-transparent rounded-[18px] p-5 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5"
               >
                 <div className="flex items-start gap-4">
                   <a
                     href={productHref}
                     onClick={handleLinkClick}
                     aria-label={`Ver ${product.name}`}
-                    className="w-20 h-20 rounded-[12px] bg-[#F5F5F7] p-2 shrink-0 overflow-hidden flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
+                    className="w-20 h-20 rounded-[12px] bg-transparent p-1 shrink-0 overflow-hidden flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]"
                   >
                     <ProductImage
                       src={product.gallery[0]?.src ?? ''}

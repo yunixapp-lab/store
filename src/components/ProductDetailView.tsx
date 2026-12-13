@@ -18,6 +18,7 @@ import { formatMxn } from '../utils/currency';
 import { getProductPricing } from '../utils/pricing';
 import { getSmartRecommendations } from '../utils/recommendations';
 import { getProductSlug } from '../utils/slug';
+import { getIPhoneModelImageUrl } from '../utils/iphoneImage';
 import { ProductImage } from './ProductImage';
 import { RecommendationStrip } from './RecommendationStrip';
 
@@ -87,7 +88,16 @@ export function ProductDetailView({
     }
   }, [maxQty, quantity]);
 
-  const currentAsset = product.gallery[selectedImageIdx] ?? product.gallery[0];
+  const uniqueGallery = useMemo(() => {
+    const seenSources = new Set<string>();
+    return product.gallery.filter((image) => {
+      const source = getIPhoneModelImageUrl(image.alt, product.name) ?? image.src;
+      if (seenSources.has(source)) return false;
+      seenSources.add(source);
+      return true;
+    });
+  }, [product.gallery, product.name]);
+  const currentAsset = uniqueGallery[selectedImageIdx] ?? uniqueGallery[0];
   const repairUnitPrice = storeConfig.repairServiceEnabled
     ? storeConfig.repairPricesByCategory[product.category] ?? 0
     : 0;
@@ -157,11 +167,11 @@ export function ProductDetailView({
               <span>Tienda</span>
             </a>
           </li>
-          <li aria-hidden="true" className="text-[#86868B]">
+          <li aria-hidden="true" className="text-[#66666D]">
             <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </li>
           <li>{product.series ?? 'Apple'}</li>
-          <li aria-hidden="true" className="text-[#86868B]">
+          <li aria-hidden="true" className="text-[#66666D]">
             <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </li>
           <li
@@ -172,7 +182,7 @@ export function ProductDetailView({
           </li>
         </ol>
 
-        <span className="hidden sm:inline-flex font-mono text-[12px] text-[#86868B]">
+        <span className="hidden sm:inline-flex font-mono text-[12px] text-[#66666D]">
           /repuesto/{getProductSlug(product)}
         </span>
       </nav>
@@ -184,7 +194,7 @@ export function ProductDetailView({
           aria-label="Galería del repuesto"
           className="lg:col-span-6 flex flex-col gap-4 lg:sticky lg:top-20"
         >
-          <div className="w-full aspect-square bg-white rounded-[24px] overflow-hidden flex items-center justify-center p-6 md:p-10 shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
+          <div className="w-full aspect-square bg-transparent rounded-[24px] overflow-hidden flex items-center justify-center p-2 md:p-4">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`${currentAsset?.src ?? ''}-${selectedImageIdx}`}
@@ -203,13 +213,13 @@ export function ProductDetailView({
             </AnimatePresence>
           </div>
 
-          {product.gallery.length > 1 && (
+          {uniqueGallery.length > 1 && (
             <div
               className="grid grid-cols-4 gap-3"
               role="group"
               aria-label="Miniaturas de la galería"
             >
-              {product.gallery.map((img, index) => {
+              {uniqueGallery.map((img, index) => {
                 const selected = index === selectedImageIdx;
                 return (
                   <button
@@ -218,7 +228,7 @@ export function ProductDetailView({
                     aria-pressed={selected}
                     aria-label={img.alt}
                     onClick={() => setSelectedImageIdx(index)}
-                    className={`aspect-square rounded-[14px] bg-white p-2 overflow-hidden cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${
+                    className={`aspect-square rounded-[14px] bg-transparent p-2 overflow-hidden cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${
                       selected
                         ? 'border-2 border-[#0071E3]'
                         : 'border border-[#D2D2D7] hover:border-[#86868B]'
@@ -241,8 +251,8 @@ export function ProductDetailView({
           <section aria-label="Información de precio y compra">
             <article className="w-full bg-white rounded-[24px] p-6 md:p-8 flex flex-col gap-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
               <div className="flex flex-col gap-2">
-                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B]">
-                  {product.series ? `APPLE · ${product.series}` : 'APPLE'} ·{' '}
+                <span className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#66666D]">
+                  {product.series ? `COMPATIBLE CON IPHONE · ${product.series}` : 'COMPATIBLE CON IPHONE'} ·{' '}
                   {product.category}
                 </span>
                 <h1 className="font-headline text-[28px] md:text-[32px] leading-[1.15] font-bold text-[#1D1D1F] tracking-[-0.022em] text-balance">
@@ -257,7 +267,7 @@ export function ProductDetailView({
                     const pricing = getProductPricing(product, storeConfig);
                     return pricing.hasDiscount ? (
                       <div className="flex flex-col">
-                        <span className="text-[14px] text-[#86868B] line-through tabular-nums">
+                        <span className="text-[14px] text-[#66666D] line-through tabular-nums">
                           de {formatMxn(pricing.originalPrice)}
                         </span>
                         <div className="flex items-center gap-3">
@@ -486,7 +496,7 @@ export function ProductDetailView({
                 </li>
                 <li className="flex items-center gap-3 text-[14px] text-[#1D1D1F]">
                   <Wrench className="w-[18px] h-[18px] text-[#6E6E73] shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Calidad verificada en banco de pruebas Apple</span>
+                  <span>Si contratas instalación, Tapachula Store realiza pruebas funcionales antes de entregar el equipo.</span>
                 </li>
               </ul>
             </article>

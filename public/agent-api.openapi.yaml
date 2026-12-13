@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: Tapachula Store Agent Discovery API
+  version: 1.0.0
+  description: Public read-only catalog and merchant capability discovery. Supplier identities, costs, internal margins, customer data and exact stock quantities are never returned.
+servers:
+  - url: https://reparacelstore.vercel.app
+paths:
+  /api/agents/v1/manifest:
+    get:
+      operationId: getMerchantAgentManifest
+      summary: Discover merchant capabilities and checkout limitations
+      responses:
+        '200':
+          description: Merchant discovery profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: { type: string }
+                  website: { type: string, format: uri }
+                  locale: { type: string, example: es-MX }
+                  currency: { type: string, example: MXN }
+                  discovery: { type: object }
+                  capabilities: { type: array, items: { type: string } }
+                  protocols: { type: object }
+                  checkout: { type: object }
+  /api/agents/v1/catalog:
+    get:
+      operationId: listPublicMerchantProducts
+      summary: List published products with public sale prices and current availability
+      description: Only published products with a configured positive public sale price are included. Availability is a boolean and exact quantities are private. Re-query before checkout.
+      responses:
+        '200':
+          description: Public merchant catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [merchant, currency, locale, count, items]
+                properties:
+                  merchant: { type: object }
+                  currency: { type: string, example: MXN }
+                  locale: { type: string, example: es-MX }
+                  count: { type: integer }
+                  updatedAt: { type: string, format: date-time }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, category, price, currency, available, availability, url]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        category: { type: string }
+                        model: { type: string }
+                        variant: { type: string }
+                        description: { type: string }
+                        price: { type: number, minimum: 0 }
+                        currency: { type: string, example: MXN }
+                        available: { type: boolean }
+                        availability: { type: string }
+                        image: { type: [string, 'null'], format: uri }
+                        url: { type: string, format: uri }

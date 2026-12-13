@@ -44,8 +44,10 @@ import {
   OrderRecord,
   OrderStatus,
   Product,
+  RepairPickupReturnStatus,
   SiteAnalyticsSnapshot,
   StoreConfig,
+  SCREEN_TECHNOLOGY_LABELS,
 } from '../types';
 import { formatMxn } from '../utils/currency';
 import { buildSitemapXml } from '../utils/seo';
@@ -54,6 +56,7 @@ import {
 } from '../utils/shipping';
 import { generateUniqueProductSlug, getProductSlug } from '../utils/slug';
 import { ProductImage } from './ProductImage';
+import { StoreOrderReviewPanel } from './StoreOrderReviewPanel';
 
 interface AdminViewProps {
   session: AuthSession;
@@ -70,6 +73,7 @@ interface AdminViewProps {
   ) => void;
   onDeleteProduct: (productId: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onUpdateRepairPickupStatus: (orderId: string, status: RepairPickupReturnStatus) => void;
   onVerifyStpPayment: (orderId: string) => void;
   onViewProduct: (productId: string) => void;
   onResetDemoData: () => void;
@@ -197,6 +201,7 @@ export function AdminView({
   onUpdateProduct,
   onDeleteProduct,
   onUpdateOrderStatus,
+  onUpdateRepairPickupStatus,
   onVerifyStpPayment,
   onViewProduct,
   onResetDemoData,
@@ -265,9 +270,7 @@ export function AdminView({
     setAnalyticsError(null);
     try {
       const response = await fetch('/api/admin/analytics', {
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-        },
+        credentials: 'same-origin',
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => null)) as {
@@ -288,7 +291,7 @@ export function AdminView({
     } finally {
       setAnalyticsLoading(false);
     }
-  }, [session.token]);
+  }, []);
 
   useEffect(() => {
     void fetchAnalytics();
@@ -882,6 +885,7 @@ export function AdminView({
 
   return (
     <div className="flex flex-col gap-8 pb-10">
+      <StoreOrderReviewPanel session={session} />
       {/* Verified Admin Role & Permissions Header */}
       <section
         aria-label="Sesión y permisos de administrador"
@@ -1388,7 +1392,7 @@ export function AdminView({
                       aria-hidden="true"
                     />
                     <h3 className="font-headline text-[18px] font-semibold text-[#1D1D1F]">
-                      Visitas por país y ciudad
+                      Cobertura geográfica
                     </h3>
                   </div>
                   <span className="text-[13px] font-medium text-[#6E6E73] tabular-nums">
@@ -1403,7 +1407,7 @@ export function AdminView({
                   </span>
                   {!analytics || analytics.countries.length === 0 ? (
                     <p className="text-[14px] text-[#6E6E73]">
-                      Aún no se registran visitas de tienda en esta sesión del servidor.
+                      La ubicación por país y ciudad no está activada. No recopilamos GPS ni ubicación precisa.
                     </p>
                   ) : (
                     <div className="flex flex-col gap-3">
@@ -1457,7 +1461,7 @@ export function AdminView({
                   </div>
                   {!analytics || analytics.cities.length === 0 ? (
                     <p className="text-[14px] text-[#6E6E73]">
-                      Sin visitas registradas por ciudad todavía.
+                      No se recopilan ciudades en esta fase.
                     </p>
                   ) : (
                     <div className="flex flex-col gap-3">
@@ -1561,6 +1565,63 @@ export function AdminView({
                     })}
                   </ul>
                 )}
+              </article>
+
+              <article className="bg-white rounded-[18px] p-6 flex flex-col gap-4">
+                <header className="border-b border-[#E5E5EA] pb-4">
+                  <h3 className="font-headline text-[18px] font-semibold text-[#1D1D1F]">
+                    Origen de visitas y campañas
+                  </h3>
+                  <p className="text-[13px] text-[#6E6E73] mt-1">
+                    Atribución por UTM y clics publicitarios. No representa ventas ni ingresos confirmados.
+                  </p>
+                </header>
+                {!analytics?.campaigns?.length ? (
+                  <p className="text-[14px] text-[#6E6E73]">
+                    Las fuentes y campañas aparecerán cuando lleguen visitas con parámetros UTM o referencias identificables.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {analytics.campaigns.map((campaign, index) => (
+                      <li key={`${campaign.source}-${campaign.medium}-${campaign.campaign}-${index}`} className="flex flex-col gap-1 border-b border-[#F5F5F7] pb-3 last:border-0 last:pb-0">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-semibold text-[#1D1D1F] break-words">{campaign.source}</p>
+                            <p className="text-[12px] text-[#6E6E73] break-words">{campaign.medium} · {campaign.campaign}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">{campaign.visits}</p>
+                            <p className="text-[11px] text-[#6E6E73] tabular-nums">{campaign.uniqueVisitors} únicos</p>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="border-t border-[#E5E5EA] pt-4">
+                  <p className="text-[11px] uppercase tracking-[0.04em] font-semibold text-[#86868B] mb-3">Actividad del embudo</p>
+                  {!analytics?.eventCounts?.length ? (
+                    <p className="text-[13px] text-[#6E6E73]">Todavía no hay eventos registrados.</p>
+                  ) : (
+                    <ul className="grid grid-cols-2 gap-3">
+                      {analytics.eventCounts.filter((item) => item.eventType !== 'page_view').map((item) => (
+                        <li key={item.eventType} className="rounded-xl bg-[#F5F5F7] p-3">
+                          <p className="text-[11px] text-[#6E6E73]">
+                            {({
+                              product_view: 'Vistas de producto',
+                              search: 'Búsquedas',
+                              add_to_cart: 'Añadidos al carrito',
+                              begin_checkout: 'Inicios de checkout',
+                              contact_whatsapp: 'Contactos WhatsApp',
+                              repair_lead: 'Clics de solicitud de reparación',
+                            } as Record<string,string>)[item.eventType] || item.eventType}
+                          </p>
+                          <p className="text-[20px] font-semibold tabular-nums text-[#1D1D1F]">{item.total}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </article>
             </div>
           </div>
@@ -2378,11 +2439,60 @@ export function AdminView({
                     <p className="text-[15px] font-medium text-[#1D1D1F]">
                       {order.summary}
                     </p>
+                    {order.items?.some((item) => item.repairAssessment) && (
+                      <div className="rounded-[12px] border border-[#DCE3EA] bg-[#F7F9FB] px-3 py-2.5 text-[12px] leading-5 text-[#46515E]">
+                        <p className="font-semibold text-[#17212B]">Respuestas de la encuesta de reparación</p>
+                        {(order.items ?? []).filter((item) => item.repairAssessment).map((item) => (
+                          <div key={item.productId} className="mt-2 border-t border-[#E0E5EA] pt-2">
+                            <p className="font-semibold text-[#263747]">{item.name}</p>
+                            <p>{item.repairAssessment?.outcome === 'preliminary_quote'
+                              ? 'Resultado: cotización preliminar posible.'
+                              : 'Resultado: requiere revisión previa.'}</p>
+                            <p>{item.repairAssessment?.screenTechnology
+                              ? 'Tipo elegido: ' + SCREEN_TECHNOLOGY_LABELS[item.repairAssessment.screenTechnology]
+                              : item.repairAssessment?.preference === 'budget_daily_use'
+                                ? 'Preferencia: opción económica para uso ligero.'
+                                : item.repairAssessment?.preference === 'not_sure'
+                                  ? 'Preferencia: solicita orientación antes de elegir.'
+                                  : 'Preferencia: pantalla con calidad visual cercana a la original.'}</p>
+                            {item.repairAssessment?.answers.map((answer, answerIndex) => (
+                              <p key={answerIndex}><span className="font-medium">{answer.question}</span> {answer.answer}</p>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {order.deliveryLabel && (
                       <span className="text-[12px] font-medium text-[#0071E3]">
                         {order.deliveryLabel}
                       </span>
+                    )}
+                    {order.repairPickupReturn && (
+                      <div className="rounded-[12px] border border-[#E5D7C1] bg-[#FFFCF6] px-3 py-2.5 text-[12px] leading-5 text-[#514333]">
+                        <p className="font-semibold text-[#3F3020]">Recolección y devolución a domicilio</p>
+                        <p>{order.repairPickupReturn.fullName} · {order.repairPickupReturn.phone}</p>
+                        <p>{order.repairPickupReturn.address}, {order.repairPickupReturn.city} · C.P. {order.repairPickupReturn.postalCode}</p>
+                        <p className="mt-1 font-semibold">
+                          {order.repairPickupReturn.feeMxn === 0 ? 'Bono de cortesía aplicado · $0' : `Cargo logístico: ${formatMxn(order.repairPickupReturn.feeMxn)}`}
+                        </p>
+                        <label className="mt-2 flex flex-col gap-1 text-[11px] font-semibold text-[#6B5943]">
+                          ESTADO DE RECOLECCIÓN Y DEVOLUCIÓN
+                          <select
+                            value={order.repairPickupReturn.status}
+                            onChange={(event) => onUpdateRepairPickupStatus(order.id, event.target.value as RepairPickupReturnStatus)}
+                            className="min-h-10 rounded-lg border border-[#D8C9B3] bg-white px-3 text-[12px] font-medium text-[#3F3020] outline-none focus:border-[#8A673A]"
+                          >
+                            <option value="requested">Solicitud recibida</option>
+                            <option value="scheduled">Recolección programada</option>
+                            <option value="picked_up">Equipo recogido</option>
+                            <option value="received">Equipo recibido en tienda</option>
+                            <option value="repairing">En reparación</option>
+                            <option value="returning">En camino de regreso</option>
+                            <option value="delivered">Entregado al cliente</option>
+                          </select>
+                        </label>
+                      </div>
                     )}
 
                     {order.paymentMethod === 'stp' && order.stpDetails && (
@@ -2415,18 +2525,6 @@ export function AdminView({
                   </div>
 
                   <div className="flex flex-col gap-2 pt-3 border-t border-[#E5E5EA]">
-                    {isPendingStp &&
-                      order.stpDetails?.paymentStatus === 'pending' && (
-                        <button
-                          type="button"
-                          onClick={() => onVerifyStpPayment(order.id)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-[12px] bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] font-medium cursor-pointer"
-                        >
-                          <BadgeCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Acreditar pago STP</span>
-                        </button>
-                      )}
-
                     <label className="flex-1 flex items-center justify-between gap-2">
                       <span className="text-[13px] font-medium text-[#6E6E73]">
                         Estado:

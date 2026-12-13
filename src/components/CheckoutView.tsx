@@ -7,8 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Compass,
-  CreditCard,
-  Landmark,
   Loader2,
   Lock,
   MapPin,
@@ -18,7 +16,6 @@ import {
   Truck,
 } from 'lucide-react';
 import {
-  CardPaymentInput,
   CartItem,
   OrderRecord,
   Product,
@@ -27,7 +24,11 @@ import {
   StoreConfig,
   UserProfile,
 } from '../types';
-import { buildCardPaymentDetails, validateCardInput } from '../utils/card';
+import {
+  getRepairPickupReturnFeeMxn,
+  isTapachulaServiceCity,
+  REPAIR_PICKUP_RETURN_FREE_THRESHOLD_MXN,
+} from '../utils/repairPickupReturn';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
 import {
@@ -36,8 +37,8 @@ import {
   calculateExpress24hCost,
   calculateUserDeliveryDistance,
 } from '../utils/shipping';
-import { OnlineCardForm } from './OnlineCardForm';
 import { RecommendationStrip } from './RecommendationStrip';
+import { catalogCartPartToProduct } from '../utils/catalogCart';
 
 interface CheckoutViewProps {
   user: UserProfile;
@@ -58,10 +59,11 @@ interface CheckoutViewProps {
     withRepair?: boolean
   ) => boolean;
   onSelectProduct: (productId: string) => void;
-  onConfirmOrder: (shipping: ShippingInfo) => {
+  onConfirmOrder: (shipping: ShippingInfo) => Promise<{
     order: OrderRecord | null;
+    redirectUrl?: string;
     error?: string;
-  };
+  }>;
   onOpenStpGateway: (orderId: string) => void;
   onGoToCatalog: () => void;
   onGoToAccount: () => void;
@@ -83,7 +85,6 @@ export function CheckoutView({
   onAddToCart,
   onSelectProduct,
   onConfirmOrder,
-  onOpenStpGateway,
   onGoToCatalog,
   onGoToAccount,
 }: CheckoutViewProps) {
@@ -94,13 +95,8 @@ export function CheckoutView({
   const [postalCode, setPostalCode] = useState(
     isSignedIn ? user.postalCode : '30700'
   );
-  const [paymentMethod, setPaymentMethod] = useState<'stp' | 'card'>('stp');
-  const [cardInput, setCardInput] = useState<CardPaymentInput>({
-    cardNumber: '',
-    cardholderName: isSignedIn ? user.name : '',
-    expiry: '',
-    cvv: '',
-  });
+  const [repairPickupReturnSelected, setRepairPickupReturnSelected] = useState(false);
+
   const [isLocating, setIsLocating] = useState(false);
   const [geoFeedback, setGeoFeedback] = useState<{
     type: 'success' | 'error';
@@ -154,16 +150,13 @@ export function CheckoutView({
       setAddress((prev) => prev || user.address);
       setCity((prev) => prev || user.city);
       setPostalCode((prev) => prev || user.postalCode);
-      setCardInput((prev) => ({
-        ...prev,
-        cardholderName: prev.cardholderName || user.name,
-      }));
     }
   }, [isSignedIn, user]);
 
   const resolvedLines = items
     .map((item) => {
-      const product = products.find((p) => p.id === item.productId);
+      const product = products.find((p) => p.id === item.productId) ??
+        (item.catalogPart ? catalogCartPartToProduct(item.catalogPart, item.productId) : null);
       if (!product || !product.published || product.stock < item.quantity) {
         return null;
       }
@@ -199,6 +192,21 @@ export function CheckoutView({
     0
   );
   const merchandiseSubtotal = partsSubtotal + repairTotal;
+  const hasRepairService = resolvedLines.some((line) => line.withRepair);
+  const hasStandardMerchandise = resolvedLines.some((line) => !line.withRepair);
+  const isTapachulaCity = isTapachulaServiceCity(city);
+  const selectedRepairPickupReturn =
+    hasRepairService && repairPickupReturnSelected && isTapachulaCity;
+  const repairPickupReturnFee = selectedRepairPickupReturn
+    ? getRepairPickupReturnFeeMxn(merchandiseSubtotal)
+    : 0;
+
+  useEffect(() => {
+    if ((!hasRepairService || !isTapachulaCity) && repairPickupReturnSelected) {
+      setRepairPickupReturnSelected(false);
+    }
+  }, [hasRepairService, isTapachulaCity, repairPickupReturnSelected]);
+
   const hasScreenItem = resolvedLines.some(
     (l) => l.product.category === 'Pantalla OLED'
   );
@@ -219,20 +227,28 @@ export function CheckoutView({
   );
 
   const requiresSellerContact =
+    hasStandardMerchandise &&
     activeDeliveryMethod === 'tapachula_1h' &&
     distanceQuote.requiresSellerContact;
 
-  const shippingCost =
+  const calculatedShippingCost =
     activeDeliveryMethod === 'express_24h'
       ? express24hQuote.costMxn
       : distanceQuote.priceMxn ?? 0;
+  const shippingCost = hasStandardMerchandise ? calculatedShippingCost : 0;
+  const total = merchandiseSubtotal + shippingCost + repairPickupReturnFee;
 
-  const total = merchandiseSubtotal + shippingCost;
-
-  const deliveryLabel =
-    activeDeliveryMethod === 'tapachula_1h'
-      ? `${storeConfig.tapachula1hLabel} (${distanceKm} km)`
-      : storeConfig.express24hLabel;
+  const standardDeliveryLabel = activeDeliveryMethod === 'tapachula_1h'
+    ? `${storeConfig.tapachula1hLabel} (${distanceKm} km)`
+    : storeConfig.express24hLabel;
+  const deliveryLabel = [
+    hasStandardMerchandise ? standardDeliveryLabel : '',
+    hasRepairService
+      ? selectedRepairPickupReturn
+        ? 'Recolección y devolución a domicilio en Tapachula'
+        : 'Reparación · entrega personal del equipo'
+      : '',
+  ].filter(Boolean).join(' · ');
 
   const sellerContactMessage = useMemo(() => {
     const itemsText = resolvedLines
@@ -248,6 +264,44 @@ export function CheckoutView({
     () => buildSellerContactHref(storeConfig, sellerContactMessage),
     [storeConfig, sellerContactMessage]
   );
+
+  const paymentContactMessage = useMemo(() => {
+    const itemsText = resolvedLines.map(line => `${line.quantity}x ${line.product.name}${line.withRepair ? ' (+ instalación)' : ''}`).join(', ');
+    return `Hola ${storeConfig.sellerName}, quiero confirmar disponibilidad real y coordinar mi pedido antes de pagar. Artículos: ${itemsText}. ¿Me pueden confirmar el total y las opciones para continuar?`;
+  }, [resolvedLines, storeConfig.sellerName]);
+  const paymentContactHref = useMemo(
+    () => buildSellerContactHref(storeConfig, paymentContactMessage),
+    [storeConfig, paymentContactMessage]
+  );
+  const catalogQuoteMessage = useMemo(() => {
+    const lines = resolvedLines.map((line) => {
+      const cartEntry = items.find((item) => item.productId === line.product.id);
+      const part = cartEntry?.catalogPart;
+      const variantNote = part
+        ? part.deviceModel + ' · ' + part.variant
+        : line.product.deviceModel || line.product.series || '';
+      const installationNote = line.withRepair && line.repairUnitPrice > 0
+        ? ' + instalación ' + formatMxn(line.repairUnitPrice * line.quantity)
+        : '';
+      return line.quantity + ' × ' + line.product.name +
+        (variantNote ? ' (' + variantNote + ')' : '') +
+        ' — ' + formatMxn(line.product.price * line.quantity) + installationNote;
+    });
+    return [
+      'Hola ' + storeConfig.sellerName + '. Quiero continuar con esta selección de Tapachula Store:',
+      ...lines,
+      'Subtotal de piezas: ' + formatMxn(partsSubtotal),
+      ...(repairTotal > 0 ? ['Instalación estimada: ' + formatMxn(repairTotal)] : []),
+      'Estimado antes de entrega: ' + formatMxn(merchandiseSubtotal),
+      'Confirmen existencia real, compatibilidad, proveedor asignado, instalación y costo de entrega. Entiendo que esta solicitud no es un pedido confirmado ni un pago.',
+    ].join('\\n');
+  }, [resolvedLines, items, storeConfig.sellerName, partsSubtotal, repairTotal, merchandiseSubtotal]);
+  const catalogQuoteHref = useMemo(
+    () => buildSellerContactHref(storeConfig, catalogQuoteMessage),
+    [storeConfig, catalogQuoteMessage]
+  );
+  const hasWhatsappContact = storeConfig.sellerWhatsappNumber.replace(/\D/g, '').length >= 10;
+  const requiresCheckoutAdvisor = requiresSellerContact;
 
   const checkoutUpsell = useMemo(
     () =>
@@ -268,94 +322,61 @@ export function CheckoutView({
     ]
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isAuthorizingCard || requiresSellerContact) return;
     setFormError(null);
-
+    if (!isSignedIn) {
+      setFormError('Inicia sesión o crea tu cuenta antes de confirmar el pedido. Así podremos asociar tus compras a tu historial privado.');
+      return;
+    }
+    if (repairPickupReturnSelected && (!hasRepairService || !isTapachulaCity)) {
+      setFormError('La recolección y devolución está disponible únicamente para reparaciones dentro de la ciudad de Tapachula.');
+      return;
+    }
     const trimmedName = fullName.trim();
     const trimmedPhone = phone.trim();
     const trimmedAddress = address.trim();
     const trimmedCity = city.trim();
     const trimmedPostal = postalCode.trim();
-
-    if (
-      !trimmedName ||
-      !trimmedPhone ||
-      !trimmedAddress ||
-      !trimmedCity ||
-      !trimmedPostal
-    ) {
-      setFormError(
-        'Completa todos los campos de envío sin dejar espacios vacíos.'
-      );
+    if (!trimmedName || !trimmedPhone || !trimmedAddress || !trimmedCity || !trimmedPostal) {
+      setFormError('Completa todos los campos de envío sin dejar espacios vacíos.');
       return;
     }
-
-    if (trimmedPhone.replace(/\D/g, '').length < 7) {
+    if (trimmedPhone.replace(/\\D/g, '').length < 7) {
       setFormError('Ingresa un teléfono de contacto válido (mínimo 7 dígitos).');
       return;
     }
-
     const baseShipping: Omit<ShippingInfo, 'paymentMethod' | 'cardDetails'> = {
-      fullName: trimmedName,
-      phone: trimmedPhone,
-      address: trimmedAddress,
-      city: trimmedCity,
-      postalCode: trimmedPostal,
-      deliveryMethod: activeDeliveryMethod,
-      deliveryLabel,
+      fullName: trimmedName, phone: trimmedPhone, address: trimmedAddress, city: trimmedCity,
+      postalCode: trimmedPostal, deliveryMethod: activeDeliveryMethod, deliveryLabel,
       distanceKm: activeDeliveryMethod === 'tapachula_1h' ? distanceKm : undefined,
-      shippingCost,
-      repairTotal,
+      shippingCost, repairTotal,
+      repairPickupReturn: selectedRepairPickupReturn ? {
+        fullName: trimmedName, phone: trimmedPhone, address: trimmedAddress, city: trimmedCity,
+        postalCode: trimmedPostal, feeMxn: repairPickupReturnFee, status: 'requested',
+      } : undefined,
     };
-
-    if (paymentMethod === 'card') {
-      const cardError = validateCardInput(cardInput);
-      if (cardError) {
-        setFormError(cardError);
+    setIsAuthorizingCard(true);
+    try {
+      const result = await onConfirmOrder({
+        ...baseShipping,
+        paymentMethod: 'stp',
+      });
+      if (result.error || !result.order) {
+        setFormError(result.error || 'No se pudo guardar tu pedido. Intenta nuevamente.');
         return;
       }
-
-      setIsAuthorizingCard(true);
-      if (authTimerRef.current !== null) {
-        window.clearTimeout(authTimerRef.current);
+      if (result.redirectUrl) {
+        window.location.assign(result.redirectUrl);
+        return;
       }
-      authTimerRef.current = window.setTimeout(() => {
-        const cardDetails = buildCardPaymentDetails(cardInput);
-        const result = onConfirmOrder({
-          ...baseShipping,
-          paymentMethod: 'card',
-          cardDetails,
-        });
-        setIsAuthorizingCard(false);
-
-        if (result.error || !result.order) {
-          setFormError(
-            result.error ||
-              'No se pudo autorizar el pago con tarjeta. Intenta de nuevo.'
-          );
-          return;
-        }
-        setConfirmedOrder(result.order);
-      }, 750);
-      return;
+      setConfirmedOrder(result.order);
+    } catch {
+      setFormError('No se pudo conectar con el servidor. Tu pedido no se registró; intenta nuevamente.');
+    } finally {
+      setIsAuthorizingCard(false);
     }
-
-    const result = onConfirmOrder({
-      ...baseShipping,
-      paymentMethod: 'stp',
-    });
-
-    if (result.error || !result.order) {
-      setFormError(
-        result.error ||
-          'No se pudo generar tu ficha SPEI. Revisa tu bolsa e intenta de nuevo.'
-      );
-      return;
-    }
-
-    onOpenStpGateway(result.order.id);
   };
 
   if (confirmedOrder) {
@@ -365,36 +386,31 @@ export function CheckoutView({
         className="max-w-lg mx-auto flex flex-col gap-6 py-8"
       >
         <div className="w-full rounded-[24px] p-8 bg-white flex flex-col items-center text-center gap-4 shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
-          <div className="w-14 h-14 rounded-full bg-[#F0FDF4] flex items-center justify-center">
-            <BadgeCheck className="w-8 h-8 text-[#008009]" strokeWidth={1.75} aria-hidden="true" />
+          <div className="w-14 h-14 rounded-full bg-[#F5F5F7] flex items-center justify-center">
+            <Clock className="w-8 h-8 text-[#55555D]" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#15803D]">
-            3. Confirmación completada
+            Pedido registrado · transferencia pendiente
           </span>
           <h1 className="font-headline text-[26px] font-bold text-[#1D1D1F] tracking-[-0.022em]">
-            Pago aprobado y pedido confirmado
+            Tu pedido está registrado
           </h1>
           <p className="text-[16px] leading-relaxed text-[#6E6E73] text-pretty">
-            Tu orden{' '}
-            <span className="font-mono text-[14px] font-semibold text-[#1D1D1F]">
-              #{confirmedOrder.id}
-            </span>{' '}
-            por{' '}
-            <strong className="font-semibold text-[#1D1D1F] tabular-nums">
-              {formatMxn(confirmedOrder.total)}
-            </strong>{' '}
-            fue cobrada en línea. Modalidad:{' '}
-            {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
+            Tu pedido{' '}
+            <span className="font-mono text-[14px] font-semibold text-[#1D1D1F]">#{confirmedOrder.id}</span>{' '}
+            por <strong className="font-semibold text-[#1D1D1F] tabular-nums">{formatMxn(confirmedOrder.total)}</strong>{' '}
+            quedó guardado con pago pendiente. No realices la transferencia hasta recibir las instrucciones bancarias oficiales de Tapachula Store. La compra se confirmará cuando el administrador verifique el abono. Modalidad: {confirmedOrder.deliveryLabel ?? storeConfig.express24hLabel}.
           </p>
-          {confirmedOrder.cardDetails && (
-            <p className="text-[13px] font-mono font-medium bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px]">
-              {confirmedOrder.cardDetails.brand} ••••{' '}
-              {confirmedOrder.cardDetails.last4} ·{' '}
-              {confirmedOrder.cardDetails.authorizationCode}
-            </p>
-          )}
         </div>
 
+        <a
+          href={buildSellerContactHref(storeConfig, 'Hola Tapachula Store. Ya registré el pedido ' + confirmedOrder.id + ' por ' + formatMxn(confirmedOrder.total) + '. Por favor envíenme las instrucciones oficiales de transferencia y la referencia de pago.')}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-[#1D1D1F] px-6 py-3 text-[14px] font-medium text-white hover:bg-black"
+        >
+          <MessageCircle className="h-4 w-4" aria-hidden="true"/> Solicitar instrucciones de transferencia
+        </a>
         <div className="flex flex-col sm:flex-row gap-3">
           <button
             type="button"
@@ -421,7 +437,7 @@ export function CheckoutView({
         aria-label="Bolsa no lista para pago"
         className="max-w-lg mx-auto bg-white rounded-[18px] p-10 text-center flex flex-col items-center gap-4 my-4"
       >
-        <ShoppingBag className="w-10 h-10 text-[#86868B]" strokeWidth={1.5} aria-hidden="true" />
+        <ShoppingBag className="w-10 h-10 text-[#66666D]" strokeWidth={1.5} aria-hidden="true" />
         <div className="flex flex-col gap-1">
           <h1 className="font-headline text-[20px] font-semibold text-[#1D1D1F]">
             {items.length === 0
@@ -430,7 +446,7 @@ export function CheckoutView({
           </h1>
           <p className="text-[15px] text-[#6E6E73]">
             {items.length === 0
-              ? 'Agrega repuestos Apple desde la tienda antes de confirmar tu envío.'
+              ? 'Agrega repuestos iPhone desde la tienda antes de continuar.'
               : 'Revisa tu bolsa para ajustar cantidades o quitar productos pausados.'}
           </p>
         </div>
@@ -474,7 +490,7 @@ export function CheckoutView({
               Finalizar compra
             </h1>
             <p className="text-[14px] text-[#6E6E73]">
-              Elige envío 24 h o entrega en 1 hora en Tapachula y paga en MXN con SPEI STP o tarjeta
+              Revisa tu pedido, confirma la modalidad de entrega y consulta las opciones de pago habilitadas.
             </p>
           </div>
         </div>
@@ -502,7 +518,7 @@ export function CheckoutView({
           <li aria-hidden="true" className="text-[#D2D2D7]">
             /
           </li>
-          <li className="inline-flex items-center gap-2 text-[#86868B]">
+          <li className="inline-flex items-center gap-2 text-[#66666D]">
             <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#E8E8ED] text-[#6E6E73] text-[12px] font-semibold tabular-nums">
               3
             </span>
@@ -511,6 +527,26 @@ export function CheckoutView({
         </ol>
       </div>
 
+      {!isSignedIn && (
+        <div className="rounded-xl border border-[#E5E5EA] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-sm text-[#424248]">Inicia sesión o crea tu cuenta para que esta compra quede vinculada a tu historial.</p>
+          <button type="button" onClick={onGoToAccount} className="min-h-10 rounded-lg bg-[#1D1D1F] px-4 text-sm font-medium text-white">Iniciar sesión</button>
+        </div>
+      )}
+      {requiresCheckoutAdvisor && (
+        <section aria-label="Continuar con tu pedido" className="flex flex-col gap-3 rounded-2xl border border-[#E8D7DE] bg-white p-5 shadow-[0_5px_22px_rgba(35,20,27,.04)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#8A1738]">TU BOLSA ESTÁ LISTA</p>
+            <h2 className="mt-1 text-base font-semibold text-[#25252B]">Confirma los detalles antes de pagar</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#68656B]">
+              'Esta dirección necesita una cotización de entrega. Puedes cambiar a envío en 24 horas o solicitar al equipo que confirme la tarifa antes de registrar el pedido.'
+            </p>
+          </div>
+          <a href={sellerContactHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-xs font-semibold text-white hover:bg-[#72132E]">
+            <MessageCircle className="h-4 w-4" aria-hidden="true"/> Cotizar entrega por WhatsApp
+          </a>
+        </section>
+      )}
       <form
         onSubmit={handleSubmit}
         noValidate
@@ -526,7 +562,8 @@ export function CheckoutView({
               1. Datos de envío y entrega
             </h2>
 
-            {/* Delivery Method Choice */}
+            {/* Product shipping is separate from local repair logistics. */}
+            {hasStandardMerchandise && (
             <div className="flex flex-col gap-2.5">
               <span className="text-[13px] font-medium text-[#6E6E73]">
                 Tiempo y tarifa de entrega
@@ -762,6 +799,56 @@ export function CheckoutView({
                 </div>
               )}
             </div>
+            )}
+
+            {hasRepairService && (
+              <div className="rounded-[14px] border border-[#E3D6C1] bg-[#FFFCF6] p-4 flex flex-col gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#8A673A]">Servicio local de reparaciones</p>
+                  <h3 className="mt-1 text-[16px] font-semibold text-[#24242A]">¿Quieres que recojamos y devolvamos tu celular?</h3>
+                  <p className="mt-1 text-[13px] leading-5 text-[#66666D]">Viaje redondo dentro de la ciudad de Tapachula. Tú decides si deseas agregarlo.</p>
+                </div>
+
+                {isTapachulaCity ? (
+                  <label className={`flex cursor-pointer items-start justify-between gap-3 rounded-[12px] border p-3 transition-colors ${repairPickupReturnSelected ? 'border-[#8A1738] bg-white' : 'border-[#D9D9DE] bg-white hover:border-[#B8B8C0]'}`}>
+                    <span className="flex min-w-0 items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={repairPickupReturnSelected}
+                        onChange={(event) => {
+                          setRepairPickupReturnSelected(event.target.checked);
+                          setFormError(null);
+                        }}
+                        className="mt-1 h-4 w-4 shrink-0 accent-[#8A1738]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[14px] font-semibold text-[#24242A]">Sí, quiero recolección y devolución</span>
+                        <span className="mt-1 block text-[12px] leading-5 text-[#66666D]">
+                          {merchandiseSubtotal > REPAIR_PICKUP_RETURN_FREE_THRESHOLD_MXN
+                            ? 'Tu orden supera $2,000. Tapachula Store cubre los $100 como bono de cortesía.'
+                            : 'Recogemos tu celular y lo devolvemos a tu domicilio por una tarifa única de $100.'}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      {merchandiseSubtotal > REPAIR_PICKUP_RETURN_FREE_THRESHOLD_MXN ? (
+                        <>
+                          <span className="block text-[11px] text-[#8A8A91] line-through">$100</span>
+                          <span className="block text-[13px] font-bold text-[#16804A]">GRATIS</span>
+                        </>
+                      ) : (
+                        <span className="block text-[14px] font-bold text-[#24242A]">$100</span>
+                      )}
+                    </span>
+                  </label>
+                ) : (
+                  <p className="rounded-[10px] bg-white px-3 py-2.5 text-[12px] leading-5 text-[#777B82]">
+                    Disponible únicamente dentro de la ciudad de Tapachula. Cambia la ciudad de entrega para consultar esta opción.
+                  </p>
+                )}
+                <p className="text-[11px] leading-5 text-[#777B82]">La recolección y el horario de devolución se coordinan contigo después de confirmar la orden.</p>
+              </div>
+            )}
 
             <div className="flex flex-col gap-4 pt-2 border-t border-[#E5E5EA]">
               <label className="flex flex-col gap-1.5">
@@ -774,7 +861,7 @@ export function CheckoutView({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Tu nombre y apellido"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                 />
               </label>
 
@@ -788,7 +875,7 @@ export function CheckoutView({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="Número para coordinar entrega"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                 />
               </label>
 
@@ -802,7 +889,7 @@ export function CheckoutView({
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="Calle, colonia, número y referencia"
-                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                 />
               </label>
 
@@ -817,7 +904,7 @@ export function CheckoutView({
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Ej. Tapachula"
-                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                   />
                 </label>
 
@@ -831,127 +918,45 @@ export function CheckoutView({
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value)}
                     placeholder="Ej. 30700"
-                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] tabular-nums placeholder:text-[#86868B] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
+                    className="w-full min-h-[48px] px-4 rounded-[12px] bg-white border border-[#D2D2D7] text-[15px] text-[#1D1D1F] tabular-nums placeholder:text-[#66666D] focus:outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20 transition-colors"
                   />
                 </label>
               </div>
             </div>
           </section>
 
-          {/* 2. Two Payment Alternatives: STP Transfer & Online Card */}
+          <p className="px-1 text-[12px] leading-5 text-[#66666D]">
+            Al continuar, utilizaremos tus datos para gestionar el pedido y la entrega. Consulta nuestro{' '}
+            <a href="/aviso-de-privacidad" className="font-semibold text-[#155E9A] underline underline-offset-2">aviso de privacidad</a>.
+          </p>
+
+          {/* 2. Pago por transferencia manual: el servidor conserva el pedido pendiente. */}
           <section
-            aria-label="2. Método de pago"
+            aria-label="2. Pago por transferencia bancaria"
             className="bg-white rounded-[18px] p-6 flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-col gap-1">
               <h2 className="font-headline text-[20px] font-semibold text-[#1D1D1F]">
-                2. Método de pago
+                2. Pago por transferencia
               </h2>
-              <p className="text-[14px] text-[#6E6E73]">
-                Elige cómo deseas completar tu pedido en pesos mexicanos (MXN).
+              <p className="text-[14px] leading-6 text-[#6E6E73]">
+                Puedes registrar tu pedido ahora y pagar por transferencia cuando Tapachula Store te comparta las instrucciones oficiales.
               </p>
             </div>
-
-            <div className="flex flex-col gap-3">
-              {/* Alternative 1: STP SPEI Transfer */}
-              <div
-                className={`rounded-[12px] bg-white transition-all duration-200 ${
-                  paymentMethod === 'stp'
-                    ? 'border-2 border-[#0071E3]'
-                    : 'border border-[#D2D2D7] hover:bg-[#F5F5F7]/50'
-                }`}
-              >
-                <label className="flex items-center justify-between gap-4 p-4 cursor-pointer">
-                  <span className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      value="stp"
-                      checked={paymentMethod === 'stp'}
-                      onChange={() => {
-                        setPaymentMethod('stp');
-                        setFormError(null);
-                      }}
-                      className="w-5 h-5 mt-0.5 accent-[#0071E3]"
-                    />
-                    <span className="flex flex-col">
-                      <span className="text-[15px] font-semibold text-[#1D1D1F]">
-                        Transferencia SPEI (STP)
-                      </span>
-                      <span className="text-[13px] text-[#6E6E73]">
-                        CLABE interbancaria única STP · Sin comisión
-                      </span>
-                    </span>
-                  </span>
-                  <Landmark
-                    className={`w-5 h-5 shrink-0 ${
-                      paymentMethod === 'stp'
-                        ? 'text-[#0071E3]'
-                        : 'text-[#86868B]'
-                    }`}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </label>
-
-                {paymentMethod === 'stp' && (
-                  <div className="px-4 pb-4 pt-2 border-t border-[#E5E5EA] text-[13px] text-[#6E6E73]">
-                    Al continuar se generará una ficha SPEI STP con CLABE de 18
-                    dígitos y referencia única para transferir en MXN desde tu banca.
-                  </div>
-                )}
-              </div>
-
-              {/* Alternative 2: Card Online Payment */}
-              <div
-                className={`rounded-[12px] bg-white transition-all duration-200 p-4 ${
-                  paymentMethod === 'card'
-                    ? 'border-2 border-[#0071E3]'
-                    : 'border border-[#D2D2D7] hover:bg-[#F5F5F7]/50'
-                }`}
-              >
-                <label className="flex items-center justify-between gap-4 cursor-pointer">
-                  <span className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      value="card"
-                      checked={paymentMethod === 'card'}
-                      onChange={() => {
-                        setPaymentMethod('card');
-                        setFormError(null);
-                      }}
-                      className="w-5 h-5 mt-0.5 accent-[#0071E3]"
-                    />
-                    <span className="flex flex-col">
-                      <span className="text-[15px] font-semibold text-[#1D1D1F]">
-                        Tarjeta de crédito o débito
-                      </span>
-                      <span className="text-[13px] text-[#6E6E73]">
-                        Visa, Mastercard o Amex · Autorización inmediata en línea
-                      </span>
-                    </span>
-                  </span>
-                  <CreditCard
-                    className={`w-5 h-5 shrink-0 ${
-                      paymentMethod === 'card'
-                        ? 'text-[#0071E3]'
-                        : 'text-[#86868B]'
-                    }`}
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </label>
-
-                {paymentMethod === 'card' && (
-                  <OnlineCardForm
-                    value={cardInput}
-                    onChange={setCardInput}
-                    defaultHolderName={fullName.trim() || user.name}
-                  />
-                )}
+            <div className="rounded-[14px] border border-[#D7E5F3] bg-[#F4F8FC] p-4">
+              <div className="flex items-start gap-3">
+                <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#27649A]" aria-hidden="true" />
+                <div>
+                  <p className="text-[14px] font-semibold text-[#244C70]">Tu pedido quedará pendiente de pago</p>
+                  <p className="mt-1 text-[13px] leading-6 text-[#45627D]">
+                    No se realizará ningún cargo. No transfieras dinero hasta recibir de Tapachula Store los datos bancarios y la referencia correspondiente. El pedido pasará a preparación únicamente después de que el administrador verifique el abono.
+                  </p>
+                </div>
               </div>
             </div>
+            <p className="text-[11px] leading-5 text-[#777780]">
+              Por seguridad, no solicitamos datos de tarjeta, CVV, contraseñas ni códigos de verificación por WhatsApp o teléfono.
+            </p>
           </section>
         </div>
 
@@ -1014,20 +1019,30 @@ export function CheckoutView({
                   {formatMxn(merchandiseSubtotal)}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6E6E73]">{deliveryLabel}</span>
-                {requiresSellerContact ? (
-                  <span className="font-semibold text-[#B45309]">
-                    Cotizar con vendedor
+              {hasStandardMerchandise && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[#6E6E73]">{standardDeliveryLabel}</span>
+                  {requiresSellerContact ? (
+                    <span className="font-semibold text-[#B45309]">Cotizar con vendedor</span>
+                  ) : shippingCost === 0 ? (
+                    <span className="font-medium text-[#15803D]">Gratis</span>
+                  ) : (
+                    <span className="font-medium text-[#1D1D1F] tabular-nums">{formatMxn(shippingCost)}</span>
+                  )}
+                </div>
+              )}
+              {hasRepairService && (
+                <div className="flex items-start justify-between gap-4">
+                  <span className="text-[14px] leading-5 text-[#6E6E73]">
+                    {selectedRepairPickupReturn ? 'Recolección y devolución del equipo' : 'Entrega personal del equipo'}
                   </span>
-                ) : shippingCost === 0 ? (
-                  <span className="font-medium text-[#15803D]">Gratis</span>
-                ) : (
-                  <span className="font-medium text-[#1D1D1F] tabular-nums">
-                    {formatMxn(shippingCost)}
+                  <span className={`text-[14px] font-semibold ${selectedRepairPickupReturn && repairPickupReturnFee === 0 ? 'text-[#16804A]' : 'text-[#1D1D1F]'}`}>
+                    {selectedRepairPickupReturn
+                      ? repairPickupReturnFee === 0 ? 'Bono de cortesía · $0' : formatMxn(repairPickupReturnFee)
+                      : 'Sin costo'}
                   </span>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {!requiresSellerContact ? (
@@ -1060,15 +1075,15 @@ export function CheckoutView({
               </div>
             )}
 
-            {requiresSellerContact ? (
+            {requiresCheckoutAdvisor ? (
               <a
-                href={sellerContactHref}
+                href={requiresSellerContact ? sellerContactHref : paymentContactHref}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-[12px] bg-[#1D1D1F] text-white hover:bg-black transition-all text-[15px] font-medium"
               >
                 <MessageCircle className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                <span>Contactar al vendedor</span>
+                <span>Confirmar con un asesor</span>
               </a>
             ) : (
               <button
@@ -1083,17 +1098,12 @@ export function CheckoutView({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    <span>Autorizando tarjeta...</span>
-                  </>
-                ) : paymentMethod === 'stp' ? (
-                  <>
-                    <Landmark className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Continuar con SPEI · {formatMxn(total)}</span>
+                    <span>Guardando pedido...</span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Pagar {formatMxn(total)} con tarjeta</span>
+                    <span>Registrar pedido · {formatMxn(total)}</span>
                   </>
                 )}
               </button>
