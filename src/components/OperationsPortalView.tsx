@@ -13,6 +13,7 @@ type RepairOrder = {
   labor_amount: string | number; total_amount: string | number;
   status: string; payment_status: string; created_at: string;
   customer_name: string; customer_email: string; technician_name?: string;
+  technician_amount?: string | number; supplier_amount?: string | number; gross_margin?: string | number;
   supplier_name?: string; part_status?: string;
 };
 type Obligation = {
