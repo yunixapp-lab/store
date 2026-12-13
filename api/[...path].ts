@@ -616,6 +616,35 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    if (pathname === '/api/storefront/battery-options' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+      const parsedUrl = new URL(req.url || '/', 'https://tapachulastore.invalid');
+      const model = cleanString(parsedUrl.searchParams.get('model'), 120);
+      if (!model) { fail(res, 400, 'Selecciona el modelo del dispositivo.'); return; }
+      const result = await pool.query(
+        `SELECT p.id,p.device_model,p.battery_type,
+                COALESCE(NULLIF(l.store_title,''),'Batería ' || CASE p.battery_type WHEN 'generic' THEN 'Genérica' WHEN 'original_new' THEN 'Original nueva' ELSE 'Remanufacturada' END) AS store_title,
+                COALESCE(l.sales_description,'') AS sales_description,
+                COALESCE(l.image_url,'') AS image_url,
+                l.sale_price,
+                (COALESCE(l.published,false) AND l.sale_price>0) AS price_configured,
+                EXISTS (SELECT 1 FROM supplier_battery_inventory i WHERE i.battery_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+         FROM store_battery_products p
+         JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
+         LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
+         WHERE m.model_key=$1 AND p.status<>'archived'
+         ORDER BY CASE p.battery_type WHEN 'generic' THEN 1 WHEN 'original_new' THEN 2 ELSE 3 END`,
+        [normalizeDeviceModel(model)]
+      );
+      send(res, 200, { model, options: result.rows.map((row: any) => ({
+        id: row.id, deviceModel: row.device_model, batteryType: row.battery_type,
+        storeTitle: row.store_title, description: row.sales_description, imageUrl: row.image_url,
+        salePrice: row.sale_price === null ? null : Number(row.sale_price),
+        priceConfigured: Boolean(row.price_configured), available: Boolean(row.available),
+      })) });
+      return;
+    }
+
     if (pathname === '/api/auth/register' && req.method === 'POST') {
       const ip = requestIp(req);
       if (!await consumeRateLimit('register',ip,5,60)) { fail(res,429,'Demasiados intentos de registro. Intenta nuevamente más tarde.'); return; }
@@ -1058,7 +1087,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
 
       if (user.role === 'admin') {
-        const [staff, orders, obligations, screenInventory, appleModels, storeOrders] = await Promise.all([
+        const [staff, orders, obligations, screenInventory, appleModels, batteryCatalog, storeOrders] = await Promise.all([
           pool.query(
             `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
           ),
@@ -1092,6 +1121,23 @@ export default async function handler(req: any, res: any): Promise<void> {
           ),
           pool.query(`SELECT id,display_name,sort_order FROM apple_device_models WHERE is_active=true ORDER BY sort_order`),
           pool.query(
+            `SELECT p.id,p.device_model,p.battery_type,p.status,
+                    COALESCE(l.store_title,'') AS store_title,COALESCE(l.sales_description,'') AS sales_description,
+                    COALESCE(l.image_url,'') AS image_url,l.sale_price,COALESCE(l.published,false) AS published,
+                    COALESCE(json_agg(json_build_object('id',i.id,'supplierUserId',i.supplier_user_id,
+                      'supplierName',COALESCE(sp.business_name,u.full_name),'supplierSku',i.supplier_sku,
+                      'supplierCost',i.supplier_cost,'quantity',i.quantity,'isActive',i.is_active)
+                      ORDER BY i.supplier_cost ASC) FILTER (WHERE i.id IS NOT NULL),'[]') AS offers
+             FROM store_battery_products p
+             LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
+             LEFT JOIN supplier_battery_inventory i ON i.battery_product_id=p.id
+             LEFT JOIN app_users u ON u.id=i.supplier_user_id
+             LEFT JOIN supplier_profiles sp ON sp.user_id=i.supplier_user_id
+             WHERE p.status<>'archived'
+             GROUP BY p.id,l.id
+             ORDER BY p.device_model_id,CASE p.battery_type WHEN 'generic' THEN 1 WHEN 'original_new' THEN 2 ELSE 3 END`
+          ),
+          pool.query(
             `SELECT o.id,o.order_number,o.customer_name,o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,o.payment_status,o.order_status,o.created_at,
                     COALESCE(sum(l.supplier_unit_cost*l.quantity),0) AS supplier_cost,
                     COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL),false) AS supplier_cost_recorded,
@@ -1102,7 +1148,7 @@ export default async function handler(req: any, res: any): Promise<void> {
              GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`
           ),
         ]);
-        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows, storeOrders: storeOrders.rows });
+        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows, batteryCatalog: batteryCatalog.rows, storeOrders: storeOrders.rows });
         return;
       }
 
@@ -1116,7 +1162,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
 
       if (user.role === 'supplier') {
-        const [requests, screenInventory, appleModels] = await Promise.all([
+        const [requests, screenInventory, appleModels, batteryInventory] = await Promise.all([
           pool.query(
             `SELECT id,part_description,requested_quality,quantity,assigned_amount,status,created_at,delivery_confirmed_at FROM part_requests WHERE supplier_user_id=$1 ORDER BY created_at DESC LIMIT 100`,
             [user.id]
@@ -1131,8 +1177,17 @@ export default async function handler(req: any, res: any): Promise<void> {
             [user.id]
           ),
           pool.query(`SELECT id,display_name,sort_order FROM apple_device_models WHERE is_active=true ORDER BY sort_order`),
+          pool.query(
+            `SELECT i.id,p.device_model,p.battery_type,i.supplier_sku,i.supplier_cost,i.quantity,i.is_active,
+                    COALESCE(l.published,false) AS published
+             FROM supplier_battery_inventory i
+             JOIN store_battery_products p ON p.id=i.battery_product_id
+             LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
+             WHERE i.supplier_user_id=$1
+             ORDER BY i.updated_at DESC LIMIT 300`, [user.id]
+          ),
         ]);
-        send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows });
+        send(res, 200, { role: user.role, requests: requests.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows, batteryInventory: batteryInventory.rows });
         return;
       }
 
@@ -1190,6 +1245,116 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       if (!saved) { fail(res, 400, 'El modelo o la variante no existen en el catálogo maestro. Actualiza el catálogo e inténtalo nuevamente.'); return; }
       send(res, 201, { item: saved, message: 'Inventario enviado. El propietario revisará y preparará su publicación en la tienda.' });
+      return;
+    }
+
+    if (pathname === '/api/supplier/battery-inventory' && req.method === 'POST') {
+      const user = await requireRole(req, res, ['supplier']);
+      if (!user) return;
+      const requestedModel = cleanString(body.deviceModel, 120);
+      const batteryType = body.batteryType;
+      const supplierSku = cleanString(body.supplierSku, 100) || null;
+      const supplierCost = amount(body.supplierCost);
+      const quantity = Number(body.quantity);
+      if (requestedModel.length < 3 || !['generic','original_new','remanufactured'].includes(batteryType) ||
+          supplierCost === null || !Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+        fail(res, 400, 'Completa modelo, tipo de batería, costo y existencias válidos.'); return;
+      }
+      const saved = await withTransaction(async (client) => {
+        const product = await client.query(
+          `SELECT p.id,p.device_model,p.battery_type FROM store_battery_products p
+           JOIN apple_device_models m ON m.id=p.device_model_id AND m.is_active=true
+           WHERE m.model_key=$1 AND p.battery_type=$2 AND p.status<>'archived' LIMIT 1`,
+          [normalizeDeviceModel(requestedModel), batteryType]
+        );
+        if (!product.rowCount) return null;
+        const row = (await client.query(
+          `INSERT INTO supplier_battery_inventory(supplier_user_id,battery_product_id,supplier_sku,supplier_cost,quantity)
+           VALUES($1,$2,$3,$4,$5)
+           ON CONFLICT(supplier_user_id,battery_product_id) DO UPDATE SET
+             supplier_sku=EXCLUDED.supplier_sku,supplier_cost=EXCLUDED.supplier_cost,
+             quantity=EXCLUDED.quantity,is_active=true,updated_at=now()
+           RETURNING id,supplier_sku,supplier_cost,quantity`,
+          [user.id,product.rows[0].id,supplierSku,supplierCost,quantity]
+        )).rows[0];
+        await client.query(
+          `INSERT INTO battery_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
+           VALUES($1,$2,'supplier','supplier_battery_offer_upserted',$3::jsonb)`,
+          [row.id,user.id,JSON.stringify({deviceModel:product.rows[0].device_model,batteryType,supplierCost,quantity,supplierSku})]
+        );
+        return { ...row, deviceModel: product.rows[0].device_model, batteryType };
+      });
+      if (!saved) { fail(res, 400, 'El modelo o tipo de batería no existe en el catálogo maestro.'); return; }
+      send(res, 201, { item: saved, message: 'Oferta de batería registrada o actualizada.' });
+      return;
+    }
+
+    const supplierBatteryMatch = pathname.match(/^\/api\/supplier\/battery-inventory\/([a-f0-9-]+)$/i);
+    if (supplierBatteryMatch && req.method === 'PATCH') {
+      const user = await requireRole(req, res, ['supplier']);
+      if (!user) return;
+      const supplierCost = amount(body.supplierCost);
+      const quantity = Number(body.quantity);
+      const supplierSku = cleanString(body.supplierSku, 100) || null;
+      if (supplierCost === null || !Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+        fail(res, 400, 'Indica costo y existencias válidos.'); return;
+      }
+      const saved = await withTransaction(async (client) => {
+        const result = await client.query(
+          `UPDATE supplier_battery_inventory SET supplier_cost=$3,quantity=$4,supplier_sku=$5,updated_at=now()
+           WHERE id=$1 AND supplier_user_id=$2 RETURNING id,supplier_cost,quantity,supplier_sku`,
+          [supplierBatteryMatch[1],user.id,supplierCost,quantity,supplierSku]
+        );
+        if (!result.rowCount) return null;
+        const row = result.rows[0];
+        await client.query(
+          `INSERT INTO battery_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
+           VALUES($1,$2,'supplier','supplier_battery_stock_or_cost_updated',$3::jsonb)`,
+          [row.id,user.id,JSON.stringify({supplierCost,quantity,supplierSku})]
+        );
+        return row;
+      });
+      if (!saved) { fail(res,404,'No encontramos ese registro dentro de tu inventario.'); return; }
+      send(res,200,{item:saved,message:'Costo y existencias de batería actualizados.'});
+      return;
+    }
+
+    const adminBatteryListingMatch = pathname.match(/^\/api\/admin\/battery-products\/([a-f0-9-]+)\/listing$/i);
+    if (adminBatteryListingMatch && req.method === 'POST') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      const storeTitle = cleanString(body.storeTitle,180);
+      const salesDescription = cleanString(body.salesDescription,1200);
+      const imageUrl = cleanString(body.imageUrl,1200);
+      const rawPrice = body.salePrice === '' || body.salePrice === null || body.salePrice === undefined ? null : amount(body.salePrice);
+      const published = body.published === true;
+      if ((rawPrice === null && body.salePrice !== '' && body.salePrice !== null && body.salePrice !== undefined) ||
+          (imageUrl && !isSafeImageUrl(imageUrl)) ||
+          (published && (!storeTitle || !salesDescription || !imageUrl || rawPrice === null || rawPrice <= 0))) {
+        fail(res,400,'Para publicar completa nombre, descripción, imagen y precio de venta.'); return;
+      }
+      const saved = await withTransaction(async (client) => {
+        const result = await client.query(
+          `INSERT INTO store_battery_product_listings(product_id,store_title,sales_description,image_url,sale_price,published,published_by)
+           SELECT id,$2,$3,NULLIF($4,''),$5,$6,$7 FROM store_battery_products WHERE id=$1
+           ON CONFLICT(product_id) DO UPDATE SET store_title=EXCLUDED.store_title,sales_description=EXCLUDED.sales_description,
+             image_url=EXCLUDED.image_url,sale_price=EXCLUDED.sale_price,published=EXCLUDED.published,
+             published_by=EXCLUDED.published_by,updated_at=now()
+           RETURNING product_id,store_title,sales_description,image_url,sale_price,published`,
+          [adminBatteryListingMatch[1],storeTitle,salesDescription,imageUrl,rawPrice,published,user.id]
+        );
+        if (!result.rowCount) return null;
+        const item=result.rows[0];
+        await client.query(`UPDATE store_battery_products SET status=$2,updated_at=now() WHERE id=$1`,[item.product_id,published?'active':'pending']);
+        await client.query(
+          `INSERT INTO battery_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
+           SELECT id,$2,'admin','battery_storefront_listing_updated',$3::jsonb FROM supplier_battery_inventory WHERE battery_product_id=$1`,
+          [item.product_id,user.id,JSON.stringify({storeTitle,salesDescription,imageUrl,salePrice:rawPrice,published})]
+        );
+        return item;
+      });
+      if (!saved) { fail(res,404,'La batería no existe en el catálogo maestro.'); return; }
+      send(res,200,{item:saved,message:published?'La batería quedó publicada.':'La ficha comercial quedó guardada como borrador.'});
       return;
     }
 
