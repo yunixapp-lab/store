@@ -195,7 +195,7 @@ export function AppShell({
               <span className="font-headline text-[23px] font-semibold tracking-[-.045em] text-[#17212B]">Tapachula<span className="text-[#A66B22]">.</span></span>
               <span className="mt-1 text-[9px] font-semibold tracking-[.25em] text-[#6B7077]">STORE · CHIAPAS</span>
             </a>
-            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Refacciones y tecnología con atención local en Tapachula, Chiapas.</p>
+            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Tienda en línea de refacciones y tecnología con atención a clientes en Tapachula, Chiapas.</p>
             {storePhone && <p className="mt-2 text-[13px] font-medium text-[#34343A]">Atención: {storePhone}</p>}
           </div>
           <div>
@@ -213,43 +213,6 @@ export function AppShell({
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar */}
-      {!hideBottomNav && (
-        <nav
-          aria-label="Navegación principal móvil"
-          className="md:hidden sticky bottom-0 z-30 bg-white/85 backdrop-blur-[20px] backdrop-saturate-[180%] border-t border-black/[0.08] px-2 py-1 grid grid-cols-4 gap-1"
-        >
-          {navItems.map((item) => {
-            const active = isNavActive(item.id);
-            return (
-              <a
-                key={item.id}
-                href={routeHref(item.id)}
-                rel={item.id !== 'catalog' ? 'nofollow' : undefined}
-                onClick={(e) => handleLinkClick(e, item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] ${
-                  active
-                    ? 'text-[#0071E3] font-semibold'
-                    : 'text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
-                }`}
-              >
-                <span className="relative inline-flex">
-                  {item.icon}
-                  {item.id === 'cart' && cartCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0071E3] text-white text-[10px] font-bold tabular-nums border border-white">
-                      {cartCount}
-                    </span>
-                  )}
-                </span>
-                <span className="text-[11px] leading-4 whitespace-nowrap">
-                  {item.label}
-                </span>
-              </a>
-            );
-          })}
-        </nav>
-      )}
     </div>
   );
 }
