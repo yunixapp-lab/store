@@ -301,6 +301,10 @@ export function CheckoutView({
     e.preventDefault();
     if (isAuthorizingCard || requiresSellerContact) return;
     setFormError(null);
+    if (!isSignedIn) {
+      setFormError('Inicia sesión o crea tu cuenta antes de confirmar el pedido. Así podremos asociar tus compras a tu historial privado.');
+      return;
+    }
     if (paymentMethod === 'card') {
       setFormError('El pago con tarjeta aún no está conectado a una pasarela real. No introduzcas datos de tarjeta. Selecciona transferencia y registra tu pedido.');
       return;
@@ -354,11 +358,11 @@ export function CheckoutView({
         className="max-w-lg mx-auto flex flex-col gap-6 py-8"
       >
         <div className="w-full rounded-[24px] p-8 bg-white flex flex-col items-center text-center gap-4 shadow-[0_8px_30px_rgba(0,0,0,0.04)]">
-          <div className="w-14 h-14 rounded-full bg-[#F0FDF4] flex items-center justify-center">
-            <BadgeCheck className="w-8 h-8 text-[#008009]" strokeWidth={1.75} aria-hidden="true" />
+          <div className="w-14 h-14 rounded-full bg-[#F5F5F7] flex items-center justify-center">
+            <Clock className="w-8 h-8 text-[#55555D]" strokeWidth={1.75} aria-hidden="true" />
           </div>
           <span className="text-[11px] uppercase tracking-[0.06em] font-semibold text-[#15803D]">
-            Pedido registrado
+            Pedido registrado · pago pendiente
           </span>
           <h1 className="font-headline text-[26px] font-bold text-[#1D1D1F] tracking-[-0.022em]">
             Tu pedido está registrado
@@ -494,6 +498,12 @@ export function CheckoutView({
         </ol>
       </div>
 
+      {!isSignedIn && (
+        <div className="rounded-xl border border-[#E5E5EA] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-sm text-[#424248]">Inicia sesión o crea tu cuenta para que esta compra quede vinculada a tu historial.</p>
+          <button type="button" onClick={onGoToAccount} className="min-h-10 rounded-lg bg-[#1D1D1F] px-4 text-sm font-medium text-white">Iniciar sesión</button>
+        </div>
+      )}
       <form
         onSubmit={handleSubmit}
         noValidate
