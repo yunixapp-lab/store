@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Category, Product, RepairAssessment, ScreenTechnology, StoreConfig } from '../types';
 import { SCREEN_TECHNOLOGY_LABELS } from '../types';
 import { formatMxn } from '../utils/currency';
+import { ScreenInstallationFaq } from './ScreenInstallationFaq';
 
 interface RepairServicesViewProps {
   products: Product[];
@@ -567,6 +568,8 @@ export function RepairServicesView({
         <div><p className="text-[13px] font-semibold text-[#17212B]">Revisión antes de reparar</p><p className="mt-1 text-[12px] leading-5 text-[#777B82]">Cuando tus respuestas muestran un posible riesgo, primero revisamos el equipo.</p></div>
         <div><p className="text-[13px] font-semibold text-[#17212B]">Seguimiento de la orden</p><p className="mt-1 text-[12px] leading-5 text-[#777B82]">La plataforma centraliza la atención, el estado de la reparación y la solicitud de garantía.</p></div>
       </section>
+
+      <ScreenInstallationFaq />
 
       {surveyOpen && selectedScreenModel && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#111827]/65 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="screen-survey-title">
