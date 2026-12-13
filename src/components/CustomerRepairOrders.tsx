@@ -8,6 +8,9 @@ type Repair = {
   service_description: string;
   status: string;
   payment_status: string;
+  payment_mode?: string;
+  delivery_status?: string | null;
+  customer_approved_at?: string | null;
   total_amount: string | number;
   created_at: string;
   delivered_at?: string | null;
@@ -28,6 +31,8 @@ function formatAmount(value: string | number): string {
 function formatStatus(value: string): string {
   const names: Record<string, string> = {
     awaiting_payment: 'Pendiente de pago',
+    customer_approved: 'Cotización autorizada · pago al recibir',
+    awaiting_delivery_advance: 'Preparando adelanto del repartidor',
     paid: 'Pago confirmado',
     assigned: 'Técnico asignado',
     repairing: 'En reparación',
@@ -100,6 +105,28 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
     }
   };
 
+  const approveCashOnDelivery = async (order: Repair) => {
+    setBusyId(order.id);
+    setError('');
+    setMessage('');
+    try {
+      const response = await fetch('/api/customer/repair-orders/' + order.id + '/approve-cash-on-delivery', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo autorizar la cotización.');
+      setMessage('Cotización autorizada. Pagarás al recibir tu equipo reparado. Tapachula Store coordinará la recolección.');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo autorizar la cotización.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const confirmDelivery = async (order: Repair) => {
     setBusyId(order.id);
     setError('');
@@ -146,9 +173,21 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
                   <p className="mt-2 font-semibold text-[#1D1D1F]">{order.device_model}</p>
                   <p className="mt-0.5 text-sm text-[#6E6E73]">{order.service_description}</p>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5EA] pt-3">
-                    <span className="text-sm text-[#6E6E73]">{order.payment_status === 'paid' ? 'Pago confirmado' : 'Pago pendiente'}</span>
+                    <span className="text-sm text-[#6E6E73]">{order.payment_mode === 'cash_on_delivery' ? (order.payment_status === 'paid' ? 'Pago contra entrega registrado' : 'Pago al recibir') : (order.payment_status === 'paid' ? 'Pago confirmado' : 'Pago pendiente')}</span>
                     <strong className="tabular-nums text-[#1D1D1F]">{formatAmount(order.total_amount)}</strong>
                   </div>
+                  {order.payment_mode === 'cash_on_delivery' && order.status === 'awaiting_payment' && order.payment_status === 'unpaid' && (
+                    <div className="mt-4 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3">
+                      <p className="text-sm font-semibold text-[#1D1D1F]">Paga cuando recibas tu equipo</p>
+                      <p className="mt-1 text-xs leading-5 text-[#55555D]">Al autorizar, aceptas la cotización. El repartidor recogerá tu teléfono, el técnico realizará la reparación y pagarás el importe indicado cuando te devuelvan el equipo.</p>
+                      <button type="button" disabled={busyId === order.id} onClick={() => void approveCashOnDelivery(order)} className="mt-3 min-h-11 w-full rounded-xl bg-[#1D1D1F] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                        {busyId === order.id ? 'Autorizando…' : 'Autorizar cotización y solicitar recolección'}
+                      </button>
+                    </div>
+                  )}
+                  {order.payment_mode === 'cash_on_delivery' && order.status === 'customer_approved' && (
+                    <p className="mt-3 rounded-xl bg-[#F5F7FA] p-3 text-sm text-[#55555D]">Tu cotización está autorizada. Estamos coordinando el adelanto del repartidor antes de recoger tu teléfono. Todavía no se ha realizado ningún cobro.</p>
+                  )}
                   {order.status === 'delivered' && order.has_technician && (
                     <div className="mt-4 border-t border-[#E5E5EA] pt-4">
                       {order.rating_id ? (
@@ -184,9 +223,9 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
                       )}
                     </div>
                   )}
-                  {order.status === 'ready' && (
+                  {(order.status === 'ready' || (order.payment_mode === 'cash_on_delivery' && order.delivery_status === 'delivered_pending_customer')) && (
                     <button type="button" disabled={busyId === order.id} onClick={() => void confirmDelivery(order)} className="mt-3 min-h-11 w-full rounded-xl bg-[#1D1D1F] px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-50">
-                      {busyId === order.id ? 'Confirmando…' : 'Confirmar que recibí mi equipo'}
+                      {busyId === order.id ? 'Confirmando…' : order.payment_mode === 'cash_on_delivery' ? 'Confirmar recepción y pago al repartidor' : 'Confirmar que recibí mi equipo'}
                     </button>
                   )}
                 </article>
