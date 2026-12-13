@@ -1,7 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 import crypto from 'node:crypto';
 
-type Role = 'admin' | 'customer' | 'technician' | 'supplier';
+type Role = 'admin' | 'customer' | 'technician' | 'supplier' | 'delivery_partner';
 type SessionUser = { id: string; email: string; name: string; role: Role };
 
 const globalPool = globalThis as typeof globalThis & { __tapachulaPool?: Pool };
@@ -19,6 +19,7 @@ const permissions: Record<Role, string[]> = {
   customer: ['Consultar únicamente tus órdenes y confirmar la recepción.'],
   technician: ['Consultar órdenes asignadas, validar códigos y actualizar tu trabajo.'],
   supplier: ['Consultar solicitudes asignadas y confirmar la entrega de piezas.'],
+  delivery_partner: ['Gestionar únicamente las recolecciones, entregas, adelantos y liquidaciones asignadas.'],
 };
 
 function hash(value: string): string {
@@ -366,8 +367,10 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
     try {
+      const requestPath = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname;
+      const evidenceUpload = /^\/api\/delivery\/assignments\/[a-f0-9-]{36}\/evidence$/i.test(requestPath);
       const bodySize = Buffer.byteLength(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}), 'utf8');
-      if (bodySize > 65536) { fail(res, 413, 'La solicitud supera el tamaño permitido.'); return; }
+      if (bodySize > (evidenceUpload ? 1800000 : 65536)) { fail(res, 413, 'La solicitud supera el tamaño permitido.'); return; }
     } catch { fail(res, 400, 'El cuerpo de la solicitud no es válido.'); return; }
   }
   const pathname = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname.replace(/\/+$/, '') || '/';
@@ -1219,22 +1222,25 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/operations/workspace' && req.method === 'GET') {
-      const user = await requireRole(req, res, ['admin','customer','technician','supplier']);
+      const user = await requireRole(req, res, ['admin','customer','technician','supplier','delivery_partner']);
       if (!user) return;
 
       if (user.role === 'admin') {
         const [staff, orders, obligations, screenInventory, appleModels, batteryCatalog, backglassCatalog, storeOrders] = await Promise.all([
           pool.query(
-            `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name,COALESCE(rating.rating_count,0)::int AS rating_count,rating.average_rating,rating.workmanship_rating,rating.cleanliness_rating,rating.presentation_rating,rating.communication_rating FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN LATERAL (SELECT count(*)::int AS rating_count,round(avg(overall_score)::numeric,2) AS average_rating,round(avg(workmanship_score)::numeric,2) AS workmanship_rating,round(avg(cleanliness_score)::numeric,2) AS cleanliness_rating,round(avg(presentation_score)::numeric,2) AS presentation_rating,round(avg(communication_score)::numeric,2) AS communication_rating FROM technician_service_ratings WHERE technician_user_id=u.id) rating ON true WHERE u.role IN ('technician','supplier') ORDER BY CASE WHEN u.role='technician' THEN 0 ELSE 1 END, rating.average_rating DESC NULLS LAST, rating.rating_count DESC, u.created_at DESC`
+            `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name,COALESCE(dpa.capital_limit_mxn,0) AS capital_limit_mxn,COALESCE(dpa.reserved_capital_mxn,0) AS reserved_capital_mxn,COALESCE(rating.rating_count,0)::int AS rating_count,rating.average_rating,rating.workmanship_rating,rating.cleanliness_rating,rating.presentation_rating,rating.communication_rating FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id LEFT JOIN delivery_partner_accounts dpa ON dpa.user_id=u.id LEFT JOIN LATERAL (SELECT count(*)::int AS rating_count,round(avg(overall_score)::numeric,2) AS average_rating,round(avg(workmanship_score)::numeric,2) AS workmanship_rating,round(avg(cleanliness_score)::numeric,2) AS cleanliness_rating,round(avg(presentation_score)::numeric,2) AS presentation_rating,round(avg(communication_score)::numeric,2) AS communication_rating FROM technician_service_ratings WHERE technician_user_id=u.id) rating ON true WHERE u.role IN ('technician','supplier','delivery_partner') ORDER BY CASE WHEN u.role='technician' THEN 0 WHEN u.role='supplier' THEN 1 ELSE 2 END, rating.average_rating DESC NULLS LAST, rating.rating_count DESC, u.created_at DESC`
           ),
           pool.query(
-            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.technician_amount,r.delivery_driver_amount,r.total_amount,r.status,r.payment_status,r.created_at,c.full_name AS customer_name,c.email AS customer_email,t.full_name AS technician_name,
+            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,r.parts_amount,r.labor_amount,r.technician_amount,r.delivery_driver_amount,r.total_amount,r.status,r.payment_status,r.payment_mode,r.customer_approved_at,r.created_at,c.full_name AS customer_name,c.email AS customer_email,c.phone AS customer_phone,t.full_name AS technician_name,
                     pr.supplier_name,COALESCE(pr.part_status,'not_requested') AS part_status,COALESCE(pr.supplier_cost,0) AS supplier_amount,
                     (r.parts_amount=0 OR COALESCE(pr.request_count,0)>0) AS supplier_cost_recorded,
                     CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0) END AS gross_margin,
-                    CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0)-r.technician_amount-r.delivery_driver_amount END AS net_margin
+                    CASE WHEN r.parts_amount=0 OR COALESCE(pr.request_count,0)>0 THEN r.total_amount-COALESCE(pr.supplier_cost,0)-r.technician_amount-r.delivery_driver_amount END AS net_margin,
+                    da.id AS delivery_assignment_id,da.status AS delivery_status,da.advance_amount_mxn,da.advance_submitted_amount_mxn,da.advance_reference,da.store_settlement_amount_mxn,da.settlement_reference,dp.full_name AS delivery_partner_name,da.pickup_address,da.customer_phone AS delivery_customer_phone,da.pickup_city
              FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id
              LEFT JOIN app_users t ON t.id=r.assigned_technician_id
+             LEFT JOIN repair_delivery_assignments da ON da.repair_order_id=r.id
+             LEFT JOIN app_users dp ON dp.id=da.delivery_partner_user_id
              LEFT JOIN LATERAL (SELECT COALESCE(sum(p.assigned_amount),0) AS supplier_cost,count(*)::int AS request_count,
                       string_agg(DISTINCT sp.business_name,', ') AS supplier_name,string_agg(DISTINCT p.status,', ') AS part_status
                FROM part_requests p LEFT JOIN supplier_profiles sp ON sp.user_id=p.supplier_user_id WHERE p.repair_order_id=r.id) pr ON true
@@ -1309,7 +1315,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
       if (user.role === 'technician') {
         const result = await pool.query(
-          `SELECT id,order_number,device_model,reported_issue,service_description,status,technician_amount,created_at FROM repair_orders WHERE assigned_technician_id=$1 ORDER BY created_at DESC LIMIT 100`,
+          `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.status,r.technician_amount,r.created_at,r.payment_mode,da.status AS delivery_status,da.id AS delivery_assignment_id FROM repair_orders r LEFT JOIN repair_delivery_assignments da ON da.repair_order_id=r.id WHERE r.assigned_technician_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
           [user.id]
         );
         send(res, 200, { role: user.role, orders: result.rows });
@@ -1355,8 +1361,28 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
 
+      if (user.role === 'delivery_partner') {
+        const [account, assignments] = await Promise.all([
+          pool.query(`SELECT capital_limit_mxn,reserved_capital_mxn,(capital_limit_mxn-reserved_capital_mxn) AS available_capital_mxn FROM delivery_partner_accounts WHERE user_id=$1 AND is_active=true LIMIT 1`, [user.id]),
+          pool.query(
+            `SELECT da.id,da.repair_order_id,da.status AS delivery_status,da.advance_amount_mxn,da.advance_reference,
+                    da.advance_submitted_amount_mxn,da.customer_name_snapshot AS customer_name,da.customer_phone,
+                    da.pickup_address,da.pickup_city,da.pickup_postal_code,da.customer_delivery_note,
+                    da.collected_amount_mxn,da.collection_method,da.collection_reference,da.store_settlement_amount_mxn,
+                    da.settlement_reference,r.order_number,r.device_model,r.service_description,r.reported_issue,
+                    r.total_amount,r.status AS repair_status,r.payment_mode,r.delivery_driver_amount,
+                    da.created_at,da.updated_at
+             FROM repair_delivery_assignments da JOIN repair_orders r ON r.id=da.repair_order_id
+             WHERE da.delivery_partner_user_id=$1 AND da.status<>'cancelled'
+             ORDER BY da.updated_at DESC LIMIT 100`, [user.id]
+          )
+        ]);
+        send(res, 200, { role:user.role, account:account.rows[0] || null, deliveryAssignments:assignments.rows });
+        return;
+      }
+
       const result = await pool.query(
-        `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.status,r.payment_status,r.total_amount,r.created_at,r.delivered_at,(r.assigned_technician_id IS NOT NULL) AS has_technician,rt.id AS rating_id,rt.overall_score,rt.workmanship_score,rt.cleanliness_score,rt.presentation_score,rt.communication_score,rt.comment AS rating_comment FROM repair_orders r LEFT JOIN technician_service_ratings rt ON rt.repair_order_id=r.id WHERE r.customer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
+        `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.status,r.payment_status,r.payment_mode,r.customer_approved_at,r.total_amount,r.created_at,r.delivered_at,(r.assigned_technician_id IS NOT NULL) AS has_technician,rt.id AS rating_id,rt.overall_score,rt.workmanship_score,rt.cleanliness_score,rt.presentation_score,rt.communication_score,rt.comment AS rating_comment,da.status AS delivery_status FROM repair_orders r LEFT JOIN technician_service_ratings rt ON rt.repair_order_id=r.id LEFT JOIN repair_delivery_assignments da ON da.repair_order_id=r.id WHERE r.customer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
         [user.id]
       );
       send(res, 200, { role: user.role, orders: result.rows });
@@ -1851,7 +1877,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
       const role = body.role;
-      if (role !== 'technician' && role !== 'supplier') { fail(res, 400, 'Selecciona un rol de personal válido.'); return; }
+      if (role !== 'technician' && role !== 'supplier' && role !== 'delivery_partner') { fail(res, 400, 'Selecciona un rol de personal válido.'); return; }
+      const capitalLimit = role === 'delivery_partner' ? amount(body.capitalLimitMxn ?? 0) : 0;
+      if (capitalLimit === null) { fail(res, 400, 'Indica un límite de capital válido.'); return; }
       const name = cleanString(body.name, 100);
       const email = cleanString(body.email, 160).toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
@@ -1871,8 +1899,10 @@ export default async function handler(req: any, res: any): Promise<void> {
           const row = inserted.rows[0];
           if (role === 'technician') {
             await client.query(`INSERT INTO technician_profiles(user_id,specialties) VALUES($1,$2)`, [row.id, specialties]);
-          } else {
+          } else if (role === 'supplier') {
             await client.query(`INSERT INTO supplier_profiles(user_id,business_name,supplied_categories) VALUES($1,$2,$3)`, [row.id, businessName || name, specialties]);
+          } else {
+            await client.query(`INSERT INTO delivery_partner_accounts(user_id,capital_limit_mxn) VALUES($1,$2)`, [row.id, capitalLimit]);
           }
           return row;
         });
@@ -1890,14 +1920,17 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
       if (staffStatusMatch[1] === user.id) { fail(res, 400, 'No puedes suspender tu propia cuenta de administrador.'); return; }
       if (typeof body.isActive !== 'boolean') { fail(res, 400, 'Indica si la cuenta debe permanecer activa.'); return; }
-      const updated = await pool.query(
-        `UPDATE app_users
-         SET is_active=$2
-         WHERE id=$1 AND role IN ('technician','supplier')
-         RETURNING id,email,full_name,role,is_active`,
-        [staffStatusMatch[1], body.isActive]
-      );
-      if (!updated.rowCount) { fail(res, 404, 'No encontramos esa cuenta de técnico o proveedor.'); return; }
+      const updated = await withTransaction(async (client) => {
+        const row = await client.query(
+          `UPDATE app_users SET is_active=$2 WHERE id=$1 AND role IN ('technician','supplier','delivery_partner') RETURNING id,email,full_name,role,is_active`,
+          [staffStatusMatch[1], body.isActive]
+        );
+        if (row.rowCount && row.rows[0].role === 'delivery_partner') {
+          await client.query(`UPDATE delivery_partner_accounts SET is_active=$2,updated_at=now() WHERE user_id=$1`, [staffStatusMatch[1], body.isActive]);
+        }
+        return row;
+      });
+      if (!updated.rowCount) { fail(res, 404, 'No encontramos esa cuenta de personal.'); return; }
       send(res, 200, {
         staff: updated.rows[0],
         message: body.isActive
@@ -1915,6 +1948,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const issue = cleanString(body.issue, 1000);
       const serviceDescription = cleanString(body.serviceDescription, 1000);
       const quality = cleanString(body.partQuality || 'Por definir', 80);
+      const paymentMode = body.paymentMode === 'cash_on_delivery' ? 'cash_on_delivery' : 'prepaid';
       const partAmount = amount(body.partsAmount);
       const laborAmount = amount(body.laborAmount);
 
@@ -1929,14 +1963,14 @@ export default async function handler(req: any, res: any): Promise<void> {
           if (!customer.rowCount) throw Object.assign(new Error('No existe una cuenta de cliente con ese correo.'), { publicStatus: 404 });
           const orderNumber = makeOrderNumber();
           const inserted = await client.query(
-            `INSERT INTO repair_orders(order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,parts_amount,labor_amount,total_amount,status,payment_status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'awaiting_payment','unpaid',$10) RETURNING id,order_number,status,payment_status,total_amount`,
-            [orderNumber, customer.rows[0].id, deviceModel, issue, serviceDescription, quality, partAmount, laborAmount, Number((partAmount + laborAmount).toFixed(2)), user.id]
+            `INSERT INTO repair_orders(order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,parts_amount,labor_amount,total_amount,status,payment_status,payment_mode,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'awaiting_payment','unpaid',$10,$11) RETURNING id,order_number,status,payment_status,payment_mode,total_amount`,
+            [orderNumber, customer.rows[0].id, deviceModel, issue, serviceDescription, quality, partAmount, laborAmount, Number((partAmount + laborAmount).toFixed(2)), paymentMode, user.id]
           );
           const order = inserted.rows[0];
           await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: false, supplierAssigned: false });
           return order;
         });
-        send(res, 201, { order: created, message: 'Cotización guardada. El técnico y el proveedor se asignarán después de confirmar el pago.' });
+        send(res, 201, { order: created, message: paymentMode === 'cash_on_delivery' ? 'Cotización creada. El cliente podrá autorizarla para pagar al recibir.' : 'Cotización guardada. El técnico y el proveedor se asignarán después de confirmar el pago.' });
       } catch (error: any) {
         if (error?.publicStatus) { fail(res, error.publicStatus, error.message); return; }
         if (error?.code === '23503') { fail(res, 400, 'Una de las cuentas seleccionadas ya no está disponible.'); return; }
