@@ -886,6 +886,35 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    if (pathname === '/api/storefront/config' && req.method === 'GET') {
+      res.setHeader('Cache-Control','public, max-age=60, stale-while-revalidate=300');
+      const [shipping,services]=await Promise.all([
+        pool.query(`SELECT config FROM store_shipping_settings WHERE id='default' LIMIT 1`),
+        pool.query(`SELECT category,price FROM store_service_prices
+          WHERE is_active=true AND device_model='' AND variant=''
+          ORDER BY updated_at DESC`)
+      ]);
+      if (!shipping.rowCount) {
+        fail(res,503,'Las opciones de entrega todavía no están configuradas.');
+        return;
+      }
+      const repairPricesByCategory: Record<string,number> = {};
+      for (const service of services.rows) {
+        const key = service.category === 'screen_installation' ? 'Pantalla OLED'
+          : service.category === 'battery_installation' ? 'Batería'
+          : service.category === 'backglass_installation' ? 'Tapa trasera'
+          : service.category === 'port_maintenance' ? 'Flex de carga' : '';
+        if (key) repairPricesByCategory[key] = Number(service.price);
+      }
+      send(res,200,{config:{
+        ...shipping.rows[0].config,
+        sellerName:'Tapachula Store',
+        repairPricesByCategory,
+        repairServiceEnabled:Object.keys(repairPricesByCategory).length>0
+      }});
+      return;
+    }
+
     if (pathname === '/api/storefront/catalog' && req.method === 'GET') {
       // Public catalogue is independent from supplier stock and owner publication.
       // Only public prices and a boolean availability flag leave the server.
@@ -3601,6 +3630,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       fail(res, 409, 'La modalidad de entrega seleccionada no está disponible.');
     } else if (code === 'REPAIR_PICKUP_UNAVAILABLE') {
       fail(res, 400, 'La recolección y devolución solo está disponible para reparaciones dentro de Tapachula.');
+    } else if (code === 'REPAIR_PRICE_UNAVAILABLE') {
+      fail(res, 409, 'La mano de obra de esta reparación todavía no tiene precio autorizado. Quita la instalación o solicita una cotización.');
     } else if (code.startsWith('INSUFFICIENT_STOCK:')) {
       fail(res, 409, 'No hay inventario suficiente para ' + code.slice('INSUFFICIENT_STOCK:'.length) + '. Actualiza tu carrito.');
     } else if (code === 'PRODUCT_UNAVAILABLE') {
