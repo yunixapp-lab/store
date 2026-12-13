@@ -732,6 +732,14 @@ export default async function handler(req: any, res: any): Promise<void> {
         const order = orderResult.rows[0];
         if (order.payment_status !== 'pending') return { error:'Este pedido ya fue procesado.' };
         if (Math.abs(Number(order.total_amount)-receivedAmount) > 0.01) return { error:'El importe recibido no coincide con el total del pedido.' };
+        const duplicateReference = await client.query('SELECT id FROM store_order_payment_confirmations WHERE payment_reference=$1 LIMIT 1',[reference]);
+        if (duplicateReference.rowCount) return { error:'Esta referencia bancaria ya fue utilizada en otra confirmación.' };
+        await client.query("SET LOCAL app.payment_verified = 'true'");
+        await client.query(
+          `INSERT INTO store_order_payment_confirmations(order_id,payment_reference,received_amount,verified_by)
+           VALUES($1,$2,$3,$4)`,
+          [order.id,reference,receivedAmount,user.id]
+        );
         await client.query(`UPDATE store_orders SET payment_status='paid',order_status='preparing',payment_reference=$2,paid_at=now(),verified_by=$3,updated_at=now() WHERE id=$1`,
           [order.id,reference,user.id]);
         await client.query("SET LOCAL app.history_verified = 'true'");
