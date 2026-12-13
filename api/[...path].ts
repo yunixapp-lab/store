@@ -1701,6 +1701,152 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    if (pathname === '/api/admin/store-pricing' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const [screens,batteries,backglasses,services] = await Promise.all([
+        pool.query(`SELECT p.id,'screen' AS product_type,p.device_model,p.screen_type AS variant,
+          COALESCE(l.store_title,'') AS title,l.sale_price,COALESCE(l.published,false) AS published,
+          COALESCE((SELECT json_agg(json_build_object('supplierName',COALESCE(sp.business_name,su.full_name),
+            'supplierCost',i.supplier_cost,'quantity',i.quantity,'active',i.is_active AND su.is_active))
+            FROM supplier_screen_inventory i JOIN app_users su ON su.id=i.supplier_user_id
+            LEFT JOIN supplier_profiles sp ON sp.user_id=su.id WHERE i.store_product_id=p.id),'[]'::json) AS offers
+          FROM store_screen_products p LEFT JOIN store_screen_product_listings l ON l.product_id=p.id
+          ORDER BY p.device_model,p.screen_type`),
+        pool.query(`SELECT p.id,'battery' AS product_type,p.device_model,p.battery_type AS variant,
+          COALESCE(l.store_title,'') AS title,l.sale_price,COALESCE(l.published,false) AS published,
+          COALESCE((SELECT json_agg(json_build_object('supplierName',COALESCE(sp.business_name,su.full_name),
+            'supplierCost',i.supplier_cost,'quantity',i.quantity,'active',i.is_active AND su.is_active))
+            FROM supplier_battery_inventory i JOIN app_users su ON su.id=i.supplier_user_id
+            LEFT JOIN supplier_profiles sp ON sp.user_id=su.id WHERE i.battery_product_id=p.id),'[]'::json) AS offers
+          FROM store_battery_products p LEFT JOIN store_battery_product_listings l ON l.product_id=p.id
+          WHERE p.status<>'archived' ORDER BY p.device_model,p.battery_type`),
+        pool.query(`SELECT p.id,'backglass' AS product_type,p.device_model,p.color_name AS variant,
+          COALESCE(l.store_title,'') AS title,l.sale_price,COALESCE(l.published,false) AS published,
+          COALESCE((SELECT json_agg(json_build_object('supplierName',COALESCE(sp.business_name,su.full_name),
+            'supplierCost',i.supplier_cost,'quantity',i.quantity,'active',i.is_active AND su.is_active))
+            FROM supplier_backglass_inventory i JOIN app_users su ON su.id=i.supplier_user_id
+            LEFT JOIN supplier_profiles sp ON sp.user_id=su.id WHERE i.backglass_product_id=p.id),'[]'::json) AS offers
+          FROM store_backglass_products p LEFT JOIN store_backglass_product_listings l ON l.product_id=p.id
+          WHERE p.status<>'archived' ORDER BY p.device_model,p.color_name`),
+        pool.query(`SELECT id,category,device_model,variant,service_name,price,is_active
+          FROM store_service_prices ORDER BY category,device_model,variant,service_name`)
+      ]);
+      const products=[...screens.rows,...batteries.rows,...backglasses.rows].map((p:any)=>({
+        id:p.id,productType:p.product_type,deviceModel:p.device_model,variant:p.variant,title:p.title,
+        salePrice:p.sale_price===null?null:Number(p.sale_price),published:Boolean(p.published),
+        offers:Array.isArray(p.offers)?p.offers.map((o:any)=>({...o,supplierCost:Number(o.supplierCost),quantity:Number(o.quantity)})):[]
+      }));
+      send(res,200,{products,services:services.rows.map((x:any)=>({
+        id:x.id,category:x.category,deviceModel:x.device_model,variant:x.variant,
+        serviceName:x.service_name,price:Number(x.price),isActive:Boolean(x.is_active)
+      }))});
+      return;
+    }
+
+    if (pathname === '/api/admin/store-pricing/product' && req.method === 'PATCH') {
+      const user = await requireRole(req,res,['admin']);
+      if (!user) return;
+      const productType=body.productType;
+      const productId=cleanString(body.productId,64);
+      const salePrice=body.salePrice===null||body.salePrice===''?null:amount(body.salePrice);
+      const targets:Record<string,{product:string;listing:string;history:string}> = {
+        screen:{product:'store_screen_products',listing:'store_screen_product_listings',history:'screen'},
+        battery:{product:'store_battery_products',listing:'store_battery_product_listings',history:'battery'},
+        backglass:{product:'store_backglass_products',listing:'store_backglass_product_listings',history:'backglass'}
+      };
+      const target=targets[productType];
+      if(!target||!/^([a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(productId)||
+        (body.salePrice!==null&&body.salePrice!==''&&(salePrice===null||salePrice<=0))){
+        fail(res,400,'Indica una variante y un precio mayor que cero, o deja el precio sin configurar.');return;
+      }
+      const saved=await withTransaction(async client=>{
+        const old=await client.query(`SELECT sale_price FROM ${target.listing} WHERE product_id=$1 FOR UPDATE`,[productId]);
+        const oldPrice=old.rowCount?Number(old.rows[0].sale_price):null;
+        const result=await client.query(
+          `INSERT INTO ${target.listing}(product_id,sale_price,published,published_by)
+           SELECT id,$2,false,$3 FROM ${target.product} WHERE id=$1
+           ON CONFLICT(product_id) DO UPDATE SET sale_price=EXCLUDED.sale_price,
+             published=CASE WHEN EXCLUDED.sale_price<=0 THEN false ELSE ${target.listing}.published END,
+             published_by=EXCLUDED.published_by,updated_at=now()
+           RETURNING product_id,sale_price,published`,
+          [productId,salePrice||0,user.id]
+        );
+        if(!result.rowCount)return null;
+        if(oldPrice!== (salePrice===null?0:salePrice)){
+          await client.query(`INSERT INTO store_price_history(target_type,target_id,old_price,new_price,changed_by)
+            VALUES($1,$2,$3,$4,$5)`,[target.history,productId,oldPrice,salePrice,user.id]);
+        }
+        return result.rows[0];
+      });
+      if(!saved){fail(res,404,'La variante no existe en el catálogo.');return;}
+      send(res,200,{saved:true,salePrice:Number(saved.sale_price),published:Boolean(saved.published)});
+      return;
+    }
+
+    if (pathname === '/api/admin/store-pricing/services' && req.method === 'POST') {
+      const user=await requireRole(req,res,['admin']);
+      if(!user)return;
+      const allowed=['screen_installation','battery_installation','backglass_installation','port_maintenance','technical_service','local_delivery','other'];
+      const category=body.category;
+      const deviceModel=cleanString(body.deviceModel,120);
+      const variant=cleanString(body.variant,120);
+      const serviceName=cleanString(body.serviceName,160);
+      const price=amount(body.price);
+      const isActive=body.isActive!==false;
+      if(!allowed.includes(category)||serviceName.length<2||price===null){fail(res,400,'Revisa el tipo, nombre y precio de la tarifa.');return;}
+      const saved=await withTransaction(async client=>{
+        const result=await client.query(
+          `INSERT INTO store_service_prices(category,device_model,variant,service_name,price,is_active,updated_by)
+           VALUES($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT(category,device_model,variant,service_name) DO UPDATE SET price=EXCLUDED.price,
+             is_active=EXCLUDED.is_active,updated_by=EXCLUDED.updated_by,updated_at=now()
+           RETURNING id,category,device_model,variant,service_name,price,is_active`,
+          [category,deviceModel,variant,serviceName,price,isActive,user.id]);
+        const item=result.rows[0];
+        await client.query(`INSERT INTO store_price_history(target_type,target_id,old_price,new_price,changed_by)
+          VALUES('service',$1,NULL,$2,$3)`,[item.id,price,user.id]);
+        return item;
+      });
+      send(res,201,{service:{...saved,price:Number(saved.price),isActive:Boolean(saved.is_active)}});
+      return;
+    }
+
+    const servicePriceMatch=pathname.match(/^\/api\/admin\/store-pricing\/services\/([a-f0-9-]+)$/i);
+    if(servicePriceMatch&&req.method==='PATCH'){
+      const user=await requireRole(req,res,['admin']);
+      if(!user)return;
+      const allowed=['screen_installation','battery_installation','backglass_installation','port_maintenance','technical_service','local_delivery','other'];
+      const price=amount(body.price);
+      const serviceName=cleanString(body.serviceName,160);
+      const category=body.category;
+      if(price===null||!allowed.includes(category)||serviceName.length<2){fail(res,400,'Revisa los datos de la tarifa.');return;}
+      const saved=await withTransaction(async client=>{
+        const old=await client.query(`SELECT price FROM store_service_prices WHERE id=$1 FOR UPDATE`,[servicePriceMatch[1]]);
+        if(!old.rowCount)return null;
+        const result=await client.query(
+          `UPDATE store_service_prices SET category=$2,device_model=$3,variant=$4,service_name=$5,
+             price=$6,is_active=$7,updated_by=$8,updated_at=now() WHERE id=$1
+           RETURNING id,category,device_model,variant,service_name,price,is_active`,
+          [servicePriceMatch[1],category,cleanString(body.deviceModel,120),cleanString(body.variant,120),
+           serviceName,price,body.isActive===true,user.id]);
+        await client.query(`INSERT INTO store_price_history(target_type,target_id,old_price,new_price,changed_by)
+          VALUES('service',$1,$2,$3,$4)`,[servicePriceMatch[1],Number(old.rows[0].price),price,user.id]);
+        return result.rows[0];
+      });
+      if(!saved){fail(res,404,'No encontramos esa tarifa.');return;}
+      send(res,200,{service:{...saved,price:Number(saved.price),isActive:Boolean(saved.is_active)}});
+      return;
+    }
+
+    if(pathname==='/api/storefront/service-prices'&&req.method==='GET'){
+      res.setHeader('Cache-Control','public, max-age=15, stale-while-revalidate=60');
+      const result=await pool.query(`SELECT category,device_model,variant,service_name,price
+        FROM store_service_prices WHERE is_active=true ORDER BY category,device_model,variant`);
+      send(res,200,{services:result.rows.map((x:any)=>({...x,price:Number(x.price)}))});
+      return;
+    }
+
     if (pathname === '/api/admin/staff' && req.method === 'POST') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
