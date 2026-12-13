@@ -1613,7 +1613,22 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     fail(res, 404, 'Ruta de API no encontrada.');
   } catch (error: any) {
-    console.error('Tapachula Store API error:', error?.message || error);
-    fail(res, 500, 'Ocurrió un error interno. Intenta nuevamente.');
+    const code = String(error?.message || '');
+    console.error('Tapachula Store API error:', code);
+    if (code === 'SHIPPING_CONFIG_MISSING') {
+      fail(res, 503, 'Las tarifas de entrega aún no están configuradas. Intenta más tarde.');
+    } else if (code === 'DELIVERY_REQUIRES_QUOTE') {
+      fail(res, 409, 'Esta dirección requiere cotización de entrega. Selecciona otra modalidad o contacta a Tapachula Store.');
+    } else if (code === 'DELIVERY_UNAVAILABLE') {
+      fail(res, 409, 'La modalidad de entrega seleccionada no está disponible.');
+    } else if (code === 'REPAIR_PICKUP_UNAVAILABLE') {
+      fail(res, 400, 'La recolección y devolución solo está disponible para reparaciones dentro de Tapachula.');
+    } else if (code.startsWith('INSUFFICIENT_STOCK:')) {
+      fail(res, 409, 'No hay inventario suficiente para ' + code.slice('INSUFFICIENT_STOCK:'.length) + '. Actualiza tu carrito.');
+    } else if (code === 'PRODUCT_UNAVAILABLE') {
+      fail(res, 409, 'Uno de los productos ya no está disponible. Actualiza tu carrito.');
+    } else {
+      fail(res, 500, 'Ocurrió un error interno. Intenta nuevamente.');
+    }
   }
 }
