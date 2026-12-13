@@ -228,6 +228,8 @@ function buildPath(
 
 export default function App() {
   const [products, setProducts] = useState<Product[]>(() => {
+    // Demo merchandise is never published or treated as inventory in production.
+    if (import.meta.env.PROD) return [];
     const appleOnly = loadStoredArray(
       STORAGE_KEYS.products,
       INITIAL_PRODUCTS,
@@ -241,6 +243,7 @@ export default function App() {
     }));
   });
   const [cart, setCart] = useState<CartItem[]>(() => {
+    if (import.meta.env.PROD) return [];
     const initialProducts = loadStoredArray(
       STORAGE_KEYS.products,
       INITIAL_PRODUCTS,
@@ -256,13 +259,17 @@ export default function App() {
     });
   });
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
-    loadStoredArray(STORAGE_KEYS.orders, INITIAL_ORDERS, true)
+    import.meta.env.PROD ? [] : loadStoredArray(STORAGE_KEYS.orders, INITIAL_ORDERS, true)
   );
   const [user, setUser] = useState<UserProfile>(() =>
-    loadStoredObject(STORAGE_KEYS.user, INITIAL_USER)
+    import.meta.env.PROD
+      ? { initials: '', name: '', email: '', phone: '', address: '', city: '', postalCode: '' }
+      : loadStoredObject(STORAGE_KEYS.user, INITIAL_USER)
   );
   const [storeConfig, setStoreConfig] = useState<StoreConfig>(() => {
-    const loaded = loadStoredObject(STORAGE_KEYS.config, INITIAL_STORE_CONFIG);
+    const loaded = import.meta.env.PROD
+      ? INITIAL_STORE_CONFIG
+      : loadStoredObject(STORAGE_KEYS.config, INITIAL_STORE_CONFIG);
     return {
       ...INITIAL_STORE_CONFIG,
       ...loaded,
@@ -460,50 +467,29 @@ export default function App() {
     return () => { cancelled = true; };
   }, [route]);
 
+  // Public checkout configuration is read-only from Neon; never overwrite server
+  // prices or inventory from localStorage or a demo catalogue.
   useEffect(() => {
-    if (authSession?.role !== 'admin') return;
     const controller = new AbortController();
-    fetch('/api/admin/store-shipping-config', {
-      method: 'POST',
-      signal: controller.signal,
+    fetch('/api/storefront/config', {
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ config: {
-        express24hEnabled: storeConfig.express24hEnabled,
-        express24hLabel: storeConfig.express24hLabel,
-        express24hPriceMxn: storeConfig.express24hPriceMxn,
-        express24hFreeThresholdMxn: storeConfig.express24hFreeThresholdMxn,
-        tapachula1hEnabled: storeConfig.tapachula1hEnabled,
-        tapachula1hLabel: storeConfig.tapachula1hLabel,
-        tapachulaMaxAutoKm: storeConfig.tapachulaMaxAutoKm,
-        distanceTiers: storeConfig.distanceTiers,
-        repairPickupReturnFeeMxn: 100,
-        repairPickupReturnFreeThresholdMxn: 2000,
-      } }),
-    }).catch(() => undefined);
-    fetch('/api/admin/store-catalog/sync', {
-      method: 'POST',
+      cache: 'no-store',
       signal: controller.signal,
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        products: products.map(product => ({
-          id: product.id,
-          name: product.name,
-          category: product.category,
-          price: product.price,
-          repairUnitPrice: storeConfig.repairServiceEnabled ? (storeConfig.repairPricesByCategory[product.category] ?? 0) : 0,
-          stock: product.stock,
-          published: product.published,
-          screenInventoryId: product.screenInventoryId,
-          screenProductId: product.storeScreenProductId,
-        })),
-      }),
+      headers: { Accept: 'application/json' },
+    }).then(async (response) => {
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data?.config && typeof data.config === 'object' ? data.config : null;
+    }).then((config) => {
+      if (!controller.signal.aborted && config) {
+        setStoreConfig((current) => ({ ...current, ...config, sellerName: 'Tapachula Store' }));
+      }
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [authSession, products, storeConfig]);
+  }, []);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.products,
@@ -523,6 +509,7 @@ export default function App() {
   }, [cart]);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
     } catch {
@@ -531,6 +518,7 @@ export default function App() {
   }, [orders]);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
     } catch {
@@ -539,6 +527,7 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
+    if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEYS.config,
@@ -710,22 +699,21 @@ export default function App() {
     shipping: ShippingInfo
   ): Promise<{ order: OrderRecord | null; redirectUrl?: string; error?: string }> => {
     if (cart.length === 0) return { order: null, error: 'Tu carrito está vacío.' };
-    if (cart.some((item) => item.catalogPart)) {
-      return {
-        order: null,
-        error: 'Las piezas del catálogo requieren validación directa de disponibilidad y proveedor antes de crear el pedido. Contacta a un asesor; no se registró ningún cobro ni pedido.',
-      };
-    }
-    if (shipping.paymentMethod !== 'conekta_bnpl') {
-      return { order: null, error: 'El pago en línea requiere que Conekta esté habilitado en esta tienda.' };
-    }
-    if (shipping.paymentMethod === 'conekta_bnpl' && !shipping.conektaProvider) {
-      return { order: null, error: 'Selecciona un proveedor de financiamiento.' };
+    // All first-release orders use manual bank transfer. Prices, stock and supplier
+    // assignment for live catalogue parts are revalidated by the server against Neon.
+    if (shipping.paymentMethod !== 'stp') {
+      return { order: null, error: 'El método de pago seleccionado no está habilitado.' };
     }
     const items = cart.map(item => ({
       productId: item.productId,
       quantity: item.quantity,
       withRepair: Boolean(item.withRepair && storeConfig.repairServiceEnabled),
+      ...(item.catalogPart ? {
+        catalogPart: {
+          catalogProductId: item.catalogPart.catalogProductId,
+          kind: item.catalogPart.kind,
+        },
+      } : {}),
     }));
     const response = await fetch('/api/store/orders', {
       method: 'POST',
@@ -733,8 +721,7 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items,
-        paymentMethod: shipping.paymentMethod,
-        ...(shipping.paymentMethod === 'conekta_bnpl' ? { conektaProvider: shipping.conektaProvider } : {}),
+        paymentMethod: 'stp',
         customerName: shipping.fullName,
         customerPhone: shipping.phone,
         customerEmail: authSession?.email ?? '',
