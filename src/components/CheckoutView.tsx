@@ -182,7 +182,6 @@ export function CheckoutView({
       } => entry !== null
     );
 
-  const hasCatalogParts = items.some((item) => Boolean(item.catalogPart));
   const itemCount = resolvedLines.reduce((acc, l) => acc + l.quantity, 0);
   const partsSubtotal = resolvedLines.reduce(
     (acc, l) => acc + l.product.price * l.quantity,
@@ -302,7 +301,7 @@ export function CheckoutView({
     [storeConfig, catalogQuoteMessage]
   );
   const hasWhatsappContact = storeConfig.sellerWhatsappNumber.replace(/\D/g, '').length >= 10;
-  const requiresCheckoutAdvisor = requiresSellerContact || conektaProviders.length === 0 || hasCatalogParts;
+  const requiresCheckoutAdvisor = requiresSellerContact;
 
   const checkoutUpsell = useMemo(
     () =>
@@ -404,6 +403,14 @@ export function CheckoutView({
           </p>
         </div>
 
+        <a
+          href={buildSellerContactHref(storeConfig, 'Hola Tapachula Store. Ya registré el pedido ' + confirmedOrder.id + ' por ' + formatMxn(confirmedOrder.total) + '. Por favor envíenme las instrucciones oficiales de transferencia y la referencia de pago.')}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-[#1D1D1F] px-6 py-3 text-[14px] font-medium text-white hover:bg-black"
+        >
+          <MessageCircle className="h-4 w-4" aria-hidden="true"/> Solicitar instrucciones de transferencia
+        </a>
         <div className="flex flex-col sm:flex-row gap-3">
           <button
             type="button"
@@ -532,13 +539,11 @@ export function CheckoutView({
             <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#8A1738]">TU BOLSA ESTÁ LISTA</p>
             <h2 className="mt-1 text-base font-semibold text-[#25252B]">Confirma los detalles antes de pagar</h2>
             <p className="mt-1 max-w-2xl text-xs leading-5 text-[#68656B]">
-              {hasCatalogParts
-                ? 'Las piezas del catálogo requieren confirmar existencia, proveedor y compatibilidad. Un asesor revisará tu selección y te indicará cómo continuar.'
-                : 'Los pagos en línea todavía no están habilitados. Un asesor puede confirmar disponibilidad, precio final y las opciones disponibles para continuar.'}
+              'Esta dirección necesita una cotización de entrega. Puedes cambiar a envío en 24 horas o solicitar al equipo que confirme la tarifa antes de registrar el pedido.'
             </p>
           </div>
-          <a href={paymentContactHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-xs font-semibold text-white hover:bg-[#72132E]">
-            <MessageCircle className="h-4 w-4" aria-hidden="true"/> Solicitar confirmación por WhatsApp
+          <a href={sellerContactHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#8A1738] px-5 text-xs font-semibold text-white hover:bg-[#72132E]">
+            <MessageCircle className="h-4 w-4" aria-hidden="true"/> Cotizar entrega por WhatsApp
           </a>
         </section>
       )}
