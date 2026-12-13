@@ -113,6 +113,7 @@ export interface Product {
   series?: AppleSeries;
   category: Category;
   screenInventoryId?: string;
+  storeScreenProductId?: string;
   screenTechnology?: ScreenTechnology;
   deviceModel?: string;
   price: number;
@@ -169,6 +170,7 @@ export interface RepairAssessment {
   answers: { question: string; answer: string }[];
   screenTechnology?: ScreenTechnology;
   screenInventoryId?: string;
+  screenProductId?: string;
   completedAt: number;
 }
 
@@ -250,6 +252,7 @@ export interface OrderLineItem {
   repairUnitPrice?: number;
   repairAssessment?: RepairAssessment;
   screenInventoryId?: string;
+  screenProductId?: string;
   screenTechnology?: ScreenTechnology;
   deviceModel?: string;
 }
