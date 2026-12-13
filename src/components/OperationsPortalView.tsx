@@ -89,8 +89,8 @@ export function OperationsPortalView({ session, onSignOut }: {
   const request = useCallback(async (path: string, method = 'GET', payload?: unknown) => {
     const response = await fetch(path, {
       method,
+      credentials: 'same-origin',
       headers: {
-        Authorization: 'Bearer ' + session.token,
         ...(payload ? { 'Content-Type': 'application/json' } : {}),
       },
       body: payload ? JSON.stringify(payload) : undefined,
@@ -98,7 +98,7 @@ export function OperationsPortalView({ session, onSignOut }: {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'No se pudo completar la operación.');
     return data;
-  }, [session.token]);
+  }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
