@@ -741,7 +741,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const merchandiseSubtotal = Number((subtotal + repairTotal).toFixed(2));
         const hasStandardMerchandise = prepared.some((line: any) => line.repairUnitPrice <= 0);
         const hasRepairService = prepared.some((line: any) => line.repairUnitPrice > 0);
-        const cityKey = shippingCity.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+        const cityKey = shippingCity.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
         const isTapachulaCity = cityKey.startsWith('tapachula');
         let productShippingCost = 0;
         let serverDeliveryLabel = 'Reparación · entrega personal del equipo';
