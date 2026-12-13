@@ -1098,7 +1098,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, order.id, user, 'customer_payment_confirmed_by_owner', { paymentReference: reference });
         return { paid: true, orderNumber: order.order_number };
       });
-      if ('error' in result) { fail(res, 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, { ...result, message: 'Cobro confirmado. Ahora asigna el técnico y el proveedor para emitir el código A.' });
       return;
     }
@@ -1158,7 +1158,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
         return { customerCode, orderNumber: order.order_number };
       });
-      if ('error' in result) { fail(res, 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, { customerCodeA: result.customerCode, orderNumber: result.orderNumber, message: 'Orden asignada. Entrega el código A al cliente; caduca en 24 horas.' });
       return;
     }
@@ -1186,7 +1186,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, rotateCustomerCodeMatch[1], user, 'customer_authorization_reissued', { expiresInHours: 24 });
         return { code, orderNumber: row.order_number };
       });
-      if ('error' in result) { fail(res, 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, { customerCodeA: result.code, orderNumber: result.orderNumber, message: 'Se generó un nuevo código A. El código anterior quedó invalidado.' });
       return;
     }
@@ -1223,7 +1223,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, verifyACodeMatch[1], user, 'customer_code_verified', { supplierCodeIssued: Boolean(supplierCode) });
         return { supplierCode };
       });
-      if ('error' in result) { fail(res, 429, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 429, result.error); return; }
       send(res, 200, {
         verified: true,
         supplierCodeB: result.supplierCode,
@@ -1254,7 +1254,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, row.repair_order_id, user, 'supplier_delivery_confirmed', { partRequestId: row.part_request_id, paymentRemainsManual: true });
         return { confirmed: true };
       });
-      if ('error' in result) { fail(res, 429, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 429, result.error); return; }
       send(res, 200, { confirmed: true, paymentStatus: 'pending', message: 'Entrega registrada. El pago queda pendiente de autorización manual del propietario.' });
       return;
     }
@@ -1277,7 +1277,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         await event(client, techStatusMatch[1], user, 'technician_status_updated', { status: nextStatus });
         return { updated: true };
       });
-      if ('error' in result) { fail(res, 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, result);
       return;
     }
@@ -1303,7 +1303,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           amount: Number(completed.technician_amount), verificationType: 'customer_delivery_confirmed', verifiedBy: user.id });
         return { delivered: true };
       });
-      if ('error' in result) { fail(res, 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, result);
       return;
     }
@@ -1388,7 +1388,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         return { paid: true, paymentEntryId: entry.rows[0].id };
       });
-      if ('error' in result) { fail(res, 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, { ...result, message: 'Pago registrado manualmente. No se ejecutó ninguna transferencia.' });
       return;
     }
