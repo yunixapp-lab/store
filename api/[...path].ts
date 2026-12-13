@@ -611,9 +611,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
       const [summary, entries] = await Promise.all([
         pool.query(`SELECT count(*)::int AS total_records,COALESCE(sum(amount),0)::numeric(12,2) AS total_amount,
-          count(*) FILTER (WHERE occurred_at>=now()-interval '7 days')::int AS weekly_records,
+          COALESCE(sum(quantity) FILTER (WHERE occurred_at>=now()-interval '7 days'),0)::int AS weekly_records,
           COALESCE(sum(amount) FILTER (WHERE occurred_at>=now()-interval '7 days'),0)::numeric(12,2) AS weekly_amount,
-          count(*) FILTER (WHERE occurred_at>=date_trunc('month',now()))::int AS monthly_records,
+          COALESCE(sum(quantity) FILTER (WHERE occurred_at>=date_trunc('month',now())),0)::int AS monthly_records,
           COALESCE(sum(amount) FILTER (WHERE occurred_at>=date_trunc('month',now())),0)::numeric(12,2) AS monthly_amount,
           count(*) FILTER (WHERE history_type='purchase')::int AS purchases,
           count(*) FILTER (WHERE history_type='repair')::int AS repairs,
