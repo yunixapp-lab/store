@@ -8,7 +8,7 @@ export type AppRoute =
   | 'account'
   | 'legal';
 
-export type AccountRole = 'customer' | 'admin' | 'technician' | 'supplier';
+export type AccountRole = 'customer' | 'admin' | 'technician' | 'supplier' | 'delivery_partner';
 
 export interface AuthSession {
   email: string;
