@@ -190,19 +190,50 @@ async function consumeRateLimit(scope: string, key: string, maxAttempts: number,
 async function clearRateLimit(scope: string, key: string): Promise<void> {
   await pool.query('DELETE FROM api_rate_limits WHERE scope=$1 AND key_hash=$2',[scope,rateLimitHash(scope,key)]);
 }
+function usesSecureCookies(): boolean {
+  return process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
+}
+function sessionCookieName(): string {
+  // __Host- cookies are host-only, Secure, and cannot be scoped to a parent domain.
+  return usesSecureCookies() ? '__Host-ts_session' : 'ts_session';
+}
 function readSessionCookie(req: any): string {
   const raw = typeof req.headers?.cookie === 'string' ? req.headers.cookie : '';
-  const item = raw.split(';').map((part: string) => part.trim()).find((part: string) => part.startsWith('ts_session='));
-  const token = item ? item.slice('ts_session='.length) : '';
-  return /^[A-Za-z0-9_-]{40,64}$/.test(token) ? token : '';
+  const name = sessionCookieName();
+  const matches = raw.split(';').map((part: string) => part.trim())
+    .filter((part: string) => part.startsWith(name + '='));
+  // Reject duplicate cookie names rather than choosing an ambiguous value.
+  if (matches.length !== 1) return '';
+  const token = matches[0].slice(name.length + 1);
+  return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : '';
+}
+function hasSessionCookie(req: any): boolean {
+  const raw = typeof req.headers?.cookie === 'string' ? req.headers.cookie : '';
+  return raw.split(';').some((part: string) => {
+    const name = part.trim().split('=', 1)[0];
+    return name === '__Host-ts_session' || name === 'ts_session';
+  });
 }
 function setSessionCookie(res: any, token: string, maxAge = 8 * 60 * 60): void {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `ts_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`);
+  const secure = usesSecureCookies();
+  const name = sessionCookieName();
+  const attributes = [
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+    `Max-Age=${Math.max(1, Math.min(8 * 60 * 60, Math.floor(maxAge)))}`,
+    ...(secure ? ['Secure'] : []),
+    'Priority=High',
+  ];
+  // Cookie value is only a 256-bit random bearer token: no identity, role, or profile data.
+  res.setHeader('Set-Cookie', `${name}=${token}; ${attributes.join('; ')}`);
 }
 function clearSessionCookie(res: any): void {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `ts_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`);
+  const secure = usesSecureCookies();
+  const names = ['__Host-ts_session', 'ts_session'];
+  res.setHeader('Set-Cookie', names.map((name) =>
+    `${name}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`
+  ));
 }
 async function createSession(user: SessionUser, res: any): Promise<Record<string, unknown>> {
   const token = crypto.randomBytes(32).toString('base64url');
@@ -337,7 +368,7 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // Cookie-authenticated writes and authentication mutations are same-origin only.
   if (['POST','PUT','PATCH','DELETE'].includes(method) &&
-      (Boolean(readSessionCookie(req)) || pathname.startsWith('/api/auth/')) &&
+      (hasSessionCookie(req) || pathname.startsWith('/api/auth/')) &&
       !validateSameOrigin(req)) {
     fail(res, 403, 'Solicitud de origen no válido.');
     return;
