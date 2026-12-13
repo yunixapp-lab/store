@@ -13,8 +13,9 @@ type RepairOrder = {
   labor_amount: string | number; total_amount: string | number;
   status: string; payment_status: string; created_at: string;
   customer_name: string; customer_email: string; technician_name?: string;
-  technician_amount?: string | number; supplier_amount?: string | number; gross_margin?: string | number;
-  supplier_name?: string; part_status?: string;
+  technician_amount?: string | number; delivery_driver_amount?: string | number;
+  supplier_amount?: string | number; gross_margin?: string | number | null; net_margin?: string | number | null;
+  supplier_cost_recorded?: boolean; supplier_name?: string; part_status?: string;
 };
 type Obligation = {
   id: string; repair_order_id: string; order_number: string;
@@ -83,7 +84,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [supplierCodes, setSupplierCodes] = useState<Record<string, string>>({});
   const [ownerSupplierCodes, setOwnerSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
-  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; partDescription: string }>>({});
+  const [assignments, setAssignments] = useState<Record<string, { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string }>>({});
   const [supplierInventoryDrafts, setSupplierInventoryDrafts] = useState<Record<string, SupplierInventoryDraft>>({});
   const [storeListingDrafts, setStoreListingDrafts] = useState<Record<string, StoreListingDraft>>({});
 
@@ -185,11 +186,12 @@ export function OperationsPortalView({ session, onSignOut }: {
 
   const assignOrder = async (order: RepairOrder) => {
     await run(async () => {
-      const draft = assignments[order.id] || { technicianId: '', technicianAmount: '0', supplierId: '', supplierAmount: '0', partDescription: order.service_description };
+      const draft = assignments[order.id] || { technicianId: '', technicianAmount: '0', supplierId: '', supplierAmount: '0', deliveryDriverAmount: '0', partDescription: order.service_description };
       if (!draft.technicianId) throw new Error('Selecciona al técnico que realizará la reparación.');
       const data = await request('/api/admin/repair-orders/' + order.id + '/assign', 'POST', {
         technicianId: draft.technicianId,
         technicianAmount: Number(draft.technicianAmount || 0),
+        deliveryDriverAmount: Number(draft.deliveryDriverAmount || 0),
         supplierId: draft.supplierId || null,
         supplierAmount: Number(draft.supplierAmount || 0),
         partDescription: draft.partDescription,
@@ -565,12 +567,14 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <div><p className="font-mono text-sm font-semibold text-[#1D1D1F]">{order.order_number}</p><p className="mt-1 font-semibold text-[#1D1D1F]">{order.device_model} · {order.service_description}</p><p className="mt-1 text-sm text-[#6E6E73]">{order.customer_name} · {order.customer_email}</p></div>
                     <span className="rounded-full bg-[#F5F5F7] px-3 py-1 text-xs font-medium text-[#55555D]">{prettyStatus(order.status)}</span>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-3 xl:grid-cols-6">
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm md:grid-cols-4 xl:grid-cols-4">
                     <div><p className="text-xs text-[#777780]">Pieza cliente</p><p className="font-semibold">{mxn(order.parts_amount)}</p></div>
                     <div><p className="text-xs text-[#777780]">Mano de obra cliente</p><p className="font-semibold">{mxn(order.labor_amount)}</p></div>
-                    <div><p className="text-xs text-[#777780]">Pago técnico</p><p className="font-semibold">{mxn(order.technician_amount || 0)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Costo técnico</p><p className="font-semibold">{mxn(order.technician_amount || 0)}</p></div>
                     <div><p className="text-xs text-[#777780]">Costo proveedor</p><p className="font-semibold">{mxn(order.supplier_amount || 0)}</p></div>
-                    <div><p className="text-xs text-[#777780]">Margen bruto</p><p className="font-semibold">{mxn(order.gross_margin ?? Number(order.total_amount) - Number(order.technician_amount || 0) - Number(order.supplier_amount || 0))}</p></div>
+                    <div><p className="text-xs text-[#777780]">Margen bruto</p><p className="font-semibold">{order.supplier_cost_recorded ? mxn(order.gross_margin || 0) : 'Pendiente'}</p></div>
+                    <div><p className="text-xs text-[#777780]">Costo repartidor</p><p className="font-semibold">{mxn(order.delivery_driver_amount || 0)}</p></div>
+                    <div><p className="text-xs text-[#777780]">Margen neto operativo</p><p className="font-semibold">{order.supplier_cost_recorded ? mxn(order.net_margin || 0) : 'Pendiente'}</p></div>
                     <div><p className="text-xs text-[#777780]">Total cliente</p><p className="font-semibold">{mxn(order.total_amount)}</p></div>
                   </div>
                   <p className="mt-1 text-xs text-[#6E6E73]">Pago del cliente: {order.payment_status === 'paid' ? 'Confirmado' : 'Pendiente'}</p>
@@ -584,7 +588,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                   {order.status === 'paid' && order.payment_status === 'paid' && !order.technician_name && (
                     <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[#E5E5EA] pt-3 md:grid-cols-2">
                       <label className={label}>Técnico
-                        <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
+                        <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
                           <option value="">Seleccionar técnico</option>
                           {(workspace?.staff || []).filter(s => s.role === 'technician' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
                         </select>
@@ -596,10 +600,13 @@ export function OperationsPortalView({ session, onSignOut }: {
                         </select>
                       </label>
                       <label className={label}>Pago al técnico (MXN)
-                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.technicianAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: e.target.value, supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
+                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.technicianAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: e.target.value, supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
                       </label>
                       <label className={label}>Costo de compra al proveedor (MXN)
-                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.supplierAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: e.target.value, partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
+                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.supplierAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: e.target.value, deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
+                      </label>
+                      <label className={label}>Costo del repartidor (MXN, si aplica)
+                        <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.deliveryDriverAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: e.target.value, partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
                       </label>
                       <label className={label}>Pieza solicitada
                         <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: e.target.value } }))} />
