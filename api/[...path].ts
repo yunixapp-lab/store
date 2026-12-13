@@ -570,6 +570,102 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+
+    if (pathname === '/api/agents/v1/manifest' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
+      const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\\/+$/, '');
+      send(res, 200, {
+        name: 'Tapachula Store',
+        description: 'Comercio de refacciones para iPhone y servicios de reparación en Tapachula, Chiapas, México.',
+        website: baseUrl,
+        locale: 'es-MX',
+        currency: 'MXN',
+        areaServed: { city: 'Tapachula', region: 'Chiapas', country: 'MX' },
+        discovery: { catalog: baseUrl + '/api/agents/v1/catalog', documentation: baseUrl + '/llms.txt' },
+        capabilities: ['public_product_discovery','live_availability','public_prices','merchant_hosted_checkout_handoff'],
+        protocols: { schemaOrgJsonLd: true, httpJsonCatalog: true, universalCommerceProtocol: 'not_yet_integrated', agenticCommerceProtocol: 'not_yet_integrated', modelContextProtocol: 'not_yet_integrated' },
+        checkout: { mode: 'merchant_hosted', url: baseUrl + '/carrito', requiresCustomerAccount: true, directAgentPayment: false, paymentMethods: ['SPEI'], note: 'El cliente confirma su pedido y pago en el sitio oficial. No se aceptan pagos ni autorizaciones delegadas de agentes externos todavía.' },
+        privacy: { supplierIdentityPublic: false, supplierCostsPublic: false, internalMarginsPublic: false, customerDataPublic: false },
+        updatedAt: new Date().toISOString()
+      });
+      return;
+    }
+
+    if (pathname === '/api/agents/v1/catalog' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      const baseUrl = (process.env.APP_URL || 'https://reparacelstore.vercel.app').replace(/\\/+$/, '');
+      const [products, screens, batteries, backglasses] = await Promise.all([
+        pool.query(
+          `SELECT product_id,name,category,unit_price,stock
+           FROM store_catalog_products
+           WHERE published=true AND unit_price>0
+           ORDER BY category,name LIMIT 500`
+        ),
+        pool.query(
+          `SELECT p.id,p.device_model,p.screen_type,l.store_title,l.sales_description,l.image_url,l.sale_price,
+             EXISTS(SELECT 1 FROM supplier_screen_inventory i JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
+                    WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+           FROM store_screen_products p JOIN store_screen_product_listings l ON l.product_id=p.id
+           WHERE p.status<>'archived' AND l.published=true AND l.sale_price>0
+           ORDER BY p.device_model,p.screen_type LIMIT 500`
+        ),
+        pool.query(
+          `SELECT p.id,p.device_model,p.battery_type,l.store_title,l.sales_description,l.image_url,l.sale_price,
+             EXISTS(SELECT 1 FROM supplier_battery_inventory i JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
+                    WHERE i.battery_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+           FROM store_battery_products p JOIN store_battery_product_listings l ON l.product_id=p.id
+           WHERE p.status<>'archived' AND l.published=true AND l.sale_price>0
+           ORDER BY p.device_model,p.battery_type LIMIT 500`
+        ),
+        pool.query(
+          `SELECT p.id,p.device_model,p.color_name,l.store_title,l.sales_description,l.image_url,l.sale_price,
+             EXISTS(SELECT 1 FROM supplier_backglass_inventory i JOIN app_users su ON su.id=i.supplier_user_id AND su.is_active=true
+                    WHERE i.backglass_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+           FROM store_backglass_products p JOIN store_backglass_product_listings l ON l.product_id=p.id
+           WHERE p.status='active' AND l.published=true AND l.sale_price>0
+           ORDER BY p.device_model,p.color_name LIMIT 500`
+        )
+      ]);
+      const itemUrl = (name: string) => baseUrl + '/catalogo?q=' + encodeURIComponent(name);
+      const items = [
+        ...products.rows.map((row: any) => ({
+          id: String(row.product_id), name: row.name, category: row.category,
+          price: Number(row.unit_price), currency: 'MXN',
+          availability: Number(row.stock)>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',
+          available: Number(row.stock)>0, url: itemUrl(row.name), image: null,
+          description: row.name + ' · ' + row.category
+        })),
+        ...screens.rows.map((row: any) => {
+          const name=row.store_title || 'Pantalla ' + row.screen_type + ' para ' + row.device_model;
+          return {id:'screen:'+row.id,name,category:'Pantallas para iPhone',model:row.device_model,variant:row.screen_type,
+            description:row.sales_description||name,price:Number(row.sale_price),currency:'MXN',
+            available:Boolean(row.available),availability:row.available?'https://schema.org/InStock':'https://schema.org/OutOfStock',
+            image:row.image_url||null,url:itemUrl(name)};
+        }),
+        ...batteries.rows.map((row: any) => {
+          const name=row.store_title || 'Batería ' + row.battery_type + ' para ' + row.device_model;
+          return {id:'battery:'+row.id,name,category:'Baterías para iPhone',model:row.device_model,variant:row.battery_type,
+            description:row.sales_description||name,price:Number(row.sale_price),currency:'MXN',
+            available:Boolean(row.available),availability:row.available?'https://schema.org/InStock':'https://schema.org/OutOfStock',
+            image:row.image_url||null,url:itemUrl(name)};
+        }),
+        ...backglasses.rows.map((row: any) => {
+          const name=row.store_title || 'Tapa trasera ' + row.color_name + ' para ' + row.device_model;
+          return {id:'backglass:'+row.id,name,category:'Tapas traseras para iPhone',model:row.device_model,variant:row.color_name,
+            description:row.sales_description||name,price:Number(row.sale_price),currency:'MXN',
+            available:Boolean(row.available),availability:row.available?'https://schema.org/InStock':'https://schema.org/OutOfStock',
+            image:row.image_url||null,url:itemUrl(name)};
+        })
+      ];
+      send(res,200,{
+        merchant:{name:'Tapachula Store',url:baseUrl,areaServed:'Tapachula, Chiapas, México'},
+        currency:'MXN',locale:'es-MX',count:items.length,items,
+        rules:{pricesArePublicSalePrices:true,availabilityIsLiveBoolean:true,supplierCostsExposed:false,supplierIdentityExposed:false,exactStockExposed:false},
+        updatedAt:new Date().toISOString()
+      });
+      return;
+    }
+
     if (pathname === '/api/storefront/screen-models' && req.method === 'GET') {
       res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=1800');
       const result = await pool.query(`SELECT display_name FROM apple_device_models WHERE is_active=true ORDER BY sort_order,display_name`);
