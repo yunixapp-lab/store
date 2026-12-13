@@ -215,11 +215,12 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     if (pathname === '/api/storefront/screen-models' && req.method === 'GET') {
       const result = await pool.query(
-        `SELECT DISTINCT i.device_model
-         FROM supplier_screen_inventory i
-         JOIN store_screen_listings l ON l.inventory_id=i.id
-         WHERE i.is_active=true AND l.published=true
-         ORDER BY i.device_model ASC`
+        `SELECT DISTINCT p.device_model
+         FROM store_screen_products p
+         JOIN store_screen_product_listings l ON l.product_id=p.id
+         WHERE p.status='active' AND l.published=true
+           AND EXISTS (SELECT 1 FROM supplier_screen_inventory i WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0)
+         ORDER BY p.device_model ASC`
       );
       send(res, 200, { models: result.rows.map((row: any) => row.device_model) });
       return;
@@ -231,13 +232,13 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!model) { fail(res, 400, 'Selecciona el modelo del dispositivo.'); return; }
       const modelKey = normalizeDeviceModel(model);
       const result = await pool.query(
-        `SELECT i.id, i.device_model, i.screen_type,
-                l.store_title, l.sales_description, l.image_url,
-                l.sale_price, (i.quantity > 0 AND i.is_active) AS available
-         FROM supplier_screen_inventory i
-         JOIN store_screen_listings l ON l.inventory_id=i.id
-         WHERE i.device_model_key=$1 AND i.is_active=true AND l.published=true
-         ORDER BY l.sale_price ASC, i.screen_type ASC`,
+        `SELECT p.id, p.device_model, p.screen_type,
+                l.store_title, l.sales_description, l.image_url, l.sale_price,
+                EXISTS (SELECT 1 FROM supplier_screen_inventory i WHERE i.store_product_id=p.id AND i.is_active=true AND i.quantity>0) AS available
+         FROM store_screen_products p
+         JOIN store_screen_product_listings l ON l.product_id=p.id
+         WHERE p.device_model_key=$1 AND p.status='active' AND l.published=true
+         ORDER BY l.sale_price ASC, p.screen_type ASC`,
         [modelKey]
       );
       send(res, 200, {
@@ -433,14 +434,22 @@ export default async function handler(req: any, res: any): Promise<void> {
         fail(res, 400, 'Completa un modelo válido, tipo de pantalla, costo de compra y existencias.'); return;
       }
       const saved = await withTransaction(async (client) => {
+        const product = await client.query(
+          `INSERT INTO store_screen_products(device_model,device_model_key,screen_type,status)
+           VALUES($1,$2,$3,'pending')
+           ON CONFLICT (device_model_key,screen_type) DO UPDATE SET updated_at=now()
+           RETURNING id`,
+          [deviceModel, deviceModelKey, screenType]
+        );
         const result = await client.query(
-          `INSERT INTO supplier_screen_inventory(supplier_user_id,device_model,device_model_key,screen_type,supplier_sku,supplier_cost,quantity)
-           VALUES($1,$2,$3,$4,$5,$6,$7)
+          `INSERT INTO supplier_screen_inventory(supplier_user_id,device_model,device_model_key,screen_type,supplier_sku,supplier_cost,quantity,store_product_id)
+           VALUES($1,$2,$3,$4,$5,$6,$7,
+             (SELECT id FROM store_screen_products WHERE device_model_key=$3 AND screen_type=$4))
            ON CONFLICT (supplier_user_id,device_model_key,screen_type)
            DO UPDATE SET device_model=EXCLUDED.device_model,supplier_sku=EXCLUDED.supplier_sku,
                          supplier_cost=EXCLUDED.supplier_cost,quantity=EXCLUDED.quantity,
-                         is_active=true,updated_at=now()
-           RETURNING id,device_model,screen_type,supplier_cost,quantity`,
+                         store_product_id=EXCLUDED.store_product_id,is_active=true,updated_at=now()
+           RETURNING id,device_model,screen_type,supplier_cost,quantity,store_product_id`,
           [user.id, deviceModel, deviceModelKey, screenType, supplierSku, supplierCost, quantity]
         );
         const row = result.rows[0];
@@ -502,22 +511,26 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       const saved = await withTransaction(async (client) => {
         const result = await client.query(
-          `INSERT INTO store_screen_listings(inventory_id,store_title,sales_description,image_url,sale_price,published,published_by)
-           SELECT i.id,$2,$3,NULLIF($4,''),$5,$6,$7
+          `INSERT INTO store_screen_product_listings(product_id,store_title,sales_description,image_url,sale_price,published,published_by)
+           SELECT i.store_product_id,$2,$3,NULLIF($4,''),$5,$6,$7
            FROM supplier_screen_inventory i WHERE i.id=$1 AND i.is_active=true
-           ON CONFLICT (inventory_id) DO UPDATE
+           ON CONFLICT (product_id) DO UPDATE
              SET store_title=EXCLUDED.store_title,sales_description=EXCLUDED.sales_description,
                  image_url=EXCLUDED.image_url,sale_price=EXCLUDED.sale_price,
                  published=EXCLUDED.published,published_by=EXCLUDED.published_by,updated_at=now()
-           RETURNING inventory_id,store_title,sales_description,image_url,sale_price,published`,
+           RETURNING product_id,store_title,sales_description,image_url,sale_price,published`,
           [adminListingMatch[1], storeTitle, salesDescription, imageUrl, salePrice, published, user.id]
         );
         if (!result.rowCount) return null;
         const item = result.rows[0];
         await client.query(
+          `UPDATE store_screen_products SET status=$2,updated_at=now() WHERE id=$1`,
+          [item.product_id, published ? 'active' : 'pending']
+        );
+        await client.query(
           `INSERT INTO screen_inventory_events(inventory_id,actor_user_id,actor_role,event_type,event_data)
-           VALUES($1,$2,'admin','storefront_listing_updated',$3::jsonb)`,
-          [item.inventory_id, user.id, JSON.stringify({ storeTitle, salesDescription, imageUrl, salePrice, published })]
+           SELECT id,$2,'admin','storefront_listing_updated',$3::jsonb FROM supplier_screen_inventory WHERE store_product_id=$1`,
+          [item.product_id, user.id, JSON.stringify({ storeTitle, salesDescription, imageUrl, salePrice, published })]
         );
         return item;
       });
