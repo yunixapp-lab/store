@@ -183,6 +183,9 @@ export function RepairServicesView({
       .then((options) => {
         if (!active) return;
         setScreenOptions(options);
+        setScreenInventoryError(options.length
+          ? ''
+          : 'Todavía no hay pantallas publicadas para este modelo. Puedes consultarnos y te avisaremos cuando haya disponibilidad.');
       })
       .catch((error) => {
         if (!active) return;
