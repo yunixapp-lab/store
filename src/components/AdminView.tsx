@@ -270,9 +270,7 @@ export function AdminView({
     setAnalyticsError(null);
     try {
       const response = await fetch('/api/admin/analytics', {
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-        },
+        credentials: 'same-origin',
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => null)) as {
@@ -293,7 +291,7 @@ export function AdminView({
     } finally {
       setAnalyticsLoading(false);
     }
-  }, [session.token]);
+  }, []);
 
   useEffect(() => {
     void fetchAnalytics();
