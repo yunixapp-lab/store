@@ -7,6 +7,7 @@ type HistoryEntry = {
   verification_type: string;
 };
 type HistoryData = {
+  accounts?: Array<{ id: string; full_name: string; email: string; role: string }>;
   summary: {
     total_records: number; total_amount: string | number;
     weekly_records: number; weekly_amount: string | number;
@@ -22,13 +23,19 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
   const [data, setData] = useState<HistoryData | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [roleFilter, setRoleFilter] = useState('');
+  const [accountFilter, setAccountFilter] = useState('');
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       setLoading(true);
       try {
-        const response = await fetch(admin ? '/api/admin/account-history' : '/api/account/history', {
+        const query = new URLSearchParams();
+        if (admin && roleFilter) query.set('role', roleFilter);
+        if (admin && accountFilter) query.set('userId', accountFilter);
+        const suffix = query.toString() ? '?' + query.toString() : '';
+        const response = await fetch((admin ? '/api/admin/account-history' : '/api/account/history') + suffix, {
           headers: { Authorization: 'Bearer ' + session.token },
         });
         const result = await response.json();
@@ -42,7 +49,7 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
     };
     void load();
     return () => { active = false; };
-  }, [admin, session.token]);
+  }, [admin, session.token, roleFilter, accountFilter]);
 
   const summary = data?.summary;
   const title = admin ? 'Historial maestro de operaciones'
@@ -56,6 +63,26 @@ export function AccountHistoryPanel({ session, admin = false }: { session: AuthS
         <h2 className="text-lg font-semibold text-[#1D1D1F]">{title}</h2>
         <p className="mt-1 text-sm text-[#6E6E73]">{admin ? 'Vista global de los registros verificados de clientes, técnicos y proveedores.' : 'Registro privado generado por operaciones confirmadas. No se puede editar ni eliminar desde este panel.'}</p>
       </div>
+      {admin && (
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-xs font-medium text-[#55555D]">Filtrar por perfil
+            <select className="min-h-10 rounded-xl border border-[#D2D2D7] bg-white px-3 text-sm" value={roleFilter} onChange={event => { setRoleFilter(event.target.value); setAccountFilter(''); }}>
+              <option value="">Todos los perfiles</option>
+              <option value="customer">Clientes</option>
+              <option value="technician">Técnicos</option>
+              <option value="supplier">Proveedores</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-[#55555D]">Consultar una cuenta
+            <select className="min-h-10 rounded-xl border border-[#D2D2D7] bg-white px-3 text-sm" value={accountFilter} onChange={event => setAccountFilter(event.target.value)}>
+              <option value="">Todas las cuentas</option>
+              {(data?.accounts || []).filter(account => !roleFilter || account.role === roleFilter).map(account => (
+                <option key={account.id} value={account.id}>{account.full_name} · {account.role} · {account.email}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {loading && <p className="text-sm text-[#6E6E73]">Cargando historial…</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {!loading && summary && (
