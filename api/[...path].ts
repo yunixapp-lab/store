@@ -90,9 +90,9 @@ function makeOrderNumber(): string {
   return 'TS-' + date + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 function bodyOf(req: any): Record<string, any> {
-  if (req.body && typeof req.body === 'object') return req.body;
+  if (isPlainObject(req.body)) return req.body;
   if (typeof req.body === 'string') {
-    try { return JSON.parse(req.body); } catch { return {}; }
+    try { const parsed = JSON.parse(req.body); return isPlainObject(parsed) ? parsed : {}; } catch { return {}; }
   }
   return {};
 }
@@ -299,7 +299,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   const method = String(req.method || 'GET').toUpperCase();
   if (['POST','PUT','PATCH','DELETE'].includes(method)) {
     const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
-    if (contentType && !contentType.includes('application/json')) {
+    if (!contentType.includes('application/json')) {
       fail(res, 415, 'El formato de solicitud no es compatible.');
       return;
     }
