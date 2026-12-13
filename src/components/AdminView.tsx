@@ -47,6 +47,7 @@ import {
   RepairPickupReturnStatus,
   SiteAnalyticsSnapshot,
   StoreConfig,
+  SCREEN_TECHNOLOGY_LABELS,
 } from '../types';
 import { formatMxn } from '../utils/currency';
 import { buildSitemapXml } from '../utils/seo';
@@ -2390,9 +2391,13 @@ export function AdminView({
                             <p>{item.repairAssessment?.outcome === 'preliminary_quote'
                               ? 'Resultado: cotización preliminar posible.'
                               : 'Resultado: requiere revisión previa.'}</p>
-                            <p>{item.repairAssessment?.preference === 'budget_daily_use'
-                              ? 'Preferencia: pantalla económica para uso básico o temporal.'
-                              : 'Preferencia: Pantalla OLED cercana a la experiencia original.'}</p>
+                            <p>{item.repairAssessment?.screenTechnology
+                              ? 'Tipo elegido: ' + SCREEN_TECHNOLOGY_LABELS[item.repairAssessment.screenTechnology]
+                              : item.repairAssessment?.preference === 'budget_daily_use'
+                                ? 'Preferencia: opción económica para uso ligero.'
+                                : item.repairAssessment?.preference === 'not_sure'
+                                  ? 'Preferencia: solicita orientación antes de elegir.'
+                                  : 'Preferencia: pantalla con calidad visual cercana a la original.'}</p>
                             {item.repairAssessment?.answers.map((answer, answerIndex) => (
                               <p key={answerIndex}><span className="font-medium">{answer.question}</span> {answer.answer}</p>
                             ))}
