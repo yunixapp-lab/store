@@ -924,7 +924,7 @@ export default function App() {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-    }).finally(() => setAuthSession(null));
+    }).catch(() => undefined).finally(() => setAuthSession(null));
   };
 
   const handleAuthenticated = (nextSession: AuthSession) => {
