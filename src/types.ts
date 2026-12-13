@@ -150,7 +150,7 @@ export interface StoreConfig {
 export interface RepairAssessment {
   category: Category;
   outcome: 'preliminary_quote' | 'diagnostic_required';
-  preference: 'budget_daily_use' | 'oled_original_like';
+  preference: 'budget_daily_use' | 'oled_original_like' | 'not_sure';
   summary: string;
   answers: { question: string; answer: string }[];
   screenTechnology?: ScreenTechnology;
