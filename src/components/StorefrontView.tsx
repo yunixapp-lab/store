@@ -282,8 +282,11 @@ export function StorefrontView({
         className="mt-10 overflow-hidden rounded-[28px] bg-[#050505] px-5 py-8 text-white sm:mt-14 sm:px-8 sm:py-10 lg:px-12 lg:py-12"
         aria-labelledby="screen-service-heading"
       >
-        <h2 id="screen-service-heading" className="mx-auto max-w-4xl text-center text-[27px] font-semibold leading-tight tracking-[-.045em] text-white sm:text-[36px] lg:text-[42px]">
-          Costos y servicio de reemplazo de pantallas para iPhone
+        <p className="text-center text-[10px] font-semibold uppercase tracking-[.2em] text-white/65 sm:text-xs">
+          TAPACHULA STORE
+        </p>
+        <h2 id="screen-service-heading" className="mx-auto mt-2 max-w-4xl text-center text-[27px] font-semibold leading-tight tracking-[-.045em] text-white sm:text-[36px] lg:text-[42px]">
+          Encuentra la pantalla ideal para tu iPhone.
         </h2>
         <div className="mt-7 grid items-center gap-6 sm:mt-9 lg:grid-cols-[.9fr_1.1fr] lg:gap-12">
           <div className="flex min-h-[230px] items-center justify-center sm:min-h-[320px]">
@@ -299,13 +302,13 @@ export function StorefrontView({
           </div>
           <div className="mx-auto max-w-2xl space-y-5 text-[14px] leading-6 text-white/85 sm:text-[16px] sm:leading-7">
             <p>
-              En Tapachula Store te ayudamos a encontrar la pantalla compatible con tu modelo de iPhone. La opción y el precio dependen del modelo, el tipo de pantalla y la disponibilidad del proveedor.
+              Explora nuestro catálogo de pantallas para distintos modelos de iPhone y encuentra la opción que corresponde a tu equipo.
             </p>
             <p>
-              Los precios publicados corresponden a la pieza seleccionada. Si necesitas instalación o tu equipo presenta otros daños, esos conceptos se revisan y cotizan por separado antes de confirmar el servicio.
+              Compara las alternativas disponibles, revisa sus características y consulta el precio de cada pieza antes de agregarla a tu bolsa.
             </p>
             <p>
-              La disponibilidad y el costo pueden cambiar según el proveedor. Antes de realizar tu pedido confirmaremos la compatibilidad y las condiciones de entrega o instalación en Tapachula.
+              La disponibilidad depende del modelo y del proveedor. Si tienes dudas sobre la compatibilidad, nuestro equipo puede orientarte antes de realizar tu pedido en línea.
             </p>
           </div>
         </div>
