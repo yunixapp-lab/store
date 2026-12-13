@@ -8,7 +8,7 @@ import { SupportCenter } from './SupportCenter';
 type StaffMember = {
   id: string; email: string; full_name: string; phone?: string;
   role: 'technician' | 'supplier'; business_name?: string;
-  specialties?: string[]; is_active: boolean;
+  specialties?: string[]; is_active: boolean; rating_count?: number; average_rating?: string | number | null;
 };
 type RepairOrder = {
   id: string; order_number: string; device_model: string; reported_issue: string;
@@ -655,6 +655,18 @@ export function OperationsPortalView({ session, onSignOut }: {
                     <span className="rounded-full bg-[#F5F5F7] px-2.5 py-1 text-xs text-[#55555D]">{s.role === 'technician' ? 'Técnico' : 'Proveedor'}</span>
                   </div>
                   <p className="mt-1 text-sm text-[#6E6E73]">{s.email}</p>
+                  {s.role === 'technician' && (
+                    <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">Reputación de servicio</p>
+                      {Number(s.rating_count || 0) > 0 ? (
+                        <div className="mt-1 flex items-baseline gap-2">
+                          <strong className="text-xl tabular-nums text-[#1D1D1F]">{Number(s.average_rating).toFixed(2)} / 5</strong>
+                          <span className="text-xs text-[#6E6E73]">{s.rating_count} evaluaciones</span>
+                        </div>
+                      ) : <p className="mt-1 text-sm text-[#6E6E73]">Aún sin evaluaciones de clientes</p>}
+                    </div>
+                  )}
+
                   {s.phone && <p className="text-sm text-[#6E6E73]">{s.phone}</p>}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E5EA] pt-3">
                     <span className={s.is_active ? 'text-xs font-medium text-emerald-700' : 'text-xs font-medium text-[#777780]'}>
@@ -744,7 +756,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                       <label className={label}>Técnico
                         <select className={field} value={assignments[order.id]?.technicianId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: e.target.value, technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
                           <option value="">Seleccionar técnico</option>
-                          {(workspace?.staff || []).filter(s => s.role === 'technician' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                          {(workspace?.staff || []).filter(s => s.role === 'technician' && s.is_active).slice().sort((a,b) => Number(b.average_rating || 0) - Number(a.average_rating || 0) || Number(b.rating_count || 0) - Number(a.rating_count || 0)).map(s => <option key={s.id} value={s.id}>{s.full_name}{Number(s.rating_count || 0) ? ` · ${Number(s.average_rating).toFixed(1)}/5 (${s.rating_count})` : ' · Sin evaluaciones'}</option>)}
                         </select>
                       </label>
                       <label className={label}>Proveedor
