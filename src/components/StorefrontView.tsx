@@ -278,6 +278,39 @@ export function StorefrontView({
         </div>
       </section>
 
+      <section
+        className="mt-10 overflow-hidden rounded-[28px] bg-[#050505] px-5 py-8 text-white sm:mt-14 sm:px-8 sm:py-10 lg:px-12 lg:py-12"
+        aria-labelledby="screen-service-heading"
+      >
+        <h2 id="screen-service-heading" className="mx-auto max-w-4xl text-center text-[27px] font-semibold leading-tight tracking-[-.045em] text-white sm:text-[36px] lg:text-[42px]">
+          Costos y servicio de reemplazo de pantallas para iPhone
+        </h2>
+        <div className="mt-7 grid items-center gap-6 sm:mt-9 lg:grid-cols-[.9fr_1.1fr] lg:gap-12">
+          <div className="flex min-h-[230px] items-center justify-center sm:min-h-[320px]">
+            <img
+              src="https://azure-cdn.macstoreonline.com.mx/macstoreonline/cx/media/bento-grid/iphone_18_pro.png"
+              alt="iPhone Pro gris, vista frontal y posterior"
+              loading="lazy"
+              decoding="async"
+              fetchPriority="low"
+              referrerPolicy="no-referrer"
+              className="h-full max-h-[390px] w-full object-contain"
+            />
+          </div>
+          <div className="mx-auto max-w-2xl space-y-5 text-[14px] leading-6 text-white/85 sm:text-[16px] sm:leading-7">
+            <p>
+              En Tapachula Store te ayudamos a encontrar la pantalla compatible con tu modelo de iPhone. La opción y el precio dependen del modelo, el tipo de pantalla y la disponibilidad del proveedor.
+            </p>
+            <p>
+              Los precios publicados corresponden a la pieza seleccionada. Si necesitas instalación o tu equipo presenta otros daños, esos conceptos se revisan y cotizan por separado antes de confirmar el servicio.
+            </p>
+            <p>
+              La disponibilidad y el costo pueden cambiar según el proveedor. Antes de realizar tu pedido confirmaremos la compatibilidad y las condiciones de entrega o instalación en Tapachula.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <section className="pt-12" aria-labelledby="apple-showcase-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 px-1">
           <div>
