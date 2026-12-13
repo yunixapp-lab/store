@@ -12,8 +12,6 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PORT = Number(process.env.PORT) || 3000;
-
 async function startServer(): Promise<void> {
   // Neon CLI writes to .env when it exists, or .env.local otherwise.
   // Load both safely; the first file wins and no secret is ever bundled into Vite.
@@ -27,6 +25,7 @@ async function startServer(): Promise<void> {
   // Import only after dotenv has loaded: the shared API module creates its
   // PostgreSQL pool when it is evaluated.
   const { default: apiHandler } = await import('./api/[...path].ts');
+  const port = Number(process.env.PORT) || 3000;
 
   const app = express();
   app.disable('x-powered-by');
@@ -79,8 +78,8 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(PORT, '127.0.0.1', () => {
-    console.log(`Tapachula Store local: http://localhost:${PORT}`);
+  app.listen(port, '127.0.0.1', () => {
+    console.log(`Tapachula Store local: http://localhost:${port}`);
     if (process.env.DATABASE_URL) {
       console.log('API: Neon habilitado; usa la misma API y permisos del entorno remoto.');
     } else {
