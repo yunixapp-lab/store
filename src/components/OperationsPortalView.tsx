@@ -594,7 +594,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                         </select>
                       </label>
                       <label className={label}>Proveedor
-                        <select className={field} value={assignments[order.id]?.supplierId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: e.target.value, supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
+                        <select className={field} value={assignments[order.id]?.supplierId || ''} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: e.target.value, supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: prev[order.id]?.partDescription || order.service_description } }))}>
                           <option value="">Sin proveedor (pieza propia)</option>
                           {(workspace?.staff || []).filter(s => s.role === 'supplier' && s.is_active).map(s => <option key={s.id} value={s.id}>{s.business_name || s.full_name}</option>)}
                         </select>
@@ -609,7 +609,7 @@ export function OperationsPortalView({ session, onSignOut }: {
                         <input type="number" min="0" step="0.01" className={field} value={assignments[order.id]?.deliveryDriverAmount ?? '0'} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: e.target.value, partDescription: prev[order.id]?.partDescription || order.service_description } }))} />
                       </label>
                       <label className={label}>Pieza solicitada
-                        <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', partDescription: e.target.value } }))} />
+                        <input className={field} value={assignments[order.id]?.partDescription ?? order.service_description} onChange={e => setAssignments(prev => ({ ...prev, [order.id]: { technicianId: prev[order.id]?.technicianId || '', technicianAmount: prev[order.id]?.technicianAmount || '0', supplierId: prev[order.id]?.supplierId || '', supplierAmount: prev[order.id]?.supplierAmount || '0', deliveryDriverAmount: prev[order.id]?.deliveryDriverAmount || '0', partDescription: e.target.value } }))} />
                       </label>
                       <div className="md:col-span-2">
                         <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>Asignar y generar código A</button>
