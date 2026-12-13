@@ -225,6 +225,7 @@ async function recordAccountHistory(client: PoolClient, entry: {
  historyType: 'purchase' | 'repair' | 'part_sale'; sourceType: string; sourceId: string;
  itemLabel: string; quantity?: number; amount: number; verificationType: string; verifiedBy?: string | null;
 }): Promise<void> {
+ await client.query("SET LOCAL app.history_verified = 'true'");
  await client.query(
   `INSERT INTO account_history_entries
    (subject_user_id,subject_role,history_type,source_type,source_id,item_label,quantity,amount,verification_type,verified_by)
