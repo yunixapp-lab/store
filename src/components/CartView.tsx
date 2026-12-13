@@ -26,6 +26,7 @@ import {
   RepairAssessment,
   ShippingDeliveryMethod,
   StoreConfig,
+  SCREEN_TECHNOLOGY_LABELS,
 } from '../types';
 import { formatMxn } from '../utils/currency';
 import { getSmartRecommendations } from '../utils/recommendations';
@@ -430,7 +431,8 @@ export function CartView({
                           </div>
 
                           <span className="text-[13px] text-[#6E6E73]">
-                            {product.series ? `${product.series} · ` : ''}
+                            {product.deviceModel ? product.deviceModel + ' · ' : product.series ? `${product.series} · ` : ''}
+                            {product.screenTechnology ? SCREEN_TECHNOLOGY_LABELS[product.screenTechnology] + ' · ' : ''}
                             {product.shortNote}
                           </span>
                           {withRepair && repairAssessment && (
@@ -440,9 +442,13 @@ export function CartView({
                                   ? 'Encuesta completada · Cotización preliminar'
                                   : 'Encuesta completada · Revisión previa'}
                               </p>
-                              <p>{repairAssessment.preference === 'budget_daily_use'
-                                ? 'Preferencia: opción económica para uso básico o temporal.'
-                                : 'Preferencia: Pantalla OLED con experiencia visual cercana a la original.'}</p>
+                              <p>{repairAssessment.screenTechnology
+                                ? 'Tipo elegido: ' + SCREEN_TECHNOLOGY_LABELS[repairAssessment.screenTechnology]
+                                : repairAssessment.preference === 'budget_daily_use'
+                                  ? 'Preferencia: opción económica para uso ligero.'
+                                  : repairAssessment.preference === 'not_sure'
+                                    ? 'Preferencia: solicita orientación antes de elegir.'
+                                    : 'Preferencia: pantalla con calidad visual cercana a la original.'}</p>
                             </div>
                           )}
 
