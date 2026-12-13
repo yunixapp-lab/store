@@ -244,7 +244,7 @@ export function RepairServicesView({
 
 
   useEffect(()=>{
-    const eligible=screenModels.filter(model=>/^iPhone (13|14|15|16)( |$|e)/.test(model));
+    const eligible=screenModels.filter(model=>/^iPhone (13 Pro Max|14|15|16)( |$|e)/.test(model));
     setSelectedBackglassModel(current=>current&&eligible.includes(current)?current:(eligible[0]||''));
   },[screenModels]);
 
@@ -482,7 +482,7 @@ export function RepairServicesView({
                       <label className="block text-[11px] font-semibold uppercase tracking-[.1em] text-[#666A72]" htmlFor="backglass-model-select">Modelo del equipo</label>
                       <select id="backglass-model-select" value={selectedBackglassModel} onChange={event=>{setSelectedBackglassModel(event.target.value);setSelectedBackglassOptionId('');}} disabled={screenModelsLoading}
                         className="mt-2 min-h-11 w-full rounded-xl border border-[#D7D9DF] bg-[#FAFAFB] px-3 text-[14px] text-[#242830] outline-none focus:border-[#A8793C] disabled:opacity-50">
-                        {screenModels.filter(model=>/^iPhone (13|14|15|16)( |$|e)/.test(model)).map(model=><option key={model} value={model}>{model}</option>)}
+                        {screenModels.filter(model=>/^iPhone (13 Pro Max|14|15|16)( |$|e)/.test(model)).map(model=><option key={model} value={model}>{model}</option>)}
                       </select>
                       {backglassLoading?<p className="mt-2 text-xs text-[#777B82]">Consultando colores…</p>:<div className="mt-3 grid grid-cols-2 gap-2">
                         {backglassOptions.map(option=>{const selectable=option.available&&option.priceConfigured&&option.salePrice!==null;const active=selectedBackglassOptionId===option.id;return <button key={option.id} type="button" disabled={!selectable} aria-pressed={active} onClick={()=>setSelectedBackglassOptionId(option.id)} className={'flex min-h-[54px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-45 '+(active?'border-[#17212B] bg-[#F2F4F6] ring-1 ring-[#17212B]':'border-[#E3E5E9] bg-white')}><span><span className="block text-[13px] font-semibold text-[#1D1D1F]">{option.colorName}</span><span className="block text-[10px] text-[#6E6E73]">{option.available?option.priceConfigured?'Disponible':'Precio por definir':'Sin existencias'}</span></span><span className="text-xs font-semibold tabular-nums">{option.priceConfigured&&option.salePrice!==null?formatMxn(option.salePrice):'Por definir'}</span></button>;})}
