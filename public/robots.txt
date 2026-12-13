@@ -1,6 +1,11 @@
 User-agent: *
 Allow: /
 Allow: /catalogo
+Allow: /reparaciones
+Allow: /llms.txt
+Allow: /.well-known/agent-commerce.json
+Allow: /api/agents/v1/catalog
+Allow: /api/agents/v1/manifest
 Allow: /repuesto/
 Allow: /aviso-de-privacidad
 Allow: /terminos-y-condiciones
@@ -13,6 +18,8 @@ Disallow: /pago-stp/
 Disallow: /cuenta
 Disallow: /admin
 Disallow: /api/
+Allow: /api/agents/v1/catalog
+Allow: /api/agents/v1/manifest
 Disallow: /pago-stp
 
-Sitemap: /sitemap.xml
+Sitemap: https://reparacelstore.vercel.app/sitemap.xml
