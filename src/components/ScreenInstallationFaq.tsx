@@ -1,4 +1,4 @@
-const ITEMS = [
+export const SCREEN_INSTALLATION_FAQ = [
   {
     question: '¿Me recomiendan contratar la instalación al comprar la pantalla?',
     answer: 'Sí. Recomendamos solicitar la pantalla junto con el servicio de instalación de Tapachula Store. Así podemos coordinar la pieza y el trabajo, revisar la compatibilidad del equipo y dar seguimiento desde un mismo lugar.',
@@ -38,7 +38,7 @@ export function ScreenInstallationFaq() {
         <p className="mt-2 text-[13px] leading-6 text-[#686B72]">Te recomendamos ordenar la instalación junto con tu pantalla para coordinar todo desde Tapachula Store.</p>
       </div>
       <div className="mt-5 divide-y divide-[#E9E9ED]">
-        {ITEMS.map((item) => (
+        {SCREEN_INSTALLATION_FAQ.map((item) => (
           <details key={item.question} className="group py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left text-[14px] font-semibold text-[#242830] marker:hidden">
               <span>{item.question}</span>
