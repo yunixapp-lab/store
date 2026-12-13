@@ -2470,18 +2470,6 @@ export function AdminView({
                   </div>
 
                   <div className="flex flex-col gap-2 pt-3 border-t border-[#E5E5EA]">
-                    {isPendingStp &&
-                      order.stpDetails?.paymentStatus === 'pending' && (
-                        <button
-                          type="button"
-                          onClick={() => onVerifyStpPayment(order.id)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-[12px] bg-[#0071E3] hover:bg-[#0077ED] text-white text-[13px] font-medium cursor-pointer"
-                        >
-                          <BadgeCheck className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-                          <span>Acreditar pago STP</span>
-                        </button>
-                      )}
-
                     <label className="flex-1 flex items-center justify-between gap-2">
                       <span className="text-[13px] font-medium text-[#6E6E73]">
                         Estado:
