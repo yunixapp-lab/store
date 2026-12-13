@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response } from 'express';
+import { fetchMacStoreIphoneImage, MacStoreImageError, setMacStoreImageCacheHeaders } from './server/iphoneImageProxy';
 
 dotenv.config();
 
@@ -353,6 +354,22 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+
+  app.get('/api/iphone-image/:model', async (req: Request, res: Response) => {
+    try {
+      const image = await fetchMacStoreIphoneImage(req.params.model);
+      setMacStoreImageCacheHeaders(res, image.etag);
+      res.setHeader('Content-Length', String(image.body.byteLength));
+      res.status(200).send(image.body);
+    } catch (error) {
+      res.setHeader('Cache-Control', 'no-store');
+      if (error instanceof MacStoreImageError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      res.status(502).json({ error: 'No fue posible cargar la imagen.' });
+    }
+  });
 
   app.get('/api/auth/me', (req: Request, res: Response) => {
     const token = extractBearerToken(req);
