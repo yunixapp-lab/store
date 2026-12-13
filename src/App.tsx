@@ -379,6 +379,23 @@ export default function App() {
     if (route === 'checkout' && cart.length > 0) trackAnalyticsEvent('begin_checkout');
   }, [route, cart.length, authSession?.role, trackAnalyticsEvent]);
 
+  useEffect(() => {
+    if (authSession && authSession.role !== 'customer') return;
+    const handleContactClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest('a[href],button');
+      if (!control) return;
+      const href = control.getAttribute('href') || '';
+      if (!/wa\.me|api\.whatsapp\.com/i.test(href)) return;
+      trackAnalyticsEvent('contact_whatsapp');
+      if ((control.textContent || '').toLowerCase().includes('solicitar esta reparación')) {
+        trackAnalyticsEvent('repair_lead');
+      }
+    };
+    document.addEventListener('click', handleContactClick);
+    return () => document.removeEventListener('click', handleContactClick);
+  }, [authSession?.role, trackAnalyticsEvent]);
+
   // Upgrade legacy hash URLs or hidden /admin path to /cuenta & handle browser back/forward
   useEffect(() => {
     if (window.location.hash || window.location.pathname === '/admin') {
