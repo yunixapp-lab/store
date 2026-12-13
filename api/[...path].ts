@@ -872,7 +872,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       // Public catalogue is independent from supplier stock and owner publication.
       // Only public prices and a boolean availability flag leave the server.
       res.setHeader('Cache-Control', 'public, s-maxage=5, stale-while-revalidate=15');
-      const [models,screens,batteries,backglasses,otherProducts,services] = await Promise.all([
+      const [models,screens,batteries,backglasses,otherProducts,services,bundleOffer] = await Promise.all([
         pool.query(`SELECT id,display_name,generation,sort_order
           FROM apple_device_models WHERE is_active=true ORDER BY sort_order,display_name`),
         pool.query(`SELECT p.id,p.device_model,p.screen_type,
@@ -926,7 +926,9 @@ export default async function handler(req: any, res: any): Promise<void> {
           FROM store_catalog_products ORDER BY category,name LIMIT 1000`),
         pool.query(`SELECT id,category,device_model,variant,service_name,price
           FROM store_service_prices WHERE is_active=true
-          ORDER BY category,device_model,variant,service_name`)
+          ORDER BY category,device_model,variant,service_name`),
+        pool.query(`SELECT active,screen_backglass_discount_mxn
+          FROM store_repair_bundle_settings WHERE id='default' LIMIT 1`)
       ]);
       const mapVariant=(row:any,variant:string)=>({
         id:String(row.id),deviceModel:row.device_model,variant,title:row.title,
@@ -954,6 +956,10 @@ export default async function handler(req: any, res: any): Promise<void> {
           id:String(row.id),category:row.category,deviceModel:row.device_model,
           variant:row.variant,serviceName:row.service_name,price:Number(row.price)
         })),
+        bundleOffer:{
+          active:Boolean(bundleOffer.rows[0]?.active) && Number(bundleOffer.rows[0]?.screen_backglass_discount_mxn)>0,
+          discountMxn:Number(bundleOffer.rows[0]?.screen_backglass_discount_mxn||0)
+        },
         updatedAt:new Date().toISOString()
       });
       return;
@@ -2341,7 +2347,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (pathname === '/api/admin/store-pricing' && req.method === 'GET') {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
-      const [screens,batteries,backglasses,services] = await Promise.all([
+      const [screens,batteries,backglasses,services,bundleOffer] = await Promise.all([
         pool.query(`SELECT p.id,'screen' AS product_type,p.device_model,p.screen_type AS variant,
           COALESCE(l.store_title,'') AS title,l.sale_price,COALESCE(l.published,false) AS published,
           COALESCE((SELECT json_agg(json_build_object('supplierName',COALESCE(sp.business_name,su.full_name),
@@ -2367,7 +2373,9 @@ export default async function handler(req: any, res: any): Promise<void> {
           FROM store_backglass_products p LEFT JOIN store_backglass_product_listings l ON l.product_id=p.id
           WHERE p.status<>'archived' ORDER BY p.device_model,p.color_name`),
         pool.query(`SELECT id,category,device_model,variant,service_name,price,is_active
-          FROM store_service_prices ORDER BY category,device_model,variant,service_name`)
+          FROM store_service_prices ORDER BY category,device_model,variant,service_name`),
+        pool.query(`SELECT active,screen_backglass_discount_mxn
+          FROM store_repair_bundle_settings WHERE id='default' LIMIT 1`)
       ]);
       const products=[...screens.rows,...batteries.rows,...backglasses.rows].map((p:any)=>({
         id:p.id,productType:p.product_type,deviceModel:p.device_model,variant:p.variant,title:p.title,
@@ -2377,7 +2385,33 @@ export default async function handler(req: any, res: any): Promise<void> {
       send(res,200,{products,services:services.rows.map((x:any)=>({
         id:x.id,category:x.category,deviceModel:x.device_model,variant:x.variant,
         serviceName:x.service_name,price:Number(x.price),isActive:Boolean(x.is_active)
-      }))});
+      })),bundleOffer:{
+        active:Boolean(bundleOffer.rows[0]?.active),
+        discountMxn:Number(bundleOffer.rows[0]?.screen_backglass_discount_mxn||0)
+      }});
+      return;
+    }
+
+    if (pathname === '/api/admin/store-pricing/bundle-offer' && req.method === 'PATCH') {
+      const user=await requireRole(req,res,['admin']);
+      if(!user)return;
+      const discountMxn=amount(body.discountMxn);
+      const active=body.active===true;
+      if(discountMxn===null||discountMxn<0||discountMxn>10000||(active&&discountMxn<=0)){
+        fail(res,400,'Indica un ahorro real entre $0 y $10,000 MXN. Para activarlo debe ser mayor que cero.');return;
+      }
+      const saved=await pool.query(
+        `INSERT INTO store_repair_bundle_settings(id,screen_backglass_discount_mxn,active,updated_by,updated_at)
+         VALUES('default',$1,$2,$3,now())
+         ON CONFLICT(id) DO UPDATE SET screen_backglass_discount_mxn=EXCLUDED.screen_backglass_discount_mxn,
+           active=EXCLUDED.active,updated_by=EXCLUDED.updated_by,updated_at=now()
+         RETURNING active,screen_backglass_discount_mxn`,
+        [discountMxn,active,user.id]
+      );
+      send(res,200,{bundleOffer:{
+        active:Boolean(saved.rows[0].active),
+        discountMxn:Number(saved.rows[0].screen_backglass_discount_mxn)
+      }});
       return;
     }
 
