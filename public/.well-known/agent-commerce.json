@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "merchant": {
+    "name": "Tapachula Store",
+    "url": "https://reparacelstore.vercel.app/",
+    "locale": "es-MX",
+    "currency": "MXN",
+    "area_served": {
+      "city": "Tapachula",
+      "region": "Chiapas",
+      "country": "MX"
+    }
+  },
+  "discovery": {
+    "llms_txt": "/llms.txt",
+    "catalog_api": "/api/agents/v1/catalog",
+    "capabilities_api": "/api/agents/v1/manifest",
+    "sitemap": "/sitemap.xml"
+  },
+  "capabilities": {
+    "public_product_discovery": true,
+    "live_availability": true,
+    "public_sale_prices": true,
+    "merchant_hosted_checkout_handoff": true,
+    "direct_agent_checkout": false,
+    "delegated_agent_payment": false
+  },
+  "protocols": {
+    "schema_org_json_ld": "supported",
+    "http_json_catalog": "supported",
+    "ucp": "not_integrated",
+    "acp": "not_integrated",
+    "mcp": "not_integrated"
+  },
+  "privacy": {
+    "supplier_identity": "private",
+    "supplier_cost": "private",
+    "internal_margin": "private",
+    "customer_data": "private",
+    "exact_supplier_stock": "private"
+  },
+  "checkout": {
+    "url": "/carrito",
+    "mode": "merchant_hosted",
+    "customer_account_required": true,
+    "payment_methods": ["SPEI"]
+  }
+}
