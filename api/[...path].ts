@@ -1416,19 +1416,97 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    if (pathname === '/api/admin/analytics' && req.method === 'GET') {
-      const user = await requireRole(req, res, ['admin']);
-      if (!user) return;
-      send(res, 200, {
-        totalVisits: 0, uniqueVisitors: 0, totalRegisteredUsers: 0,
-        monthlyUsers: [], countries: [], cities: [], routes: [],
-        lastUpdatedAt: Date.now(),
-      });
+    if ((pathname === '/api/analytics/visit' || pathname === '/api/analytics/event') && req.method === 'POST') {
+      const visitorId = cleanString(body.visitorId, 80);
+      const eventType = pathname === '/api/analytics/visit' ? 'page_view' : cleanString(body.eventType, 40);
+      const allowedEvents = ['page_view','product_view','search','add_to_cart','begin_checkout','contact_whatsapp','repair_lead'];
+      if (!/^[a-zA-Z0-9_-]{10,80}$/.test(visitorId) || !allowedEvents.includes(eventType)) {
+        fail(res, 400, 'Evento analítico o identificador anónimo inválido.');
+        return;
+      }
+      const rawPath = cleanString(body.path, 500) || '/';
+      const pagePath = rawPath.startsWith('/') && !rawPath.startsWith('//')
+        ? rawPath.split('?')[0].split('#')[0].slice(0, 500) || '/'
+        : '/';
+      let referrerHost: string | null = null;
+      try {
+        const referrer = cleanString(body.referrer, 1000);
+        if (referrer) referrerHost = new URL(referrer).hostname.slice(0, 200) || null;
+      } catch { referrerHost = null; }
+      const attribution = (key: string) => cleanString(body[key], 200) || null;
+      const timezone = cleanString(body.timezone, 80) || null;
+      const locale = cleanString(body.locale, 40) || null;
+      const productId = cleanString(body.productId, 120) || null;
+      const productName = cleanString(body.productName, 240) || null;
+      await pool.query(
+        `INSERT INTO site_analytics_events
+          (visitor_id,event_type,page_path,referrer_host,timezone,locale,utm_source,utm_medium,utm_campaign,utm_content,utm_term,gclid,wbraid,gbraid,fbclid,ttclid,product_id,product_name)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+        [visitorId,eventType,pagePath,referrerHost,timezone,locale,
+         attribution('utm_source'),attribution('utm_medium'),attribution('utm_campaign'),
+         attribution('utm_content'),attribution('utm_term'),attribution('gclid'),
+         attribution('wbraid'),attribution('gbraid'),attribution('fbclid'),
+         attribution('ttclid'),productId,productName]
+      );
+      send(res, 202, { recorded: true });
       return;
     }
 
-    if (pathname === '/api/analytics/visit' && req.method === 'POST') {
-      send(res, 202, { recorded: false, message: 'El registro persistente de analítica se habilitará en la siguiente fase.' });
+    if (pathname === '/api/admin/analytics' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin']);
+      if (!user) return;
+      const [totals, routes, monthly, campaigns, events, registered] = await Promise.all([
+        pool.query(`SELECT count(*) FILTER (WHERE event_type='page_view')::int AS total_visits,
+          count(DISTINCT visitor_id) FILTER (WHERE event_type='page_view')::int AS unique_visitors
+          FROM site_analytics_events`),
+        pool.query(`SELECT page_path AS path,count(*)::int AS visits FROM site_analytics_events
+          WHERE event_type='page_view' GROUP BY page_path ORDER BY visits DESC LIMIT 20`),
+        pool.query(`WITH registrations AS (
+            SELECT date_trunc('month',created_at) AS month,count(*)::int AS registered
+            FROM app_users WHERE role='customer' GROUP BY 1
+          ), visitors AS (
+            SELECT date_trunc('month',created_at) AS month,count(DISTINCT visitor_id)::int AS unique_visitors
+            FROM site_analytics_events WHERE event_type='page_view' GROUP BY 1
+          )
+          SELECT to_char(COALESCE(r.month,v.month),'YYYY-MM') AS month_key,
+            COALESCE(r.registered,0)::int AS registered_users,
+            COALESCE(v.unique_visitors,0)::int AS unique_visitors
+          FROM registrations r FULL OUTER JOIN visitors v ON v.month=r.month
+          ORDER BY COALESCE(r.month,v.month) DESC LIMIT 18`),
+        pool.query(`SELECT COALESCE(NULLIF(utm_source,''),NULLIF(referrer_host,''),'Directo') AS source,
+            COALESCE(NULLIF(utm_medium,''),'—') AS medium,
+            COALESCE(NULLIF(utm_campaign,''),'—') AS campaign,
+            count(*)::int AS visits,count(DISTINCT visitor_id)::int AS unique_visitors
+          FROM site_analytics_events WHERE event_type='page_view'
+          GROUP BY 1,2,3 ORDER BY visits DESC LIMIT 30`),
+        pool.query(`SELECT event_type,count(*)::int AS total FROM site_analytics_events
+          GROUP BY event_type ORDER BY total DESC`),
+        pool.query(`SELECT count(*)::int AS total FROM app_users WHERE role='customer'`)
+      ]);
+      const totalVisits = Number(totals.rows[0]?.total_visits || 0);
+      const uniqueVisitors = Number(totals.rows[0]?.unique_visitors || 0);
+      const labelForPath = (path: string) => ({
+        '/':'Inicio','/catalogo':'Catálogo','/reparaciones':'Reparaciones',
+        '/bolsa':'Bolsa','/checkout':'Checkout','/cuenta':'Cuenta'
+      } as Record<string,string>)[path] || path;
+      send(res, 200, {
+        totalVisits, uniqueVisitors,
+        totalRegisteredUsers: Number(registered.rows[0]?.total || 0),
+        monthlyUsers: monthly.rows.map((row:any) => ({
+          monthKey: row.month_key, label: row.month_key,
+          registeredUsers: Number(row.registered_users),
+          uniqueVisitors: Number(row.unique_visitors),
+          totalUsers: Number(row.registered_users) + Number(row.unique_visitors)
+        })),
+        countries: [], cities: [],
+        routes: routes.rows.map((row:any) => ({path:row.path,label:labelForPath(row.path),visits:Number(row.visits)})),
+        campaigns: campaigns.rows.map((row:any) => ({
+          source:row.source,medium:row.medium,campaign:row.campaign,
+          visits:Number(row.visits),uniqueVisitors:Number(row.unique_visitors)
+        })),
+        eventCounts: events.rows.map((row:any) => ({eventType:row.event_type,total:Number(row.total)})),
+        lastUpdatedAt: Date.now(),
+      });
       return;
     }
 
