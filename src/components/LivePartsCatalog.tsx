@@ -139,7 +139,7 @@ function VariantCard({
 }) {
   const label = item.variant in SCREEN_LABELS ? SCREEN_LABELS[item.variant]
     : item.variant in BATTERY_LABELS ? BATTERY_LABELS[item.variant] : item.variant;
-  return <div className={'rounded-2xl border p-3 transition ' + (selected ? 'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15' : 'border-[#E6E6EA] bg-white')}>
+  return <div data-selected={selected} className={'parts-option-card rounded-2xl border p-3 transition ' + (selected ? 'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15' : 'border-[#E6E6EA] bg-white')}>
     <button type="button" onClick={onSelect} aria-pressed={selected} className="flex min-h-11 w-full items-start gap-3 text-left">
       <span className="flex h-[92px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ECECF0] bg-[#F6F6F8]">
         {item.imageUrl ? <img src={item.imageUrl} alt={label + ' para ' + model} loading="lazy" decoding="async" className="h-full w-full object-contain" /> :
@@ -157,7 +157,7 @@ function VariantCard({
         <span className="mt-1 block text-xs leading-5 text-[#777780]">{item.description || item.title}</span>
         <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-[#8A1738]">Seleccionar esta opción <ChevronRight className="h-3 w-3"/></span>
       </span>
-      <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#BFC0C7] text-white" style={selected ? { background: '#8A1738', borderColor: '#8A1738' } : undefined}>
+      <span data-selected={selected} className="parts-selection-mark mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#BFC0C7] text-white" style={selected ? { background: '#8A1738', borderColor: '#8A1738' } : undefined}>
         {selected && <Check className="h-3.5 w-3.5" />}
       </span>
     </button>
@@ -319,7 +319,7 @@ export function LivePartsCatalog({
       {visibleModels.map(model => {
         const image = modelImage(model);
         return <button key={model.id} type="button" onClick={() => openModel(model)}
-          className="group flex min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E5E5EA] bg-white text-left shadow-[0_5px_20px_rgba(25,25,35,.035)] transition hover:-translate-y-1 hover:border-[#D7B8C4] hover:shadow-[0_14px_30px_rgba(28,28,35,.09)]">
+          className="parts-model-card group flex min-h-[250px] flex-col overflow-hidden rounded-[22px] border border-[#E5E5EA] bg-white text-left shadow-[0_5px_20px_rgba(25,25,35,.035)] transition hover:-translate-y-1 hover:border-[#D7B8C4] hover:shadow-[0_14px_30px_rgba(28,28,35,.09)]">
           <div className="flex h-[154px] w-full items-center justify-center overflow-hidden bg-[#F7F7F8] px-4 py-2">
             {image ? <img src={image} alt={'iPhone '+model.displayName.replace(/^iPhone\s*/i,'')} loading="lazy" decoding="async" className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.035]"/> : <Smartphone className="h-16 w-16 text-[#A8A8AF]"/>}
           </div>
@@ -364,7 +364,7 @@ export function LivePartsCatalog({
             {DETAIL_TABS.map((tab,index)=>{
               const total=modelVariants[tab.id].length;
               return <button key={tab.id} type="button" onClick={()=>setActiveTab(tab.id)} aria-pressed={activeTab===tab.id}
-                className={'flex min-w-[150px] items-center gap-3 rounded-xl px-3 py-3 text-left transition md:min-w-0 '+(activeTab===tab.id?'bg-[#F9EDF1] text-[#6F1736]':'text-[#505059] hover:bg-[#F5F5F7]')}>
+                className={'parts-category-tab flex min-w-[150px] items-center gap-3 rounded-xl px-3 py-3 text-left transition md:min-w-0 '+(activeTab===tab.id?'bg-[#F9EDF1] text-[#6F1736]':'text-[#505059] hover:bg-[#F5F5F7]')}>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white">{index===0?<Smartphone className="h-5 w-5"/>:index===1?<BatteryFull className="h-5 w-5"/>:<span className="h-4 w-4 rounded-full border border-[#888]" style={{background:'#B6A0BD'}}/>}</span>
                 <span className="min-w-0 flex-1"><strong className="block text-xs">{tab.label}</strong><span className="mt-0.5 block text-[10px] text-[#777780]">{detailLoading?'Cargando…':total+' opciones'}</span></span>
                 <ChevronRight className="hidden h-4 w-4 shrink-0 md:block"/>
@@ -406,7 +406,7 @@ export function LivePartsCatalog({
               <div><h4 className="text-lg font-semibold text-[#25252B]">Tapas traseras para {selectedModel.displayName}</h4><p className="mt-1 text-xs text-[#777780]">Compara la imagen y el color de cada tapa trasera para identificar el acabado de tu equipo.</p></div>
               {modelVariants.backglasses.length>0 ? <div className="grid gap-3 sm:grid-cols-2">
                 {modelVariants.backglasses.map(item=><article key={item.id}
-                  className={'rounded-2xl border p-3 transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
+                  data-selected={selection.backglasses===item.id} className={'parts-option-card rounded-2xl border p-3 transition '+(selection.backglasses===item.id?'border-[#8A1738] bg-[#FCF7F9] ring-1 ring-[#8A1738]/15':'border-[#E6E6EA] bg-white hover:border-[#D0C0C6]')}>
                   <button type="button" aria-pressed={selection.backglasses===item.id} onClick={()=>setSelection(current=>({...current,backglasses:item.id}))} className="flex min-h-[112px] w-full items-center gap-3 text-left">
                     <span className="flex h-[104px] w-[88px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ECECF0] bg-[#F6F6F8]">
                       {item.imageUrl ? <img src={item.imageUrl} alt={'Tapa trasera color '+item.variant+' para '+selectedModel.displayName} loading="lazy" decoding="async" className="h-full w-full object-contain"/> :
