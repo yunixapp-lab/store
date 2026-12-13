@@ -90,7 +90,12 @@ function colorSwatch(value: string): string {
 }
 
 function modelImage(model: CatalogModel): string | null {
-  const match = model.displayName.match(/iPhone\s+(1[1-8])/i);
+  const name = model.displayName.toLocaleLowerCase('es-MX');
+  if (name === 'iphone 16e') return '/api/iphone-image/16e';
+  if (name === 'iphone 17e') return '/api/iphone-image/17e';
+  if (name === 'iphone air') return '/api/iphone-image/air';
+  if (name.startsWith('iphone se (')) return '/api/iphone-image/se';
+  const match = model.displayName.match(/iPhone\\s+(1[1-8])/i);
   if (match) return '/api/iphone-image/' + match[1];
   return null;
 }
