@@ -4,14 +4,12 @@ import { AccountHistoryPanel } from './AccountHistoryPanel';
 import { BackglassInventoryPanel } from './BackglassInventoryPanel';
 import { StorePricingPanel } from './StorePricingPanel';
 import { SupportCenter } from './SupportCenter';
-import { DeliveryPartnerPanel } from './DeliveryPartnerPanel';
 import { DeliveryEvidenceGallery } from './DeliveryEvidenceGallery';
 import { uploadDeliveryEvidence } from '../utils/deliveryEvidence';
 
 type StaffMember = {
   id: string; email: string; full_name: string; phone?: string;
-  role: 'technician' | 'supplier' | 'delivery_partner'; business_name?: string;
-  capital_limit_mxn?: string | number; reserved_capital_mxn?: string | number;
+  role: 'technician' | 'supplier'; business_name?: string;
   specialties?: string[]; is_active: boolean; rating_count?: number; average_rating?: string | number | null; workmanship_rating?: string | number | null; cleanliness_rating?: string | number | null; presentation_rating?: string | number | null; communication_rating?: string | number | null;
 };
 type RepairOrder = {
@@ -24,9 +22,10 @@ type RepairOrder = {
   supplier_amount?: string | number; gross_margin?: string | number | null; net_margin?: string | number | null;
   supplier_cost_recorded?: boolean; supplier_name?: string; part_status?: string;
   delivery_assignment_id?: string | null; delivery_status?: string | null; advance_amount_mxn?: string | number;
-  advance_submitted_amount_mxn?: string | number; advance_reference?: string | null; store_settlement_amount_mxn?: string | number | null;
-  settlement_reference?: string | null; delivery_partner_name?: string | null; pickup_address?: string | null;
-  delivery_customer_phone?: string | null; pickup_city?: string | null; customer_phone?: string | null;
+  advance_submitted_amount_mxn?: string | number; advance_reference?: string | null; advance_payment_method?: string | null; advance_notes?: string | null; advance_verified_at?: string | null; whatsapp_posted_at?: string | null; courier_accepted_at?: string | null;
+  store_settlement_amount_mxn?: string | number | null; settlement_reference?: string | null; settlement_method?: string | null;
+  delivery_partner_name?: string | null; courier_phone?: string | null; pickup_zone?: string | null; pickup_address?: string | null;
+  delivery_customer_phone?: string | null; pickup_city?: string | null; collected_amount_mxn?: string | number | null; collection_method?: string | null; collection_reference?: string | null; customer_phone?: string | null;
   courier_paid_total?: string | number; courier_payments?: { id:string; courierName:string; amount:string | number; method:string; reference?:string | null; paidAt:string; notes?:string | null }[];
 };
 type Obligation = {
@@ -70,7 +69,7 @@ type StoreOrderSummary = {
 };
 type SupplierInventoryDraft = { supplierSku: string; supplierCost: string; quantity: string };
 type StoreListingDraft = { storeTitle: string; salesDescription: string; imageUrl: string; salePrice: string; published: boolean };
-type AssignmentDraft = { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string; deliveryPartnerId: string; pickupAddress: string; pickupPhone: string; pickupCity: string; pickupPostalCode: string };
+type AssignmentDraft = { technicianId: string; technicianAmount: string; supplierId: string; supplierAmount: string; deliveryDriverAmount: string; partDescription: string; pickupAddress: string; pickupZone: string; pickupPhone: string; pickupCity: string; pickupPostalCode: string };
 type Workspace = {
   role: string; staff?: StaffMember[]; orders?: RepairOrder[];
   obligations?: Obligation[]; requests?: any[]; screenInventory?: ScreenInventoryItem[]; batteryInventory?: BatteryInventoryItem[]; batteryCatalog?: BatteryCatalogItem[];
@@ -116,7 +115,6 @@ export function OperationsPortalView({ session, onSignOut }: {
   const [ownerSupplierCodes, setOwnerSupplierCodes] = useState<Record<string, string>>({});
   const [paymentRefs, setPaymentRefs] = useState<Record<string, string>>({});
   const [assignments, setAssignments] = useState<Record<string, AssignmentDraft>>({});
-  const [capitalLimits, setCapitalLimits] = useState<Record<string,string>>({});
   const [supplierInventoryDrafts, setSupplierInventoryDrafts] = useState<Record<string, SupplierInventoryDraft>>({});
   const [storeListingDrafts, setStoreListingDrafts] = useState<Record<string, StoreListingDraft>>({});
   const [supplierBatteryModel, setSupplierBatteryModel] = useState('');
@@ -221,7 +219,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const defaultAssignmentDraft = (order: RepairOrder): AssignmentDraft => ({
     technicianId: '', technicianAmount: '0', supplierId: '', supplierAmount: '0',
     deliveryDriverAmount: '0', partDescription: order.service_description,
-    deliveryPartnerId: '', pickupAddress: '', pickupPhone: order.customer_phone || '',
+    pickupAddress: '', pickupZone: '', pickupPhone: order.customer_phone || '',
     pickupCity: 'Tapachula', pickupPostalCode: '',
   });
 
@@ -243,14 +241,14 @@ export function OperationsPortalView({ session, onSignOut }: {
         supplierId: draft.supplierId || null,
         supplierAmount: Number(draft.supplierAmount || 0),
         partDescription: draft.partDescription,
-        deliveryPartnerId: draft.deliveryPartnerId,
         pickupAddress: draft.pickupAddress,
+        pickupZone: draft.pickupZone,
         pickupPhone: draft.pickupPhone,
         pickupCity: draft.pickupCity,
         pickupPostalCode: draft.pickupPostalCode,
       });
       if (data.customerCodeA) setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
-      setNotice(data.advanceRequired ? 'Repartidor asignado. Espera su adelanto y verifícalo antes de autorizar la recolección.' : 'Orden asignada. Comparte el código A con el cliente para que lo presente al técnico.');
+      setNotice(data.advanceRequired ? 'Orden preparada. Publica la solicitud en el grupo de WhatsApp; después registra al mandadito que acepte y su adelanto.' : 'Orden asignada. Comparte el código A con el cliente para que lo presente al técnico.');
       await refresh();
     });
   };
@@ -260,7 +258,7 @@ export function OperationsPortalView({ session, onSignOut }: {
       if (!order.delivery_assignment_id) throw new Error('No encontramos la asignación del repartidor.');
       const data = await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/verify-advance', 'POST', {});
       setOwnerCodes(prev => ({ ...prev, [order.id]: data.customerCodeA }));
-      setNotice('Adelanto verificado. Comparte el código A con el cliente y autoriza la recolección.');
+      setNotice('Adelanto confirmado. La dirección exacta ya puede compartirse en privado con el mandadito; el código A está listo para el cliente.');
       await refresh();
     });
   };
@@ -274,12 +272,90 @@ export function OperationsPortalView({ session, onSignOut }: {
     });
   };
 
-  const savePartnerCapital = async (staff: StaffMember) => {
+  const openWhatsAppCourierRequest = (order: RepairOrder) => {
+    if (!order.delivery_assignment_id) return;
+    const message = [
+      'TAPACHULA STORE · SOLICITUD DE MANDADITO',
+      'Orden: ' + order.order_number,
+      'Equipo: ' + order.device_model,
+      'Trabajo: ' + order.service_description,
+      'Zona general: ' + (order.pickup_zone || order.pickup_city || 'Tapachula'),
+      'Adelanto que debe entregar a Tapachula Store: ' + mxn(order.advance_amount_mxn || 0),
+      'Ganancia por el servicio: ' + mxn(order.delivery_driver_amount || 0),
+      'Si aceptas, responde ACEPTO. La dirección exacta y los datos de contacto se comparten directamente después de confirmar el adelanto.'
+    ].join('\\n');
+    window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
+  };
+
+  const markWhatsAppRequestPosted = async (order: RepairOrder) => {
     await run(async () => {
-      const limit = Number(capitalLimits[staff.id] ?? staff.capital_limit_mxn ?? 0);
-      if (!Number.isFinite(limit) || limit < 0) throw new Error('Indica un límite de capital válido.');
-      await request('/api/admin/delivery-partners/' + staff.id + '/capital', 'PATCH', { capitalLimitMxn: limit });
-      setNotice('Límite de capital del repartidor actualizado.');
+      if (!order.delivery_assignment_id) throw new Error('No encontramos la solicitud logística.');
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/whatsapp-posted','POST',{});
+      setNotice('Publicación en WhatsApp registrada. Ahora captura los datos del mandadito que acepte.');
+      await refresh();
+    });
+  };
+
+  const registerExternalCourier = async (order: RepairOrder, event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!order.delivery_assignment_id) return;
+    const form = new FormData(event.currentTarget);
+    await run(async () => {
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/external-courier','POST',{
+        courierName: form.get('courierName'), courierPhone: form.get('courierPhone')
+      });
+      setNotice('Mandadito externo registrado. El domicilio exacto continúa oculto hasta confirmar el adelanto.');
+      await refresh();
+    });
+  };
+
+  const recordExternalAdvance = async (order: RepairOrder, event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!order.delivery_assignment_id) return;
+    const form = new FormData(event.currentTarget);
+    await run(async () => {
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/record-advance','POST',{
+        amountMxn: Number(form.get('amountMxn')), paymentMethod: form.get('paymentMethod'),
+        paymentReference: form.get('paymentReference'), notes: form.get('notes')
+      });
+      setNotice('Adelanto registrado. Verifica que el dinero realmente haya sido recibido antes de liberar la ubicación.');
+      await refresh();
+    });
+  };
+
+  const updateExternalCourierStage = async (order: RepairOrder, stage: string) => {
+    await run(async () => {
+      if (!order.delivery_assignment_id) throw new Error('No encontramos la asignación logística.');
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/stage','POST',{stage});
+      setNotice('Etapa de logística actualizada.');
+      await refresh();
+    });
+  };
+
+  const recordExternalCollection = async (order: RepairOrder, event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!order.delivery_assignment_id) return;
+    const form = new FormData(event.currentTarget);
+    await run(async () => {
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/record-collection','POST',{
+        collectedAmountMxn: Number(form.get('collectedAmountMxn')), collectionMethod: form.get('collectionMethod'),
+        collectionReference: form.get('collectionReference')
+      });
+      setNotice('Cobro al cliente registrado. La orden queda esperando que el cliente confirme la recepción.');
+      await refresh();
+    });
+  };
+
+  const recordExternalSettlement = async (order: RepairOrder, event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!order.delivery_assignment_id) return;
+    const form = new FormData(event.currentTarget);
+    await run(async () => {
+      await request('/api/admin/delivery/assignments/' + order.delivery_assignment_id + '/record-settlement','POST',{
+        amountMxn: Number(form.get('amountMxn')), paymentMethod: form.get('paymentMethod'),
+        paymentReference: form.get('paymentReference')
+      });
+      setNotice('Liquidación del mandadito registrada para revisión final.');
       await refresh();
     });
   };
@@ -506,10 +582,7 @@ export function OperationsPortalView({ session, onSignOut }: {
   const heading = session.role === 'admin' ? 'Operación de reparaciones'
     : session.role === 'technician' ? 'Panel de técnico'
     : session.role === 'supplier' ? 'Panel de proveedor'
-    : session.role === 'delivery_partner' ? 'Panel de repartidor'
     : 'Mis reparaciones';
-
-  if (session.role === 'delivery_partner') return <DeliveryPartnerPanel session={session} onSignOut={onSignOut} />;
 
   if (loading && !workspace) {
     return <div className="mx-auto max-w-5xl py-16 text-center text-sm text-[#6E6E73]">Cargando espacio de trabajo…</div>;
@@ -679,7 +752,6 @@ export function OperationsPortalView({ session, onSignOut }: {
                 <select name="role" className={field} required>
                   <option value="technician">Técnico</option>
                   <option value="supplier">Proveedor</option>
-                  <option value="delivery_partner">Repartidor</option>
                 </select>
               </label>
               <label className={label}>Nombre o razón social
@@ -693,9 +765,6 @@ export function OperationsPortalView({ session, onSignOut }: {
               </label>
               <label className={label}>Contraseña temporal (mínimo 12 caracteres)
                 <input name="password" type="password" minLength={12} autoComplete="new-password" className={field} required />
-              </label>
-              <label className={label}>Límite de capital del repartidor (MXN; 0 significa sin autorización)
-                <input name="capitalLimitMxn" type="number" min="0" step="0.01" defaultValue="0" className={field} />
               </label>
               <label className={label}>Nombre comercial (proveedores)
                 <input name="businessName" className={field} placeholder="Opcional" />
@@ -761,16 +830,9 @@ export function OperationsPortalView({ session, onSignOut }: {
                 <article className="rounded-xl border border-[#E5E5EA] p-4" key={s.id}>
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-[#1D1D1F]">{s.business_name || s.full_name}</p>
-                    <span className="rounded-full bg-[#F5F5F7] px-2.5 py-1 text-xs text-[#55555D]">{s.role === 'technician' ? 'Técnico' : s.role === 'supplier' ? 'Proveedor' : 'Repartidor'}</span>
+                    <span className="rounded-full bg-[#F5F5F7] px-2.5 py-1 text-xs text-[#55555D]">{s.role === 'technician' ? 'Técnico' : 'Proveedor'}</span>
                   </div>
                   <p className="mt-1 text-sm text-[#6E6E73]">{s.email}</p>
-                  {s.role === 'delivery_partner' && (
-                    <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">Capital operativo</p>
-                      <div className="mt-2 grid grid-cols-2 gap-2 text-sm"><span>Comprometido: <strong>{mxn(s.reserved_capital_mxn || 0)}</strong></span><span>Disponible: <strong>{mxn(Number(s.capital_limit_mxn || 0)-Number(s.reserved_capital_mxn || 0))}</strong></span></div>
-                      <div className="mt-2 flex gap-2"><input className={field} type="number" min="0" step="0.01" aria-label="Límite de capital" value={capitalLimits[s.id] ?? String(s.capital_limit_mxn || 0)} onChange={e=>setCapitalLimits(p=>({...p,[s.id]:e.target.value}))}/><button type="button" className={secondary} disabled={busy} onClick={()=>void savePartnerCapital(s)}>Actualizar límite</button></div>
-                    </div>
-                  )}
                   {s.role === 'technician' && (
                     <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">Reputación de servicio</p>
@@ -903,17 +965,14 @@ export function OperationsPortalView({ session, onSignOut }: {
                       </label>
                       {order.payment_mode === 'cash_on_delivery' && (
                         <div className="md:col-span-2 grid grid-cols-1 gap-3 rounded-xl border border-[#D5E5F8] bg-[#F4F8FD] p-3 md:grid-cols-2">
-                          <p className="md:col-span-2 text-sm font-semibold text-[#1D1D1F]">Financiamiento y recolección</p>
-                          <label className={label}>Repartidor con capital disponible
-                            <select className={field} value={assignments[order.id]?.deliveryPartnerId || ''} onChange={e=>updateAssignmentDraft(order,{deliveryPartnerId:e.target.value})}>
-                              <option value="">Seleccionar repartidor</option>
-                              {(workspace?.staff || []).filter(s=>s.role==='delivery_partner'&&s.is_active&&Number(s.capital_limit_mxn||0)>Number(s.reserved_capital_mxn||0)).map(s=><option key={s.id} value={s.id}>{s.full_name} · disponible {mxn(Number(s.capital_limit_mxn||0)-Number(s.reserved_capital_mxn||0))}</option>)}
-                            </select>
+                          <p className="md:col-span-2 text-sm font-semibold text-[#1D1D1F]">Logística externa · grupo de WhatsApp</p>
+                          <label className={label}>Zona general para publicar en el grupo
+                            <input className={field} value={assignments[order.id]?.pickupZone || ''} onChange={e=>updateAssignmentDraft(order,{pickupZone:e.target.value})} placeholder="Colonia o zona, sin dirección exacta" />
                           </label>
                           <label className={label}>Teléfono del cliente
                             <input className={field} value={assignments[order.id]?.pickupPhone || ''} onChange={e=>updateAssignmentDraft(order,{pickupPhone:e.target.value})} required />
                           </label>
-                          <label className={label + ' md:col-span-2'}>Dirección de recolección
+                          <label className={label + ' md:col-span-2'}>Dirección exacta de recolección
                             <input className={field} value={assignments[order.id]?.pickupAddress || ''} onChange={e=>updateAssignmentDraft(order,{pickupAddress:e.target.value})} placeholder="Calle, número, colonia y referencias" required />
                           </label>
                           <label className={label}>Ciudad
@@ -922,23 +981,98 @@ export function OperationsPortalView({ session, onSignOut }: {
                           <label className={label}>Código postal
                             <input className={field} value={assignments[order.id]?.pickupPostalCode || ''} onChange={e=>updateAssignmentDraft(order,{pickupPostalCode:e.target.value})} />
                           </label>
-                          <p className="md:col-span-2 text-xs leading-5 text-[#55555D]">El repartidor adelanta el costo del proveedor y del técnico. La reserva usa esos importes, no el precio comercial que paga el cliente.</p>
+                          <p className="md:col-span-2 text-xs leading-5 text-[#55555D]">La solicitud de WhatsApp muestra solo la zona general, el adelanto y la ganancia. El domicilio exacto y teléfono se comparten en privado únicamente después de verificar el adelanto.</p>
                         </div>
                       )}
                       <div className="md:col-span-2">
-                        <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>{order.payment_mode === 'cash_on_delivery' ? 'Asignar repartidor y reservar capital' : 'Asignar y generar código A'}</button>
+                        <button type="button" className={button} disabled={busy} onClick={() => void assignOrder(order)}>{order.payment_mode === 'cash_on_delivery' ? 'Preparar orden y solicitud de mandadito' : 'Asignar y generar código A'}</button>
                       </div>
                     </div>
                   )}
-                  {order.delivery_status === 'advance_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliveryAdvance(order)}>Verificar adelanto y liberar recolección</button>}
-                  {order.delivery_status === 'settlement_submitted' && order.delivery_assignment_id && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliverySettlement(order)}>Verificar liquidación del repartidor</button>}
-                  {order.delivery_assignment_id && order.delivery_status && <p className="mt-2 text-xs text-[#6E6E73]">Mandadito: {order.delivery_partner_name || 'Asignación externa'} · Etapa: {prettyStatus(order.delivery_status)}</p>}
+                  {order.delivery_assignment_id && (
+                    <div className="mt-3 rounded-xl border border-[#D5E5F8] bg-[#F8FAFD] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#1D1D1F]">Coordinación del mandadito por WhatsApp</p>
+                        <span className="text-xs text-[#6E6E73]">{prettyStatus(order.delivery_status || '')}</span>
+                      </div>
+                      <p className="mt-1 text-sm text-[#55555D]">Mandadito: {order.delivery_partner_name || 'Aún no acepta'}{order.courier_phone ? ' · ' + order.courier_phone : ''}</p>
+                      {order.delivery_status === 'awaiting_advance' && !order.whatsapp_posted_at && (
+                        <div className="mt-3 space-y-2">
+                          <p className="text-xs leading-5 text-[#6E6E73]">La publicación no contiene nombre, teléfono ni domicilio exacto del cliente. Abre WhatsApp, selecciona manualmente el grupo y envía la solicitud.</p>
+                          <button type="button" className={button+' w-full'} onClick={()=>openWhatsAppCourierRequest(order)}>Preparar solicitud y abrir WhatsApp</button>
+                        </div>
+                      )}
+                      {order.delivery_status === 'awaiting_advance' && !order.whatsapp_posted_at && (
+                        <button type="button" className={secondary+' mt-2 w-full'} disabled={busy} onClick={()=>void markWhatsAppRequestPosted(order)}>Ya publiqué la solicitud en el grupo</button>
+                      )}
+                      {order.delivery_status === 'awaiting_advance' && order.whatsapp_posted_at && !order.delivery_partner_name && (
+                        <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void registerExternalCourier(order,e)}>
+                          <p className="sm:col-span-2 text-xs text-[#6E6E73]">Registra solo al primero cuya aceptación hayas comprobado en el grupo.</p>
+                          <label className={label}>Nombre del mandadito<input className={field} name="courierName" minLength={2} maxLength={120} required /></label>
+                          <label className={label}>Teléfono del mandadito<input className={field} name="courierPhone" maxLength={30} required /></label>
+                          <button className={button+' sm:col-span-2'} type="submit" disabled={busy}>Registrar mandadito que aceptó</button>
+                        </form>
+                      )}
+                      {order.delivery_status === 'awaiting_advance' && order.delivery_partner_name && (
+                        <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void recordExternalAdvance(order,e)}>
+                          <p className="sm:col-span-2 text-xs text-[#6E6E73]">Adelanto esperado: <strong>{mxn(order.advance_amount_mxn || 0)}</strong>. Captura el pago después de recibirlo realmente.</p>
+                          <label className={label}>Importe recibido (MXN)<input className={field} name="amountMxn" type="number" min="0.01" step="0.01" defaultValue={Number(order.advance_amount_mxn || 0).toFixed(2)} required /></label>
+                          <label className={label}>Método<select className={field} name="paymentMethod" defaultValue="transfer"><option value="transfer">Transferencia</option><option value="cash">Efectivo</option></select></label>
+                          <label className={label+' sm:col-span-2'}>Referencia (obligatoria en transferencia)<input className={field} name="paymentReference" maxLength={120}/></label>
+                          <label className={label+' sm:col-span-2'}>Notas o comprobante de referencia<input className={field} name="notes" maxLength={500}/></label>
+                          <button className={button+' sm:col-span-2'} type="submit" disabled={busy}>Registrar adelanto recibido</button>
+                        </form>
+                      )}
+                      {order.delivery_status === 'advance_submitted' && (
+                        <div className="mt-3 space-y-2">
+                          <p className="text-sm text-[#55555D]">Adelanto registrado: {mxn(order.advance_submitted_amount_mxn || 0)} · {order.advance_payment_method === 'cash' ? 'Efectivo' : 'Transferencia'}</p>
+                          <button type="button" className={button+' w-full'} disabled={busy} onClick={()=>void verifyDeliveryAdvance(order)}>Confirmar adelanto y liberar domicilio exacto</button>
+                        </div>
+                      )}
+                      {order.advance_verified_at && order.pickup_address && (
+                        <div className="mt-3 rounded-xl border border-[#B8C8DC] bg-white p-3">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[#315477]">Dirección liberada · compartir en privado</p>
+                          <p className="mt-2 text-sm font-semibold text-[#1D1D1F]">{order.pickup_address}</p>
+                          <p className="mt-1 text-sm text-[#55555D]">{order.delivery_customer_phone || order.customer_phone} · {order.pickup_city}</p>
+                          <button type="button" className={secondary+' mt-2 w-full'} onClick={()=>void clipboard([order.pickup_address || '',order.delivery_customer_phone || order.customer_phone || '',order.pickup_city || 'Tapachula'].join(' · '))}>Copiar dirección y contacto</button>
+                          {order.delivery_status === 'pickup_pending' && <button type="button" className={button+' mt-2 w-full'} disabled={busy} onClick={()=>void updateExternalCourierStage(order,'pickup')}>Confirmar que recogió el equipo</button>}
+                          {order.delivery_status === 'picked_up' && <button type="button" className={button+' mt-2 w-full'} disabled={busy} onClick={()=>void updateExternalCourierStage(order,'handover')}>Confirmar entrega al técnico</button>}
+                          {order.delivery_status === 'ready_for_return' && <button type="button" className={button+' mt-2 w-full'} disabled={busy} onClick={()=>void updateExternalCourierStage(order,'collect-ready')}>Confirmar que recibió el equipo reparado</button>}
+                        </div>
+                      )}
+                      {order.delivery_status === 'awaiting_technician_receipt' && <p className="mt-3 text-xs text-[#6E6E73]">El equipo está en traslado al técnico. El técnico debe confirmar la recepción desde su cuenta.</p>}
+                      {order.delivery_status === 'at_technician' && <p className="mt-3 text-xs text-[#6E6E73]">Equipo recibido por el técnico. La validación del código A habilita el inicio de reparación.</p>}
+                      {order.delivery_status === 'repairing' && <p className="mt-3 text-xs text-[#6E6E73]">Reparación en curso. El técnico debe subir evidencia del equipo reparado y marcarlo listo antes del regreso.</p>}
+                      {order.delivery_status === 'returning' && (
+                        <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void recordExternalCollection(order,e)}>
+                          <p className="sm:col-span-2 text-sm font-semibold text-[#1D1D1F]">Registrar el cobro que el mandadito recibió del cliente</p>
+                          <label className={label}>Importe cobrado (MXN)<input className={field} name="collectedAmountMxn" type="number" min="0.01" step="0.01" defaultValue={Number(order.total_amount || 0).toFixed(2)} required /></label>
+                          <label className={label}>Método<select className={field} name="collectionMethod" defaultValue="cash"><option value="cash">Efectivo</option><option value="transfer">Transferencia</option></select></label>
+                          <label className={label+' sm:col-span-2'}>Referencia (obligatoria en transferencia)<input className={field} name="collectionReference" maxLength={120}/></label>
+                          <button className={button+' sm:col-span-2'} type="submit" disabled={busy}>Registrar cobro al cliente</button>
+                        </form>
+                      )}
+                      {order.delivery_status === 'delivered_pending_customer' && <p className="mt-3 text-xs text-[#6E6E73]">Cobro registrado. Falta que el cliente confirme la recepción desde su cuenta.</p>}
+                      {order.delivery_status === 'awaiting_settlement' && (
+                        <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void recordExternalSettlement(order,e)}>
+                          <p className="sm:col-span-2 text-sm font-semibold text-[#1D1D1F]">Liquidación pendiente para Tapachula Store: {mxn(order.store_settlement_amount_mxn || 0)}</p>
+                          <label className={label}>Importe entregado a la tienda (MXN)<input className={field} name="amountMxn" type="number" min="0" step="0.01" defaultValue={Number(order.store_settlement_amount_mxn || 0).toFixed(2)} required /></label>
+                          <label className={label}>Método<select className={field} name="paymentMethod" defaultValue="transfer"><option value="transfer">Transferencia</option><option value="cash">Efectivo</option></select></label>
+                          <label className={label+' sm:col-span-2'}>Referencia (obligatoria si es transferencia)<input className={field} name="paymentReference" maxLength={120}/></label>
+                          <button className={button+' sm:col-span-2'} type="submit" disabled={busy}>Registrar liquidación recibida</button>
+                        </form>
+                      )}
+                      {order.delivery_status === 'settlement_submitted' && <button type="button" className={button+' mt-3 w-full'} disabled={busy} onClick={()=>void verifyDeliverySettlement(order)}>Verificar liquidación y cerrar servicio</button>}
+                      {order.delivery_status === 'settled' && <p className="mt-3 text-sm font-semibold text-[#16733B]">Logística y liquidación cerradas.</p>}
+                    </div>
+                  )}
                   {order.delivery_assignment_id && (
                     <div className="mt-3 rounded-xl border border-[#E5E5EA] p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-[#1D1D1F]">Pagos al mandadito</p>
+                        <p className="text-sm font-semibold text-[#1D1D1F]">Pagos que Tapachula Store entrega al mandadito</p>
                         <p className="text-sm font-semibold tabular-nums">{mxn(order.courier_paid_total || 0)} registrados</p>
                       </div>
+                      <p className="mt-1 text-xs text-[#6E6E73]">Este registro corresponde a pagos salientes de la tienda; es independiente del adelanto, el cobro al cliente y la liquidación final.</p>
                       <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={e=>void recordCourierPayment(order,e)}>
                         <label className={label}>Nombre del mandadito<input className={field} name="courierName" required minLength={2} maxLength={120} placeholder="Nombre de quien realizó el servicio"/></label>
                         <label className={label}>Teléfono (opcional)<input className={field} name="courierPhone" maxLength={30} placeholder="Número de contacto"/></label>
