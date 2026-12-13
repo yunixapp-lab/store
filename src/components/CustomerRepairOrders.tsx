@@ -43,7 +43,7 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
     setError('');
     try {
       const response = await fetch('/api/operations/workspace', {
-        headers: { Authorization: 'Bearer ' + session.token },
+        credentials: 'same-origin',
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudieron consultar tus reparaciones.');
@@ -53,7 +53,7 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
     } finally {
       setLoading(false);
     }
-  }, [session.token]);
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -64,10 +64,8 @@ export function CustomerRepairOrders({ session }: { session: AuthSession }) {
     try {
       const response = await fetch('/api/customer/repair-orders/' + order.id + '/confirm-delivery', {
         method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + session.token,
-          'Content-Type': 'application/json',
-        },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       const data = await response.json();
