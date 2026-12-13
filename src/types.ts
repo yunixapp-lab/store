@@ -5,6 +5,7 @@ export type AppRoute =
   | 'cart'
   | 'checkout'
   | 'stp-gateway'
+  | 'conekta-return'
   | 'account'
   | 'legal';
 
@@ -86,7 +87,8 @@ export const SCREEN_TECHNOLOGY_LABELS: Record<ScreenTechnology, string> = {
   remanufactured: 'Remanufacturada',
 };
 
-export type PaymentMethod = 'stp' | 'card' | 'cash';
+export type ConektaBnplProvider = 'azteca_bnpl' | 'aplazo_bnpl' | 'coppel_bnpl' | 'creditea_bnpl';
+export type PaymentMethod = 'stp' | 'card' | 'cash' | 'conekta_bnpl';
 
 export type OrderStatus =
   | 'Pendiente de pago'
@@ -222,6 +224,7 @@ export interface ShippingInfo {
   city: string;
   postalCode: string;
   paymentMethod: PaymentMethod;
+  conektaProvider?: ConektaBnplProvider;
   deliveryMethod: ShippingDeliveryMethod;
   deliveryLabel: string;
   distanceKm?: number;

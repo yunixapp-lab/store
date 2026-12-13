@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   CardPaymentInput,
+  ConektaBnplProvider,
   CartItem,
   OrderRecord,
   Product,
@@ -65,6 +66,7 @@ interface CheckoutViewProps {
   onSelectProduct: (productId: string) => void;
   onConfirmOrder: (shipping: ShippingInfo) => Promise<{
     order: OrderRecord | null;
+    redirectUrl?: string;
     error?: string;
   }>;
   onOpenStpGateway: (orderId: string) => void;
@@ -99,7 +101,9 @@ export function CheckoutView({
   const [postalCode, setPostalCode] = useState(
     isSignedIn ? user.postalCode : '30700'
   );
-  const [paymentMethod, setPaymentMethod] = useState<'stp' | 'card'>('stp');
+  const [paymentMethod, setPaymentMethod] = useState<'stp' | 'card' | 'conekta_bnpl'>('stp');
+  const [conektaProviders, setConektaProviders] = useState<Array<{ id: ConektaBnplProvider; label: string }>>([]);
+  const [selectedConektaProvider, setSelectedConektaProvider] = useState<ConektaBnplProvider | null>(null);
   const [repairPickupReturnSelected, setRepairPickupReturnSelected] = useState(false);
   const [cardInput, setCardInput] = useState<CardPaymentInput>({
     cardNumber: '',
@@ -107,6 +111,31 @@ export function CheckoutView({
     expiry: '',
     cvv: '',
   });
+  useEffect(() => {
+    let active = true;
+    fetch('/api/payments/conekta/config', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!active || data?.enabled !== true || !Array.isArray(data.providers)) return;
+        const allowed = data.providers.filter((item: unknown): item is { id: ConektaBnplProvider; label: string } => {
+          if (!item || typeof item !== 'object') return false;
+          const candidate = item as { id?: unknown; label?: unknown };
+          return typeof candidate.id === 'string' &&
+            ['azteca_bnpl','aplazo_bnpl','coppel_bnpl','creditea_bnpl'].includes(candidate.id) &&
+            typeof candidate.label === 'string';
+        });
+        setConektaProviders(allowed);
+        setSelectedConektaProvider(allowed[0]?.id ?? null);
+      })
+      .catch(() => {
+        // Do not display financing options when server activation cannot be verified.
+      });
+    return () => { active = false; };
+  }, []);
+
   const [isLocating, setIsLocating] = useState(false);
   const [geoFeedback, setGeoFeedback] = useState<{
     type: 'success' | 'error';
@@ -306,7 +335,12 @@ export function CheckoutView({
       return;
     }
     if (paymentMethod === 'card') {
-      setFormError('El pago con tarjeta aún no está conectado a una pasarela real. No introduzcas datos de tarjeta. Selecciona transferencia y registra tu pedido.');
+      setFormError('El pago con tarjeta todavía no está habilitado. No introduzcas datos de tarjeta.');
+      return;
+    }
+    if (paymentMethod === 'conekta_bnpl' &&
+        (!selectedConektaProvider || !conektaProviders.some(provider => provider.id === selectedConektaProvider))) {
+      setFormError('Selecciona un proveedor de financiamiento disponible.');
       return;
     }
     if (repairPickupReturnSelected && (!hasRepairService || !isTapachulaCity)) {
@@ -338,9 +372,19 @@ export function CheckoutView({
     };
     setIsAuthorizingCard(true);
     try {
-      const result = await onConfirmOrder({ ...baseShipping, paymentMethod: 'stp' });
+      const result = await onConfirmOrder({
+        ...baseShipping,
+        paymentMethod,
+        ...(paymentMethod === 'conekta_bnpl' && selectedConektaProvider
+          ? { conektaProvider: selectedConektaProvider }
+          : {}),
+      });
       if (result.error || !result.order) {
         setFormError(result.error || 'No se pudo guardar tu pedido. Intenta nuevamente.');
+        return;
+      }
+      if (result.redirectUrl) {
+        window.location.assign(result.redirectUrl);
         return;
       }
       setConfirmedOrder(result.order);
@@ -893,7 +937,9 @@ export function CheckoutView({
                 Elige cómo deseas completar tu pedido en pesos mexicanos (MXN).
               </p>
               <p role="note" className="mt-3 rounded-xl border border-[#E8C98E] bg-[#FFF8E8] px-3.5 py-3 text-[12px] leading-5 text-[#704B17]">
-                Los pagos aún no están conectados a STP ni a una pasarela de tarjeta. Registrar el pedido no cobra ni confirma la compra. Espera las instrucciones oficiales de Tapachula Store.
+                {conektaProviders.length > 0
+                  ? 'El financiamiento se solicita con el proveedor seleccionado. La aprobación y las condiciones dependen de su evaluación; el pedido solo se confirma cuando Conekta notifica el pago.'
+                  : 'Los pagos con tarjeta y financiamiento todavía no están habilitados. Registrar el pedido no realiza ningún cobro ni confirma la compra.'}
               </p>
             </div>
 
@@ -994,6 +1040,55 @@ export function CheckoutView({
                   />
                 )}
               </div>
+              {conektaProviders.length > 0 && (
+                <div className={`rounded-[12px] bg-white p-4 transition-all duration-200 ${paymentMethod === 'conekta_bnpl' ? 'border-2 border-[#0071E3]' : 'border border-[#D2D2D7]'}`}>
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input
+                      type="radio"
+                      name="payment_method"
+                      value="conekta_bnpl"
+                      checked={paymentMethod === 'conekta_bnpl'}
+                      onChange={() => {
+                        setPaymentMethod('conekta_bnpl');
+                        setFormError(null);
+                      }}
+                      className="mt-1 h-5 w-5 accent-[#0071E3]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold text-[#1D1D1F]">Financiamiento a plazos</span>
+                      <span className="mt-1 block text-[13px] leading-5 text-[#6E6E73]">
+                        Solicita aprobación con uno de los proveedores disponibles. Consultar la opción no confirma el crédito.
+                      </span>
+                    </span>
+                    <Lock className="h-5 w-5 shrink-0 text-[#66666D]" strokeWidth={1.75} aria-hidden="true" />
+                  </label>
+                  {paymentMethod === 'conekta_bnpl' && (
+                    <div className="mt-4 grid gap-2 border-t border-[#E5E5EA] pt-4 sm:grid-cols-2">
+                      {conektaProviders.map(provider => (
+                        <label key={provider.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors ${selectedConektaProvider === provider.id ? 'border-[#0071E3] bg-[#F0F7FF] text-[#1D1D1F]' : 'border-[#E5E5EA] text-[#55555D]'}`}>
+                          <input
+                            type="radio"
+                            name="conekta_provider"
+                            value={provider.id}
+                            checked={selectedConektaProvider === provider.id}
+                            onChange={() => {
+                              setSelectedConektaProvider(provider.id);
+                              setPaymentMethod('conekta_bnpl');
+                              setFormError(null);
+                            }}
+                            className="h-4 w-4 accent-[#0071E3]"
+                          />
+                          <span>{provider.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <p className="mt-3 text-[11px] leading-5 text-[#6E6E73]">
+                    El proveedor evalúa tu solicitud y determina sus plazos y condiciones. Tapachula Store no solicita ni almacena tus datos financieros.
+                  </p>
+                </div>
+              )}
+
             </div>
           </section>
         </div>
@@ -1142,6 +1237,11 @@ export function CheckoutView({
                   <>
                     <Landmark className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
                     <span>Registrar pedido · {formatMxn(total)}</span>
+                  </>
+                ) : paymentMethod === 'conekta_bnpl' ? (
+                  <>
+                    <Lock className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Continuar con financiamiento · {formatMxn(total)}</span>
                   </>
                 ) : (
                   <>

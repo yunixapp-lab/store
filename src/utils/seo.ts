@@ -420,6 +420,7 @@ export function applyRouteSeo({
     cart: 'Tu bolsa de compras | Tapachula Store',
     checkout: 'Envío y confirmación de pago | Tapachula Store',
     'stp-gateway': 'Pasarela de pago STP (SPEI) | Tapachula Store',
+    'conekta-return': 'Estado del pago | Tapachula Store',
     account: 'Mi cuenta y pedidos | Tapachula Store',
   };
 
@@ -431,7 +432,9 @@ export function applyRouteSeo({
         ? '/envio'
         : route === 'stp-gateway'
           ? '/pago-stp'
-          : '/cuenta';
+          : route === 'conekta-return'
+            ? '/pago-conekta'
+            : '/cuenta';
 
   document.title = privateTitle;
   upsertMetaByName('robots', 'noindex, nofollow');

@@ -8,6 +8,7 @@ import { StorefrontView } from './components/StorefrontView';
 import { CheckoutView } from './components/CheckoutView';
 import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
+import { ConektaPaymentReturnView } from './components/ConektaPaymentReturnView';
 import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
 import { RepairServicesView } from './components/RepairServicesView';
 import { OperationsPortalView } from './components/OperationsPortalView';
@@ -22,6 +23,7 @@ import {
   AppRoute,
   AuthSession,
   CardPaymentDetails,
+  ConektaBnplProvider,
   CartItem,
   OrderLineItem,
   OrderRecord,
@@ -135,6 +137,14 @@ function parseLocation(
       initialQuery: '',
     };
   }
+  if (segment === 'pago-conekta') {
+    return {
+      route: 'conekta-return',
+      productId: fallbackProductId,
+      orderId: searchParams.get('order') ?? '',
+      initialQuery: '',
+    };
+  }
   if (segment === 'cuenta' || segment === 'admin') {
     return {
       route: 'account',
@@ -205,6 +215,8 @@ function buildPath(
       return '/envio';
     case 'stp-gateway':
       return `/pago-stp/${encodeURIComponent(orderId ?? '')}`;
+    case 'conekta-return':
+      return `/pago-conekta?order=${encodeURIComponent(orderId ?? '')}`;
     case 'account':
       return '/cuenta';
     case 'legal':
@@ -416,7 +428,7 @@ export default function App() {
       if (next.route === 'detail') {
         setSelectedProductId(next.productId);
       }
-      if (next.route === 'stp-gateway') {
+      if (next.route === 'stp-gateway' || next.route === 'conekta-return') {
         setSelectedOrderId(next.orderId);
       }
     };
@@ -676,10 +688,13 @@ export default function App() {
 
   const handleConfirmOrder = async (
     shipping: ShippingInfo
-  ): Promise<{ order: OrderRecord | null; error?: string }> => {
+  ): Promise<{ order: OrderRecord | null; redirectUrl?: string; error?: string }> => {
     if (cart.length === 0) return { order: null, error: 'Tu carrito está vacío.' };
-    if (shipping.paymentMethod !== 'stp') {
-      return { order: null, error: 'El pago con tarjeta aún no está conectado a una pasarela real. Por ahora registra tu pedido y espera la confirmación de pago.' };
+    if (shipping.paymentMethod !== 'stp' && shipping.paymentMethod !== 'conekta_bnpl') {
+      return { order: null, error: 'Selecciona un método de pago disponible.' };
+    }
+    if (shipping.paymentMethod === 'conekta_bnpl' && !shipping.conektaProvider) {
+      return { order: null, error: 'Selecciona un proveedor de financiamiento.' };
     }
     const items = cart.map(item => ({
       productId: item.productId,
@@ -692,7 +707,8 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items,
-        paymentMethod: 'stp',
+        paymentMethod: shipping.paymentMethod,
+        ...(shipping.paymentMethod === 'conekta_bnpl' ? { conektaProvider: shipping.conektaProvider } : {}),
         customerName: shipping.fullName,
         customerPhone: shipping.phone,
         customerEmail: authSession?.email ?? '',
@@ -721,7 +737,7 @@ export default function App() {
       }));
     }
     setCart([]);
-    return { order: newOrder };
+    return { order: newOrder, redirectUrl: typeof payload.redirectUrl === 'string' ? payload.redirectUrl : undefined };
   };
 
   const handleVerifyStpPayment = useCallback(
@@ -1011,7 +1027,9 @@ export default function App() {
         ? 'Envío y pago'
         : route === 'stp-gateway'
           ? 'Pago SPEI (STP)'
-          : undefined;
+          : route === 'conekta-return'
+            ? 'Estado del pago'
+            : undefined;
 
   const headerSubtitle =
     route === 'cart'
@@ -1024,7 +1042,9 @@ export default function App() {
           ? activeStpOrder
             ? `Orden #${activeStpOrder.id} · Transferencia SPEI`
             : 'Transferencia SPEI'
-          : undefined;
+          : route === 'conekta-return'
+            ? selectedOrderId ? `Orden #${selectedOrderId}` : 'Confirmación de financiamiento'
+            : undefined;
 
   const routeKey =
     route === 'detail'
@@ -1045,14 +1065,14 @@ export default function App() {
         backRoute={
           route === 'checkout'
             ? 'cart'
-            : route === 'stp-gateway'
+            : route === 'stp-gateway' || route === 'conekta-return'
               ? 'account'
               : 'catalog'
         }
         backLabel={
           route === 'checkout'
             ? 'Volver a tu bolsa'
-            : route === 'stp-gateway'
+            : route === 'stp-gateway' || route === 'conekta-return'
               ? 'Ver mis pedidos'
               : 'Volver al catálogo'
         }
@@ -1147,6 +1167,14 @@ export default function App() {
                 onOpenStpGateway={handleOpenStpGateway}
                 onGoToCatalog={() => navigate('catalog')}
                 onGoToAccount={() => navigate('account')}
+              />
+            )}
+
+            {route === 'conekta-return' && (
+              <ConektaPaymentReturnView
+                orderNumber={selectedOrderId}
+                onGoToAccount={() => navigate('account')}
+                onGoToCatalog={() => navigate('catalog')}
               />
             )}
 

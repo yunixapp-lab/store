@@ -340,6 +340,164 @@ async function checkCodeRateLimit(
   return true;
 }
 
+type ConektaBnplProvider = 'azteca_bnpl' | 'aplazo_bnpl' | 'coppel_bnpl' | 'creditea_bnpl';
+
+const CONEKTA_PROVIDER_LABELS: Record<ConektaBnplProvider, string> = {
+  azteca_bnpl: 'Préstamo Banco Azteca',
+  aplazo_bnpl: 'Aplazo',
+  coppel_bnpl: 'Coppel Pay',
+  creditea_bnpl: 'Creditea',
+};
+
+function getConektaSettings() {
+  const mode = (process.env.CONEKTA_MODE || '').trim().toLowerCase();
+  const privateApiKey = (process.env.CONEKTA_PRIVATE_API_KEY || '').trim();
+  const webhookPublicKey = (process.env.CONEKTA_WEBHOOK_PUBLIC_KEY || '').replace(/\\n/g, '\n').trim();
+  const rawAppUrl = (process.env.APP_URL || '').trim();
+  let appUrl = '';
+  try {
+    const parsed = new URL(rawAppUrl);
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && parsed.hostname === 'localhost')) {
+      appUrl = parsed.origin;
+    }
+  } catch {
+    // Checkout remains disabled until APP_URL is a valid absolute URL.
+  }
+  const providers = [...new Set((process.env.CONEKTA_BNPL_PROVIDERS || '')
+    .split(',')
+    .map(value => value.trim())
+    .filter((value): value is ConektaBnplProvider =>
+      value === 'azteca_bnpl' || value === 'aplazo_bnpl' ||
+      value === 'coppel_bnpl' || value === 'creditea_bnpl'
+    ))];
+  const modeAllowed = mode === 'live' || (mode === 'test' && process.env.NODE_ENV !== 'production');
+  const enabled = process.env.CONEKTA_CHECKOUT_ENABLED === 'true' &&
+    privateApiKey.startsWith('key_') &&
+    webhookPublicKey.includes('-----BEGIN PUBLIC KEY-----') &&
+    Boolean(appUrl) &&
+    providers.length > 0 &&
+    modeAllowed;
+  return { mode, privateApiKey, webhookPublicKey, appUrl, providers, enabled };
+}
+
+async function createConektaBnplOrder(input: {
+  order: Record<string, any>;
+  provider: ConektaBnplProvider;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  shippingCity: string;
+  postalCode: string;
+}) {
+  const settings = getConektaSettings();
+  if (!settings.enabled || !settings.providers.includes(input.provider)) {
+    throw new Error('CONEKTA_NOT_AVAILABLE');
+  }
+
+  const order = input.order;
+  const orderNumber = String(order.id);
+  const makeReturnUrl = (result: string) => {
+    const url = new URL('/pago-conekta', settings.appUrl);
+    url.searchParams.set('order', orderNumber);
+    url.searchParams.set('result', result);
+    return url.toString();
+  };
+
+  const phoneDigits = input.customerPhone.replace(/\D/g, '');
+  const phone = input.customerPhone.startsWith('+')
+    ? '+' + phoneDigits
+    : phoneDigits.startsWith('52') ? '+' + phoneDigits : '+52' + phoneDigits;
+
+  const lineItems = (Array.isArray(order.items) ? order.items : []).map((item: any) => ({
+    name: cleanString(item.name, 120) || 'Refacción para iPhone',
+    unit_price: Math.round((Number(item.unitPrice) + Number(item.repairUnitPrice || 0)) * 100),
+    quantity: Number(item.quantity),
+  }));
+  if (!lineItems.length || lineItems.some((item: any) =>
+    !Number.isInteger(item.unit_price) || item.unit_price <= 0 ||
+    !Number.isInteger(item.quantity) || item.quantity < 1
+  )) {
+    throw new Error('CONEKTA_INVALID_ORDER_LINES');
+  }
+
+  const requestBody: Record<string, any> = {
+    currency: 'MXN',
+    customer_info: {
+      name: cleanString(order.customerName, 160),
+      email: input.customerEmail,
+      phone,
+    },
+    line_items: lineItems,
+    shipping_contact: {
+      receiver: cleanString(order.customerName, 160),
+      phone,
+      address: {
+        street1: cleanString(input.shippingAddress, 250),
+        city: cleanString(input.shippingCity, 100),
+        state: 'Chiapas',
+        postal_code: cleanString(input.postalCode, 12),
+        country: 'MX',
+      },
+    },
+    charges: [{
+      payment_method: {
+        type: 'bnpl',
+        product_type: input.provider,
+        success_url: makeReturnUrl('success'),
+        failure_url: makeReturnUrl('failure'),
+        cancel_url: makeReturnUrl('cancelled'),
+      },
+    }],
+    metadata: {
+      tapachula_store_order_id: String(order.recordId),
+      tapachula_store_order_number: orderNumber,
+      tapachula_store_payment_provider: input.provider,
+    },
+  };
+
+  if (Number(order.shippingCost) > 0) {
+    requestBody.shipping_lines = [{
+      amount: Math.round(Number(order.shippingCost) * 100),
+      carrier: 'Tapachula Store',
+    }];
+  }
+
+  const response = await fetch('https://api.conekta.io/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + settings.privateApiKey,
+      Accept: 'application/vnd.conekta-v2.3.0+json',
+      'Accept-Language': 'es',
+      'Content-Type': 'application/json',
+      'Idempotency-Key': String(order.recordId),
+    },
+    body: JSON.stringify(requestBody),
+    signal: AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => ({})) as Record<string, any>;
+  if (!response.ok) {
+    const error = new Error('CONEKTA_API_REJECTED') as Error & { conektaHttpStatus?: number };
+    error.conektaHttpStatus = response.status;
+    throw error;
+  }
+
+  const externalOrderId = cleanString(payload.id, 100);
+  const redirectUrl = payload.charges?.data?.[0]?.payment_method?.redirect_url;
+  if (!externalOrderId || typeof redirectUrl !== 'string') {
+    throw new Error('CONEKTA_RESPONSE_INCOMPLETE');
+  }
+  let safeRedirect: URL;
+  try {
+    safeRedirect = new URL(redirectUrl);
+  } catch {
+    throw new Error('CONEKTA_RESPONSE_INCOMPLETE');
+  }
+  if (safeRedirect.protocol !== 'https:') throw new Error('CONEKTA_RESPONSE_INCOMPLETE');
+  if (Boolean(payload.livemode) !== (settings.mode === 'live')) throw new Error('CONEKTA_MODE_MISMATCH');
+
+  return { externalOrderId, redirectUrl: safeRedirect.toString(), livemode: Boolean(payload.livemode) };
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   // Private API responses must never be stored by browsers, proxies, or shared caches.
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -384,11 +542,41 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   try {
+    if (pathname === '/api/payments/conekta/config' && method === 'GET') {
+      const settings = getConektaSettings();
+      send(res, 200, {
+        enabled: settings.enabled,
+        providers: settings.enabled ? settings.providers.map(id => ({ id, label: CONEKTA_PROVIDER_LABELS[id] })) : [],
+      });
+      return;
+    }
+
     if (!process.env.DATABASE_URL) {
       fail(res, 503, 'La conexión de base de datos no está configurada.');
       return;
     }
 
+
+    const conektaStatusMatch = pathname.match(/^\/api\/store\/orders\/([A-Za-z0-9-]{8,80})\/conekta-status$/i);
+    if (conektaStatusMatch && req.method === 'GET') {
+      const user = await requireRole(req, res, ['customer']);
+      if (!user) return;
+      const result = await pool.query(
+        `SELECT order_number,payment_status,order_status,total_amount,conekta_provider
+         FROM store_orders WHERE order_number=$1 AND customer_user_id=$2 LIMIT 1`,
+        [conektaStatusMatch[1], user.id]
+      );
+      if (!result.rowCount) { fail(res, 404, 'No encontramos ese pedido en tu cuenta.'); return; }
+      const row = result.rows[0];
+      send(res, 200, {
+        orderNumber: row.order_number,
+        paymentStatus: row.payment_status,
+        orderStatus: row.order_status,
+        totalAmount: Number(row.total_amount),
+        provider: row.conekta_provider ? (CONEKTA_PROVIDER_LABELS[row.conekta_provider as ConektaBnplProvider] || null) : null,
+      });
+      return;
+    }
 
     if (pathname === '/api/admin/integrations' && req.method === 'GET') {
       const user = await requireRole(req, res, ['admin']);
@@ -989,7 +1177,16 @@ export default async function handler(req: any, res: any): Promise<void> {
       try { customer = await authenticate(req); } catch { fail(res, 503, 'No se pudo validar la sesión.'); return; }
       if (!customer) { fail(res, 401, 'Inicia sesión o crea tu cuenta para asociar esta compra a tu historial.'); return; }
       if (customer.role !== 'customer') { fail(res, 403, 'Solo los clientes pueden crear pedidos.'); return; }
-      if (body.paymentMethod !== 'stp') { fail(res, 409, 'El pago con tarjeta no está conectado a una pasarela real. Selecciona transferencia SPEI.'); return; }
+      const paymentMethod = body.paymentMethod === 'conekta_bnpl' ? 'conekta_bnpl' : body.paymentMethod === 'stp' ? 'stp' : '';
+      if (!paymentMethod) { fail(res, 409, 'Selecciona una forma de pago disponible.'); return; }
+      const conektaSettings = paymentMethod === 'conekta_bnpl' ? getConektaSettings() : null;
+      const conektaProvider = paymentMethod === 'conekta_bnpl' ? cleanString(body.conektaProvider, 40) as ConektaBnplProvider : null;
+      const customerEmailForPayment = customer.email || cleanString(body.customerEmail, 200);
+      if (paymentMethod === 'conekta_bnpl' && (!conektaSettings?.enabled || !conektaProvider ||
+          !conektaSettings.providers.includes(conektaProvider) ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmailForPayment))) {
+        fail(res, 503, 'El financiamiento de Conekta todavía no está habilitado para esta cuenta.'); return;
+      }
       const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
       if (!items.length) { fail(res, 400, 'El pedido no contiene productos.'); return; }
       const submittedIds = items.map((item: any) => cleanString(item?.productId, 120));
@@ -1077,8 +1274,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         const orderNumber = 'TS-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
         const inserted = await client.query(
           `INSERT INTO store_orders(order_number,customer_user_id,customer_name,customer_phone,customer_email,shipping_address,shipping_city,shipping_postal_code,delivery_label,shipping_cost,subtotal,repair_total,total_amount,payment_method)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'stp') RETURNING id,order_number,created_at,total_amount,payment_status`,
-          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? (cleanString(body.customerEmail,200) || null),shippingAddress,shippingCity,postalCode,serverDeliveryLabel,shippingCost,subtotal,repairTotal,total]
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id,order_number,created_at,total_amount,payment_status`,
+          [orderNumber,customer?.id ?? null,customerName,customerPhone,customer?.email ?? (cleanString(body.customerEmail,200) || null),shippingAddress,shippingCity,postalCode,serverDeliveryLabel,shippingCost,subtotal,repairTotal,total,paymentMethod]
         );
         const row = inserted.rows[0];
         for (const line of prepared) {
@@ -1094,13 +1291,65 @@ export default async function handler(req: any, res: any): Promise<void> {
           status:'Pendiente de pago',dateLabel:'Pedido registrado · Pago pendiente de confirmación',createdAt:new Date(row.created_at).getTime(),
           total:Number(row.total_amount),shippingCity,deliveryLabel:serverDeliveryLabel,shippingCost,repairTotal:Number(repairTotal),
           repairPickupReturn: repairPickupReturnSelected ? { fullName:customerName,phone:customerPhone,address:shippingAddress,city:shippingCity,postalCode,feeMxn:repairPickupReturnFee,status:'requested' } : undefined,
-          paymentMethod:'stp',items:prepared.map((line:any)=>({
+          paymentMethod:paymentMethod,items:prepared.map((line:any)=>({
             productId:line.product.product_id,name:line.product.name,quantity:line.quantity,unitPrice:Number(line.product.unit_price),
             withRepair:line.repairUnitPrice>0,repairUnitPrice:line.repairUnitPrice,
             screenInventoryId:line.product.supplier_inventory_id || undefined
           })) };
       });
-      send(res, 201, { order });
+      let redirectUrl: string | undefined;
+      if (paymentMethod === 'conekta_bnpl' && conektaProvider && conektaSettings) {
+        try {
+          const external = await createConektaBnplOrder({
+            order,
+            provider: conektaProvider,
+            customerEmail: customerEmailForPayment,
+            customerPhone,
+            shippingAddress,
+            shippingCity,
+            postalCode,
+          });
+          await pool.query(
+            `UPDATE store_orders
+             SET conekta_order_id=$2,conekta_provider=$3,conekta_livemode=$4,
+                 conekta_checkout_created_at=now(),payment_reference=$2,updated_at=now()
+             WHERE id=$1 AND payment_status='pending'`,
+            [order.recordId, external.externalOrderId, conektaProvider, external.livemode]
+          );
+          redirectUrl = external.redirectUrl;
+        } catch (error) {
+          const status = error && typeof error === 'object' && 'conektaHttpStatus' in error
+            ? Number((error as { conektaHttpStatus?: unknown }).conektaHttpStatus) : 0;
+          if (status >= 400 && status < 500) {
+            await withTransaction(async (client) => {
+              const locked = await client.query(
+                `SELECT id FROM store_orders WHERE id=$1 AND payment_status='pending' FOR UPDATE`,
+                [order.recordId]
+              );
+              if (!locked.rowCount) return;
+              await client.query(
+                `UPDATE store_catalog_products p
+                 SET stock=p.stock+l.quantity,updated_at=now()
+                 FROM store_order_lines l
+                 WHERE l.order_id=$1 AND l.product_id=p.product_id`,
+                [order.recordId]
+              );
+              await client.query(
+                `UPDATE store_orders SET payment_status='cancelled',order_status='cancelled',updated_at=now()
+                 WHERE id=$1 AND payment_status='pending'`,
+                [order.recordId]
+              );
+            });
+            fail(res, 502, 'Conekta no pudo iniciar la solicitud de financiamiento. No se confirmó ningún cobro; elige otra forma de pago.');
+            return;
+          }
+          // Network errors and 5xx responses are ambiguous: the order may already exist at Conekta.
+          // Keep the local order pending; a signed webhook can reconcile it through metadata.
+          fail(res, 502, 'No pudimos confirmar la respuesta de Conekta. Tu pedido quedó pendiente de conciliación; no intentes pagar de nuevo todavía.');
+          return;
+        }
+      }
+      send(res, 201, { order, ...(redirectUrl ? { redirectUrl } : {}) });
       return;
     }
 
