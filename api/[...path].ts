@@ -1058,7 +1058,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!user) return;
 
       if (user.role === 'admin') {
-        const [staff, orders, obligations, screenInventory, appleModels] = await Promise.all([
+        const [staff, orders, obligations, screenInventory, appleModels, storeOrders] = await Promise.all([
           pool.query(
             `SELECT u.id,u.email,u.full_name,u.phone,u.role,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,COALESCE(sp.business_name,'') AS business_name FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id LEFT JOIN supplier_profiles sp ON sp.user_id=u.id WHERE u.role IN ('technician','supplier') ORDER BY u.created_at DESC`
           ),
@@ -1091,8 +1091,18 @@ export default async function handler(req: any, res: any): Promise<void> {
              ORDER BY i.updated_at DESC LIMIT 300`
           ),
           pool.query(`SELECT id,display_name,sort_order FROM apple_device_models WHERE is_active=true ORDER BY sort_order`),
+          pool.query(
+            `SELECT o.id,o.order_number,o.customer_name,o.total_amount,o.subtotal,o.repair_total,o.shipping_cost,o.payment_status,o.order_status,o.created_at,
+                    COALESCE(sum(l.supplier_unit_cost*l.quantity),0) AS supplier_cost,
+                    COALESCE(bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL),false) AS supplier_cost_recorded,
+                    CASE WHEN bool_and(l.supplier_user_id IS NOT NULL AND l.supplier_inventory_id IS NOT NULL)
+                      THEN sum((l.unit_price+l.repair_unit_price-l.supplier_unit_cost)*l.quantity) END AS gross_margin,
+                    COALESCE(json_agg(json_build_object('name',l.product_name,'quantity',l.quantity,'lineTotal',l.line_total,'screenProductId',l.screen_product_id)) FILTER (WHERE l.id IS NOT NULL),'[]') AS items
+             FROM store_orders o LEFT JOIN store_order_lines l ON l.order_id=o.id
+             GROUP BY o.id ORDER BY o.created_at DESC LIMIT 100`
+          ),
         ]);
-        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows });
+        send(res, 200, { role: user.role, staff: staff.rows, orders: orders.rows, obligations: obligations.rows, screenInventory: screenInventory.rows, appleModels: appleModels.rows, storeOrders: storeOrders.rows });
         return;
       }
 
