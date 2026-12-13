@@ -25,7 +25,7 @@ export function StoreOrderReviewPanel({ session }: { session: AuthSession }) {
 
   const load = useCallback(async () => {
     const response = await fetch('/api/admin/store/orders', {
-      headers: { Authorization: 'Bearer ' + session.token },
+      credentials: 'same-origin',
     });
     const data = await response.json().catch(() => ({}));
     if (response.ok) {
@@ -41,7 +41,7 @@ export function StoreOrderReviewPanel({ session }: { session: AuthSession }) {
     } else {
       setNotice(data.error || 'No se pudieron cargar los pedidos pendientes.');
     }
-  }, [session.token]);
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -57,7 +57,8 @@ export function StoreOrderReviewPanel({ session }: { session: AuthSession }) {
     try {
       const response = await fetch('/api/admin/store/orders/' + order.id + '/confirm-payment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token },
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reference, receivedAmount }),
       });
       const data = await response.json().catch(() => ({}));
