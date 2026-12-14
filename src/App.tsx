@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AccountView } from './components/AccountView';
 import { AppShell } from './components/AppShell';
-import { CartView } from './components/CartView';
+import { CartView } from './components/CartView'; // Legacy store UI retained but disabled during repair-only MVP.
 import { StorefrontView } from './components/StorefrontView';
-import { CheckoutView } from './components/CheckoutView';
+import { CheckoutView } from './components/CheckoutView'; // Legacy checkout retained but disabled during repair-only MVP.
 import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
 import { ConektaPaymentReturnView } from './components/ConektaPaymentReturnView';
 import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
 import { MvpLandingView } from './components/MvpLandingView';
+import { MvpRepairBookingView, type RepairServiceId } from './components/MvpRepairBookingView';
 import { MvpOperationsPortalView } from './components/MvpOperationsPortalView';
 import {
   INITIAL_CART,
@@ -51,6 +52,10 @@ import {
   getProductPath,
   getProductSlug,
 } from './utils/slug';
+
+const LEGACY_STORE_UI_ENABLED = false; // Keep historical commerce components and flows available for a future reactivation.
+const REPAIR_SERVICE_CART_KEY = 'tapachula_repair_service_cart_v1';
+const VALID_REPAIR_SERVICE_IDS: RepairServiceId[] = ['screen','backglass','battery','diagnosis'];
 
 const STORAGE_KEYS = {
   products: 'applerepuesto_products_v3',
@@ -122,8 +127,8 @@ function parseLocation(
       initialQuery: '',
     };
   }
-  if (segment === 'carrito' || segment === 'envio' || segment === 'pago-conekta' ||
-      segment.startsWith('pago-stp/') || segment.startsWith('repuesto/') || segment.startsWith('producto/')) {
+  if (segment === 'pago-conekta' || segment.startsWith('pago-stp/') ||
+      segment.startsWith('repuesto/') || segment.startsWith('producto/')) {
     return { route: 'repairs', productId: fallbackProductId, orderId: fallbackOrderId, initialQuery: '' };
   }
   if (segment === 'carrito') {
@@ -191,10 +196,10 @@ function parseLocation(
     };
   }
   return {
-    route: 'catalog',
+    route: 'repairs',
     productId: fallbackProductId,
     orderId: fallbackOrderId,
-    initialQuery,
+    initialQuery: '',
   };
 }
 
@@ -260,6 +265,19 @@ export default function App() {
       }
       return initialProducts.some((product) => product.id === item.productId);
     });
+  });
+  // The new bag stores only selected repair-service identifiers, never personal data.
+  const [repairServiceCart, setRepairServiceCart] = useState<RepairServiceId[]>(() => {
+    try {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(REPAIR_SERVICE_CART_KEY) || '[]');
+      return Array.isArray(parsed)
+        ? [...new Set(parsed.filter((id): id is RepairServiceId =>
+            typeof id === 'string' && VALID_REPAIR_SERVICE_IDS.includes(id as RepairServiceId)
+          ))]
+        : [];
+    } catch {
+      return [];
+    }
   });
   const [orders, setOrders] = useState<OrderRecord[]>(() =>
     import.meta.env.PROD ? [] : loadStoredArray(STORAGE_KEYS.orders, INITIAL_ORDERS, true)
@@ -512,6 +530,14 @@ export default function App() {
   }, [cart]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(REPAIR_SERVICE_CART_KEY, JSON.stringify(repairServiceCart));
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }, [repairServiceCart]);
+
+  useEffect(() => {
     if (import.meta.env.PROD) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
@@ -576,6 +602,20 @@ export default function App() {
       ...prev.filter((id) => id !== productId),
     ].slice(0, 6));
     navigate('detail', { productId });
+  };
+
+  const handleAddRepairService = (serviceId: RepairServiceId) => {
+    setRepairServiceCart(current => current.includes(serviceId) ? current : [...current,serviceId]);
+    navigate('cart');
+  };
+
+  const handleRemoveRepairService = (serviceId: RepairServiceId) => {
+    setRepairServiceCart(current => current.filter(id => id !== serviceId));
+  };
+
+  const handleRepairBookingCreated = () => {
+    setRepairServiceCart([]);
+    navigate('account');
   };
 
   const handleOpenStpGateway = (orderId: string) => {
@@ -943,6 +983,7 @@ export default function App() {
   const handleResetDemoData = () => {
     setProducts(INITIAL_PRODUCTS);
     setCart(INITIAL_CART);
+    setRepairServiceCart([]);
     setOrders(INITIAL_ORDERS);
     setUser(INITIAL_USER);
     setStoreConfig(INITIAL_STORE_CONFIG);
@@ -963,6 +1004,9 @@ export default function App() {
   const handleAuthenticated = (nextSession: AuthSession) => {
     setAuthSession(nextSession);
     if (nextSession.role === 'customer') {
+      if (route === 'account' && repairServiceCart.length > 0) {
+        navigate('checkout');
+      }
       const initials =
         nextSession.name
           .split(/\s+/)
@@ -1061,11 +1105,11 @@ export default function App() {
 
   const headerSubtitle =
     route === 'cart'
-      ? cartSummary.count === 1
-        ? '1 artículo'
-        : `${cartSummary.count} artículos`
+      ? repairServiceCart.length === 1
+        ? '1 servicio seleccionado'
+        : `${repairServiceCart.length} servicios seleccionados`
       : route === 'checkout'
-        ? 'Paso final de compra'
+        ? 'Fecha, anticipo y confirmación de visita'
         : route === 'stp-gateway'
           ? activeStpOrder
             ? `Orden #${activeStpOrder.id} · Transferencia SPEI`
@@ -1086,7 +1130,7 @@ export default function App() {
       <AppShell
         route={route}
         onNavigate={(r) => navigate(r)}
-        cartCount={cartSummary.count}
+        cartCount={repairServiceCart.length + (LEGACY_STORE_UI_ENABLED ? cartSummary.count : 0)}
         storePhone={storeConfig.sellerPhone}
         headerTitle={headerTitle}
         headerSubtitle={headerSubtitle}
@@ -1115,9 +1159,14 @@ export default function App() {
           >
             {route === 'legal' && <LegalPageView storeConfig={storeConfig} />}
 
-            {route === 'repairs' && <MvpLandingView onOpenAccount={() => navigate('account')} />}
+            {route === 'repairs' && <MvpLandingView
+              onOpenAccount={() => navigate('account')}
+              serviceCartCount={repairServiceCart.length}
+              onAddService={handleAddRepairService}
+              onOpenCart={() => navigate('cart')}
+            />}
 
-            {route === 'catalog' && (
+            {LEGACY_STORE_UI_ENABLED && route === 'catalog' && (
               <StorefrontView
                 products={products}
                 cartItems={cart}
@@ -1133,7 +1182,7 @@ export default function App() {
               />
             )}
 
-            {route === 'detail' && activeProduct && (
+            {LEGACY_STORE_UI_ENABLED && route === 'detail' && activeProduct && (
               <ProductDetailView
                 product={activeProduct}
                 products={products}
@@ -1149,7 +1198,7 @@ export default function App() {
               />
             )}
 
-            {route === 'cart' && (
+            {LEGACY_STORE_UI_ENABLED && route === 'cart' && (
               <CartView
                 items={cart}
                 products={products}
@@ -1170,7 +1219,7 @@ export default function App() {
               />
             )}
 
-            {route === 'checkout' && (
+            {LEGACY_STORE_UI_ENABLED && route === 'checkout' && (
               <CheckoutView
                 user={user}
                 isSignedIn={authSession?.role === 'customer'}
@@ -1192,6 +1241,26 @@ export default function App() {
                 onGoToAccount={() => navigate('account')}
               />
             )}
+
+            {route === 'cart' && <MvpRepairBookingView
+              mode="cart"
+              services={repairServiceCart}
+              isSignedIn={authSession?.role === 'customer'}
+              onRemove={handleRemoveRepairService}
+              onAddMore={() => navigate('repairs')}
+              onOpenAccount={() => navigate('account')}
+              onCreated={handleRepairBookingCreated}
+            />}
+
+            {route === 'checkout' && <MvpRepairBookingView
+              mode="checkout"
+              services={repairServiceCart}
+              isSignedIn={authSession?.role === 'customer'}
+              onRemove={handleRemoveRepairService}
+              onAddMore={() => navigate('repairs')}
+              onOpenAccount={() => navigate('account')}
+              onCreated={handleRepairBookingCreated}
+            />}
 
             {route === 'conekta-return' && (
               <ConektaPaymentReturnView
@@ -1247,6 +1316,7 @@ export default function App() {
                 onUpdateAddress={handleUpdateAddress}
                 onQuickSearch={handleQuickSearchFromAccount}
                 onOpenStpGateway={handleOpenStpGateway}
+                onOpenRepairs={() => navigate('repairs')}
               />
             )}
           </motion.div>
