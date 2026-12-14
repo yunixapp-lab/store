@@ -18,6 +18,7 @@ import {
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
 import { CustomerRepairOrders } from './CustomerRepairOrders';
+import { MvpCustomerRepairOrders } from './MvpCustomerRepairOrders';
 import { AccountHistoryPanel } from './AccountHistoryPanel';
 import { SupportCenter } from './SupportCenter';
 import { CustomerStoreOrders } from './CustomerStoreOrders';
@@ -285,7 +286,7 @@ export function AccountView({
                 : authMode === 'admin-claim'
                   ? 'Usa el correo de propietario y el código privado de configuración para activar tu panel.'
                   : authMode === 'staff-login'
-                    ? 'Propietario, técnicos y proveedores: entra con el correo y contraseña que te asignaron. El sistema abrirá tu panel automáticamente.'
+                    ? 'Propietario y técnicos: entra con el correo y contraseña que te asignaron. El sistema abrirá tu panel automáticamente.'
                     : 'Accede con tu correo y contraseña para consultar tus pedidos y reparaciones.'}
             </p>
           </div>
@@ -634,6 +635,8 @@ export function AccountView({
       </div>
     );
   }
+
+  if (session.role === 'customer') return <MvpCustomerRepairOrders session={session} />;
 
   const displayName = session.name || user.name;
   const displayEmail = session.email || user.email;
