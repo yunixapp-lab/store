@@ -53,6 +53,8 @@ export function MvpRepairBookingView({
   onAddMore,
   onOpenAccount,
   onCreated,
+  onGoToCheckout,
+  onBackToCart,
 }: {
   mode: 'cart' | 'checkout';
   services: RepairServiceId[];
@@ -61,6 +63,8 @@ export function MvpRepairBookingView({
   onAddMore: () => void;
   onOpenAccount: () => void;
   onCreated: () => void;
+  onGoToCheckout: () => void;
+  onBackToCart: () => void;
 }) {
   const [config, setConfig] = useState<BookingConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(mode === 'checkout');
@@ -151,7 +155,7 @@ export function MvpRepairBookingView({
           </article>)}</div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] pt-4">
             <button className={secondary} onClick={onAddMore}><Plus className="h-4 w-4" />Agregar otro servicio</button>
-            <button className={button} onClick={() => { window.history.pushState(null,'','/envio'); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo({top:0,behavior:'smooth'}); }}>Elegir fecha de visita<ArrowRight className="h-4 w-4" /></button>
+            <button className={button} onClick={onGoToCheckout}>Elegir fecha de visita<ArrowRight className="h-4 w-4" /></button>
           </div>
         </section>}
     </div>;
@@ -182,7 +186,7 @@ export function MvpRepairBookingView({
         {error && <p role="alert" className="sm:col-span-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="sm:col-span-2 rounded-xl bg-[#F0FDF4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
         <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5EA] pt-4">
-          <button type="button" className={secondary} onClick={() => { window.history.pushState(null,'','/carrito'); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo({top:0,behavior:'smooth'}); }}><ArrowLeft className="h-4 w-4" />Volver a la bolsa</button>
+          <button type="button" className={secondary} onClick={onBackToCart}><ArrowLeft className="h-4 w-4" />Volver a la bolsa</button>
           <button className={button} disabled={busy || configLoading || !config?.enabled || !isSignedIn || services.length === 0}>{busy ? 'Registrando…' : 'Solicitar y apartar visita'}<ArrowRight className="h-4 w-4" /></button>
         </div>
       </form>
