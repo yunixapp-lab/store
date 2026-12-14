@@ -8,6 +8,10 @@ Este MVP limita el producto a operaciones dentro de Tapachula y al flujo de repa
 - Administrador: crear y suspender técnicos, preparar cotizaciones, verificar pagos STP y asignar trabajos.
 - Técnico: consultar únicamente órdenes asignadas, validar el código A de entrega y marcar la reparación como lista.
 - Neon PostgreSQL como fuente de verdad. El desarrollo local utiliza la rama Neon `local-development`.
+- Punto de atención presencial visible en la página pública: Quinceava Avenida Sur, Los Naranjos, colonia 16 de Septiembre, C.P. 30705, Tapachula de Córdova y Ordóñez, Chiapas, México.
+- Coordenadas del establecimiento: `14.893683342531526, -92.25968225100445`.
+
+El C.P. `30705` se conserva porque el propietario verificó esa clave en la señalización física del gobierno en la calle. Aunque un proveedor cartográfico puede mostrar `30707`, para la dirección operativa prevalece la señalización local.
 
 ## Métodos de pago permitidos
 
@@ -20,7 +24,7 @@ No hay cobros simulados, tarjetas, Conekta, ni confirmación automática de dep�
 
 - Paneles y cuentas de proveedores.
 - Inventario/ofertas de proveedores y códigos B.
-- Marketplace de refacciones y pedidos de tienda.
+- Venta por catálogo, checkout de productos, entregas a domicilio y recogida de compras en tienda. Para una futura versión, la recogida se habilitará aproximadamente 2 horas después de confirmar pedido y existencias; estas funciones se mantienen ocultas y desactivadas en el MVP de reparaciones.
 - Integraciones externas de proveedores.
 - Mandaditos, adelantos logísticos y cadena de custodia externa.
 
