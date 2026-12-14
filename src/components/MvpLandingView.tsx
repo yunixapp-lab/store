@@ -1,6 +1,10 @@
 import React from 'react';
+import { INITIAL_STORE_CONFIG } from '../data/initialStore';
 
 export function MvpLandingView({onOpenAccount}:{onOpenAccount:()=>void}) {
+  const storeAddress = INITIAL_STORE_CONFIG.storeOriginAddress;
+  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${INITIAL_STORE_CONFIG.storeOriginLatitude},${INITIAL_STORE_CONFIG.storeOriginLongitude}`;
+
   return <div className="mx-auto flex w-full max-w-6xl flex-col gap-7 pb-8">
     <section className="overflow-hidden rounded-[28px] bg-[#17212B] px-6 py-10 text-white sm:px-10 sm:py-14">
       <p className="text-xs font-semibold uppercase tracking-[.18em] text-white/65">Servicio local · Tapachula, Chiapas</p>
@@ -22,6 +26,16 @@ export function MvpLandingView({onOpenAccount}:{onOpenAccount:()=>void}) {
         <div className="rounded-xl bg-[#F5F7FA] p-4"><p className="font-semibold text-[#1D1D1F]">Pago contra entrega</p><p className="mt-1 text-sm leading-5 text-[#6E6E73]">Pagas al recibir el equipo reparado y confirmar la entrega desde tu cuenta.</p></div>
       </div>
       <p className="mt-4 text-xs leading-5 text-[#777780]">Atención inicial limitada a Tapachula. Las reparaciones, cotizaciones y pagos se coordinan directamente con Tapachula Store.</p>
+    </section>
+    <section className="rounded-2xl border border-[#E5E5EA] bg-white p-5 sm:p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-[#8A1738]">Atención presencial</p>
+          <h2 className="mt-2 text-lg font-semibold text-[#1D1D1F]">También puedes visitarnos</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6E6E73]">{storeAddress}</p>
+        </div>
+        <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[#D2D2D7] px-5 py-2 text-sm font-semibold text-[#1D1D1F] transition hover:bg-[#F5F5F7]">Cómo llegar</a>
+      </div>
     </section>
   </div>;
 }
