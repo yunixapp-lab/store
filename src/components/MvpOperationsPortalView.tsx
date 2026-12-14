@@ -200,7 +200,7 @@ export function MvpOperationsPortalView({session,onSignOut}:{session:AuthSession
         {order.status==='repairing'&&<p className="mt-3 text-sm text-[#55555D]">El técnico confirmó el código y comenzó la reparación.</p>}
         {order.status==='ready'&&<p className="mt-3 rounded-xl bg-[#F0FDF4] p-3 text-sm text-[#166534]">El técnico marcó el equipo como listo. Falta la confirmación del cliente.</p>}
         {order.status==='delivered'&&<p className="mt-3 text-sm text-[#55555D]">Reparación entregada y cerrada.</p>}
-        <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[#E5E5EA] pt-3 text-xs text-[#777780]"><span>Total cliente: {money(order.total_amount)}</span><span>{order.payment_status==='paid'?'Pago confirmado':'Pago pendiente'} · {order.payment_mode==='cash_on_delivery'?'Contra entrega':'STP'}</span></div>
+        <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[#E5E5EA] pt-3 text-xs text-[#777780]"><span>Total cliente: {mxn(order.total_amount)}</span><span>{order.payment_status==='paid'?'Pago confirmado':'Pago pendiente'} · {order.payment_mode==='cash_on_delivery'?'Contra entrega':'STP'}</span></div>
       </article>)}</div>}
     </section>
   </div>;
