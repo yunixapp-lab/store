@@ -271,7 +271,7 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
                 {order.status === 'ready' && (
                   <div className="mt-3 rounded-xl bg-[#F0FDF4] p-3">
                     <p className="text-sm font-semibold text-[#166534]">Tu equipo está listo</p>
-                    <p className="mt-1 text-xs leading-5 text-[#3F684B]">Confirma cuando hayas recibido el equipo reparado.</p>
+                    <p className="mt-1 text-xs leading-5 text-[#3F684B]">Recibe el equipo reparado y confirma la entrega. Si elegiste pago contra entrega, realiza el pago antes de confirmar aquí.</p>
                     <button type="button" className={button + ' mt-3 w-full'} disabled={busy} onClick={() => void confirmDelivery(order)}>{busy ? 'Confirmando…' : order.payment_mode === 'cash_on_delivery' ? 'Confirmar recepción y pago' : 'Confirmar recepción'}</button>
                   </div>
                 )}
