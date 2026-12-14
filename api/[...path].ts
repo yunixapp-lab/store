@@ -25,10 +25,10 @@ const pool = globalPool.__tapachulaPool || new Pool({
 globalPool.__tapachulaPool = pool;
 
 const permissions: Record<Role, string[]> = {
-  admin: ['Control total de órdenes, personal, proveedores, importes y pagos.'],
-  customer: ['Consultar únicamente tus órdenes y confirmar la recepción.'],
+  admin: ['Administrar solicitudes, cotizaciones, pagos y técnicos.'],
+  customer: ['Solicitar reparaciones, aceptar cotizaciones y consultar tus órdenes.'],
   technician: ['Consultar órdenes asignadas, validar códigos y actualizar tu trabajo.'],
-  supplier: ['Consultar solicitudes asignadas y confirmar la entrega de piezas.'],
+  supplier: ['Rol pausado durante el MVP local.'],
 };
 
 function hash(value: string): string {
@@ -270,7 +270,7 @@ async function authenticate(req: any): Promise<SessionUser | null> {
             s.id AS session_id,s.admin_step_up_until,s.admin_last_totp_step
      FROM app_sessions s JOIN app_users u ON u.id=s.user_id
      WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
-       AND u.is_active=true AND u.role<>'delivery_partner'
+       AND u.is_active=true AND u.role IN ('admin','customer','technician')
      LIMIT 1`,
     [hash(token)]
   );
@@ -579,6 +579,25 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   const pathname = new URL(req.url || '/', 'https://tapachulastore.invalid').pathname.replace(/\/+$/, '') || '/';
   const body = bodyOf(req);
+  // MVP Tapachula local: supplier, third-party inventory and marketplace flows are paused.
+  if (pathname.startsWith('/api/supplier/') || pathname.startsWith('/api/integrations/v1/') ||
+      pathname.startsWith('/api/admin/delivery/') || pathname.startsWith('/api/delivery/assignments/') ||
+      pathname.startsWith('/api/admin/payment-obligations/') ||
+      pathname === '/api/admin/integrations' || pathname === '/api/admin/integration-events' ||
+      pathname === '/api/admin/repair-orders' ||
+      pathname === '/api/store/orders' || pathname === '/api/admin/store/orders' ||
+      pathname === '/api/customer/store/orders' || pathname.startsWith('/api/admin/store-pricing') ||
+      pathname === '/api/admin/store-catalog/sync' ||
+      pathname === '/api/storefront/catalog' || pathname === '/api/storefront/screen-models' ||
+      pathname.startsWith('/api/storefront/screen-options') ||
+      pathname.startsWith('/api/storefront/battery-options') ||
+      pathname.startsWith('/api/storefront/backglass-options') ||
+      pathname === '/api/agents/v1/catalog' || pathname === '/api/agents/v1/manifest' ||
+      pathname.startsWith('/api/customer/repair-orders/') && pathname.endsWith('/approve-cash-on-delivery') ||
+      pathname.startsWith('/api/technician/orders/') && pathname.endsWith('/confirm-receipt')) {
+    fail(res, 410, 'Esta función está pausada durante el MVP local de reparaciones.');
+    return;
+  }
 
   // Cookie-authenticated writes and authentication mutations are same-origin only.
   if (['POST','PUT','PATCH','DELETE'].includes(method) &&
@@ -614,6 +633,186 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     if (!process.env.DATABASE_URL) {
       fail(res, 503, 'La conexión de base de datos no está configurada.');
+      return;
+    }
+
+
+    // MVP: el cliente crea una solicitud de reparación; no se crean pedidos de tienda ni solicitudes a proveedores.
+    if (pathname === '/api/customer/repair-orders' && req.method === 'POST') {
+      const customer = await requireRole(req, res, ['customer']);
+      if (!customer) return;
+      const deviceModel = cleanString(body.deviceModel, 100);
+      const issue = cleanString(body.issue, 1000);
+      const serviceDescription = cleanString(body.serviceDescription, 300);
+      const phone = cleanString(body.phone, 30);
+      const paymentMode = body.paymentMode === 'cash_on_delivery' ? 'cash_on_delivery' : 'prepaid';
+      if (deviceModel.length < 3 || issue.length < 5 || serviceDescription.length < 3) {
+        fail(res, 400, 'Completa el modelo, la falla y el servicio que necesitas.');
+        return;
+      }
+      const created = await withTransaction(async (client) => {
+        if (phone) await client.query('UPDATE app_users SET phone=$2 WHERE id=$1', [customer.id, phone]);
+        const orderNumber = makeOrderNumber();
+        const result = await client.query(
+          `INSERT INTO repair_orders(
+             order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,
+             parts_amount,labor_amount,total_amount,status,payment_status,payment_mode
+           ) VALUES($1,$2,$3,$4,$5,'Por definir',0,0,0,'quote_pending','unpaid',$6)
+           RETURNING id,order_number,device_model,reported_issue,service_description,status,payment_status,payment_mode,total_amount,created_at`,
+          [orderNumber, customer.id, deviceModel, issue, serviceDescription, paymentMode]
+        );
+        await event(client, result.rows[0].id, customer, 'customer_repair_requested', {
+          orderNumber, paymentMode, source: 'local_repair_mvp'
+        });
+        return result.rows[0];
+      });
+      send(res, 201, { order: created, message: 'Solicitud recibida. Prepararemos tu cotización.' });
+      return;
+    }
+
+    const quoteRepairMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]{36})\/quote$/i);
+    if (quoteRepairMatch && req.method === 'POST') {
+      const admin = await requireRole(req, res, ['admin']);
+      if (!admin) return;
+      const partsAmount = amount(body.partsAmount);
+      const laborAmount = amount(body.laborAmount);
+      const serviceDescription = cleanString(body.serviceDescription, 300);
+      const partQuality = cleanString(body.partQuality || 'Por definir', 80);
+      if (partsAmount === null || laborAmount === null || !serviceDescription) {
+        fail(res, 400, 'Indica el precio de la pieza, la mano de obra y el servicio propuesto.');
+        return;
+      }
+      const result = await withTransaction(async (client) => {
+        const locked = await client.query(
+          'SELECT id,order_number,status FROM repair_orders WHERE id=$1 FOR UPDATE',
+          [quoteRepairMatch[1]]
+        );
+        if (!locked.rowCount) return { error: 'Solicitud no encontrada.' };
+        if (locked.rows[0].status !== 'quote_pending') return { error: 'Esta solicitud ya tiene una cotización o fue procesada.' };
+        const total = Number((partsAmount + laborAmount).toFixed(2));
+        const saved = await client.query(
+          `UPDATE repair_orders SET parts_amount=$2,labor_amount=$3,total_amount=$4,
+             service_description=$5,part_quality=$6,status='awaiting_payment',
+             quote_valid_until=now()+interval '48 hours',updated_at=now()
+           WHERE id=$1 RETURNING id,order_number,status,total_amount,payment_mode`,
+          [locked.rows[0].id,partsAmount,laborAmount,total,serviceDescription,partQuality]
+        );
+        await event(client, locked.rows[0].id, admin, 'repair_quote_sent', {
+          orderNumber: locked.rows[0].order_number, partsAmount, laborAmount, total, partQuality
+        });
+        return saved.rows[0];
+      });
+      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
+      send(res, 200, { order: result, message: 'Cotización enviada a la cuenta del cliente.' });
+      return;
+    }
+
+
+    const customerCodeMatch = pathname.match(new RegExp('^/api/customer/repair-orders/([a-f0-9-]{36})/customer-code$', 'i'));
+    if (customerCodeMatch && req.method === 'GET') {
+      const customer = await requireRole(req,res,['customer']);
+      if (!customer) return;
+      const result = await pool.query(
+        `SELECT ac.code_ciphertext,ac.expires_at
+         FROM repair_orders r JOIN authorization_codes ac ON ac.repair_order_id=r.id
+         WHERE r.id=$1 AND r.customer_user_id=$2 AND r.status='assigned'
+           AND ac.code_type='customer_authorization' AND ac.intended_user_id=r.assigned_technician_id
+           AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now()
+         ORDER BY ac.created_at DESC LIMIT 1`,
+        [customerCodeMatch[1],customer.id]
+      );
+      if (!result.rowCount || !result.rows[0].code_ciphertext) {
+        fail(res,404,'El código de recepción no está disponible. Contacta al administrador para reemitirlo.');
+        return;
+      }
+      send(res,200,{customerCodeA:decryptCode(result.rows[0].code_ciphertext),expiresAt:result.rows[0].expires_at});
+      return;
+    }
+
+    const acceptRepairQuoteMatch = pathname.match(/^\/api\/customer\/repair-orders\/([a-f0-9-]{36})\/accept-quote$/i);
+    if (acceptRepairQuoteMatch && req.method === 'POST') {
+      const customer = await requireRole(req, res, ['customer']);
+      if (!customer) return;
+      const result = await withTransaction(async (client) => {
+        const locked = await client.query(
+          'SELECT id,order_number,status,payment_mode,total_amount FROM repair_orders WHERE id=$1 AND customer_user_id=$2 FOR UPDATE',
+          [acceptRepairQuoteMatch[1],customer.id]
+        );
+        if (!locked.rowCount) return { error: 'Cotización no encontrada.', status: 404 };
+        if (locked.rows[0].status !== 'awaiting_payment' || Number(locked.rows[0].total_amount) <= 0) {
+          return { error: 'La cotización no está disponible para aceptación.', status: 409 };
+        }
+        const saved = await client.query(
+          `UPDATE repair_orders SET status='customer_approved',customer_approved_at=now(),updated_at=now()
+           WHERE id=$1 RETURNING id,order_number,status,payment_mode,total_amount`,
+          [locked.rows[0].id]
+        );
+        await event(client, locked.rows[0].id, customer, 'customer_accepted_repair_quote', {
+          orderNumber: locked.rows[0].order_number, paymentMode: locked.rows[0].payment_mode
+        });
+        return saved.rows[0];
+      });
+      if ('error' in result && result.error) { fail(res, (result as any).status || 409, result.error); return; }
+      const message = result.payment_mode === 'cash_on_delivery'
+        ? 'Cotización aceptada. El pago seguirá pendiente hasta que confirmes que recibiste el equipo reparado.'
+        : 'Cotización aceptada. Coordina tu transferencia SPEI (STP); el pago seguirá pendiente hasta que el administrador verifique el depósito.';
+      send(res, 200, { order: result, message });
+      return;
+    }
+
+    // MVP workspace: only the administrator, customers and technicians can see operational data.
+    if (pathname === '/api/operations/workspace' && req.method === 'GET') {
+      const user = await requireRole(req, res, ['admin','customer','technician']);
+      if (!user) return;
+      if (user.role === 'admin') {
+        const [staff,orders] = await Promise.all([
+          pool.query(
+            `SELECT u.id,u.email,u.full_name,u.phone,u.is_active,COALESCE(tp.specialties,'{}') AS specialties,
+              COALESCE(rating.rating_count,0)::int AS rating_count,rating.average_rating
+             FROM app_users u LEFT JOIN technician_profiles tp ON tp.user_id=u.id
+             LEFT JOIN LATERAL (
+               SELECT count(*)::int AS rating_count,round(avg(overall_score)::numeric,2) AS average_rating
+               FROM technician_service_ratings WHERE technician_user_id=u.id
+             ) rating ON true
+             WHERE u.role='technician' ORDER BY rating.average_rating DESC NULLS LAST,u.created_at DESC`
+          ),
+          pool.query(
+            `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,
+              r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.payment_mode,
+              r.payment_reference,r.customer_approved_at,r.technician_amount,r.created_at,
+              c.full_name AS customer_name,c.email AS customer_email,c.phone AS customer_phone,
+              t.full_name AS technician_name
+             FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id
+             LEFT JOIN app_users t ON t.id=r.assigned_technician_id
+             ORDER BY r.created_at DESC LIMIT 200`
+          )
+        ]);
+        send(res,200,{role:user.role,staff:staff.rows,orders:orders.rows});
+        return;
+      }
+      if (user.role === 'technician') {
+        const orders = await pool.query(
+          `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,
+             r.status,r.payment_status,r.payment_mode,r.technician_amount,r.created_at
+           FROM repair_orders r WHERE r.assigned_technician_id=$1
+           ORDER BY r.created_at DESC LIMIT 100`,
+          [user.id]
+        );
+        send(res,200,{role:user.role,orders:orders.rows});
+        return;
+      }
+      const orders = await pool.query(
+        `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,
+          r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.payment_mode,
+          r.payment_reference,r.customer_approved_at,r.created_at,r.delivered_at,
+          (r.assigned_technician_id IS NOT NULL) AS has_technician,
+          t.full_name AS technician_name,rt.id AS rating_id,rt.overall_score
+         FROM repair_orders r LEFT JOIN app_users t ON t.id=r.assigned_technician_id
+         LEFT JOIN technician_service_ratings rt ON rt.repair_order_id=r.id
+         WHERE r.customer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`,
+        [user.id]
+      );
+      send(res,200,{role:user.role,orders:orders.rows});
       return;
     }
 
@@ -1206,7 +1405,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         fail(res,429,'Demasiados intentos de acceso. Espera 15 minutos antes de volver a intentarlo.'); return;
       }
       const result = await pool.query(
-        `SELECT id,email,full_name,password_hash,role FROM app_users WHERE lower(email)=lower($1) AND is_active=true AND role<>'delivery_partner' LIMIT 1`,
+        `SELECT id,email,full_name,password_hash,role FROM app_users WHERE lower(email)=lower($1) AND is_active=true AND role IN ('admin','customer','technician') LIMIT 1`,
         [email]
       );
       if (!result.rowCount) {
@@ -1492,7 +1691,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     if (pathname === '/api/auth/me' && req.method === 'GET') {
-      const user = await requireRole(req, res, ['admin','customer','technician','supplier']);
+      const user = await requireRole(req, res, ['admin','customer','technician']);
       if (!user) return;
       send(res, 200, { email: user.email, name: user.name, role: user.role, permissions: permissions[user.role] });
       return;
@@ -3117,7 +3316,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
       const role = body.role;
-      if (role !== 'technician' && role !== 'supplier') { fail(res, 400, 'Solo puedes crear cuentas de técnico o proveedor. Los mandaditos son colaboradores externos.'); return; }
+      if (role !== 'technician') { fail(res, 400, 'Durante el MVP solo puedes crear cuentas de técnico.'); return; }
       const name = cleanString(body.name, 100);
       const email = cleanString(body.email, 160).toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
@@ -3137,8 +3336,6 @@ export default async function handler(req: any, res: any): Promise<void> {
           const row = inserted.rows[0];
           if (role === 'technician') {
             await client.query(`INSERT INTO technician_profiles(user_id,specialties) VALUES($1,$2)`, [row.id, specialties]);
-          } else if (role === 'supplier') {
-            await client.query(`INSERT INTO supplier_profiles(user_id,business_name,supplied_categories) VALUES($1,$2,$3)`, [row.id, businessName || name, specialties]);
           }
           return row;
         });
@@ -3158,7 +3355,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (typeof body.isActive !== 'boolean') { fail(res, 400, 'Indica si la cuenta debe permanecer activa.'); return; }
       const updated = await withTransaction(async (client) => {
         const row = await client.query(
-          `UPDATE app_users SET is_active=$2 WHERE id=$1 AND role IN ('technician','supplier') RETURNING id,email,full_name,role,is_active`,
+          `UPDATE app_users SET is_active=$2 WHERE id=$1 AND role='technician' RETURNING id,email,full_name,role,is_active`,
           [staffStatusMatch[1], body.isActive]
         );
         return row;
@@ -3203,7 +3400,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: false, supplierAssigned: false });
           return order;
         });
-        send(res, 201, { order: created, message: paymentMode === 'cash_on_delivery' ? 'Cotización creada. El cliente podrá autorizarla para pagar al recibir.' : 'Cotización guardada. El técnico y el proveedor se asignarán después de confirmar el pago.' });
+        send(res, 201, { order: created, message: paymentMode === 'cash_on_delivery' ? 'Cotización creada. El cliente podrá autorizarla para pagar al recibir.' : 'Cotización guardada. El técnico se asignará después de confirmar el pago.' });
       } catch (error: any) {
         if (error?.publicStatus) { fail(res, error.publicStatus, error.message); return; }
         if (error?.code === '23503') { fail(res, 400, 'Una de las cuentas seleccionadas ya no está disponible.'); return; }
@@ -3222,7 +3419,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const locked = await client.query('SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE', [confirmPayMatch[1]]);
         if (!locked.rowCount) return { error: 'Orden no encontrada.' };
         const order = locked.rows[0];
-        if (order.payment_status !== 'unpaid' || order.status !== 'awaiting_payment') return { error: 'La orden no está pendiente de pago.' };
+        if (order.payment_mode !== 'prepaid' || order.payment_status !== 'unpaid' || order.status !== 'customer_approved') return { error: 'La orden STP debe estar aceptada por el cliente y pendiente de verificación.' };
         await client.query(
           `UPDATE repair_orders SET payment_status='paid',status='paid',payment_reference=$2,paid_at=now(),updated_at=now() WHERE id=$1`,
           [order.id, reference]
@@ -3231,131 +3428,57 @@ export default async function handler(req: any, res: any): Promise<void> {
         return { paid: true, orderNumber: order.order_number };
       });
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
-      send(res, 200, { ...result, message: 'Cobro confirmado. Ahora asigna el técnico y el proveedor para emitir el código A.' });
+      send(res, 200, { ...result, message: 'Depósito STP confirmado. Ahora asigna al técnico para generar el código A.' });
       return;
     }
 
-    const assignOrderMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]+)\/assign$/i);
-    if (assignOrderMatch && req.method === 'POST') {
-      const user = await requireRole(req, res, ['admin']);
-      if (!user) return;
-      const technicianId = cleanString(body.technicianId, 80);
-      const technicianAmount = amount(body.technicianAmount);
-      const deliveryDriverAmount = amount(body.deliveryDriverAmount ?? 0);
-      const supplierId = cleanString(body.supplierId, 80) || null;
-      const supplierAmount = amount(body.supplierAmount ?? 0);
-      const partDescription = cleanString(body.partDescription, 300);
-      const pickupAddress = cleanString(body.pickupAddress, 500);
-      const pickupZone = cleanString(body.pickupZone, 120);
-      const pickupPhone = cleanString(body.pickupPhone, 30);
-      const pickupCity = cleanString(body.pickupCity || 'Tapachula', 100);
-      const pickupPostalCode = cleanString(body.pickupPostalCode, 12);
-      if (!technicianId || technicianAmount === null || technicianAmount <= 0 || deliveryDriverAmount === null ||
-          supplierAmount === null || (supplierId && (supplierAmount <= 0 || !partDescription))) {
-        fail(res, 400, 'Selecciona técnico, define su pago y registra importes válidos para proveedor y entrega.');
-        return;
-      }
-      const result = await withTransaction(async (client) => {
-        const locked = await client.query(`SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE`, [assignOrderMatch[1]]);
-        if (!locked.rowCount) return { error: 'Orden no encontrada.' };
-        const order = locked.rows[0];
-        const isCashOnDelivery = order.payment_mode === 'cash_on_delivery';
-        if (isCashOnDelivery) {
-          if (order.payment_status !== 'unpaid' || order.status !== 'customer_approved' || !order.customer_approved_at) {
-            return { error: 'El cliente debe autorizar primero la cotización de pago al recibir.' };
-          }
-          if (!pickupAddress || !pickupPhone || !pickupCity) {
-            return { error: 'Para pago al recibir registra la dirección, ciudad y teléfono del cliente.' };
-          }
-          const pickupCityKey = pickupCity.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim().toLowerCase();
-          if (!pickupCityKey.startsWith('tapachula')) return { error: 'El servicio de pago al recibir con mandadito solo está habilitado dentro de Tapachula.' };
-          if (order.assigned_technician_id) return { error: 'Esta orden ya tiene un técnico asignado.' };
-          const tech = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true`, [technicianId]);
-          if (!tech.rowCount) return { error: 'El técnico seleccionado no es válido.' };
-          if (supplierId) {
-            const supplier = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true`, [supplierId]);
-            if (!supplier.rowCount) return { error: 'El proveedor seleccionado no es válido.' };
-          }
-          const advanceAmount = Number((technicianAmount + (supplierId ? supplierAmount : 0)).toFixed(2));
-          const settlementDue = Number((Number(order.total_amount) - advanceAmount - deliveryDriverAmount).toFixed(2));
-          if (settlementDue < 0) return { error: 'El precio al cliente no cubre el adelanto y la ganancia del mandadito.' };
-          const customer = await client.query(`SELECT full_name FROM app_users WHERE id=$1 AND role='customer'`, [order.customer_user_id]);
-          await client.query(
-            `INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)`,
-            [order.id, technicianId, technicianAmount]
-          );
-          let partRequestId: string | null = null;
-          if (supplierId) {
-            const part = await client.query(
-              `INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id`,
-              [order.id, supplierId, partDescription, order.part_quality, supplierAmount]
-            );
-            partRequestId = part.rows[0].id;
-            await client.query(
-              `INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)`,
-              [order.id, partRequestId, supplierId, supplierAmount]
-            );
-          }
-          const assignment = await client.query(
-            `INSERT INTO repair_delivery_assignments
-             (repair_order_id,advance_amount_mxn,customer_name_snapshot,customer_phone,pickup_address,pickup_zone,pickup_city,pickup_postal_code,store_settlement_amount_mxn)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-            [order.id,advanceAmount,customer.rows[0]?.full_name || 'Cliente',pickupPhone,pickupAddress,pickupZone || null,pickupCity,pickupPostalCode || null,settlementDue]
-          );
-          await client.query(
-            `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,delivery_driver_amount=$5,status='awaiting_delivery_advance',updated_at=now() WHERE id=$1`,
-            [order.id, technicianId, supplierId, technicianAmount, deliveryDriverAmount]
-          );
-          await event(client, order.id, user, 'cash_on_delivery_external_courier_requested', {
-            externalCourier: true, advanceRequired: advanceAmount, courierGain: deliveryDriverAmount, partRequestId
-          });
-          return { advanceRequired:true, advanceAmount, courierGain:deliveryDriverAmount, orderNumber:order.order_number, assignmentId:assignment.rows[0].id };
-        }
 
-        if (order.payment_status !== 'paid' || order.status !== 'paid') return { error: 'Primero confirma el pago del cliente.' };
-        if (order.assigned_technician_id) return { error: 'Esta orden ya tiene un técnico asignado.' };
-        const tech = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true`, [technicianId]);
-        if (!tech.rowCount) return { error: 'El técnico seleccionado no es válido.' };
-        if (supplierId) {
-          const supplier = await client.query(`SELECT id FROM app_users WHERE id=$1 AND role='supplier' AND is_active=true`, [supplierId]);
-          if (!supplier.rowCount) return { error: 'El proveedor seleccionado no es válido.' };
-        }
-        await client.query(
-          `INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)`,
-          [order.id, technicianId, technicianAmount]
-        );
-        let partRequestId: string | null = null;
-        if (supplierId) {
-          const part = await client.query(
-            `INSERT INTO part_requests(repair_order_id,supplier_user_id,part_description,requested_quality,assigned_amount,status) VALUES($1,$2,$3,$4,$5,'requested') RETURNING id`,
-            [order.id, supplierId, partDescription, order.part_quality, supplierAmount]
-          );
-          partRequestId = part.rows[0].id;
-          await client.query(
-            `INSERT INTO payment_obligations(repair_order_id,part_request_id,payee_user_id,payee_role,amount) VALUES($1,$2,$3,'supplier',$4)`,
-            [order.id, partRequestId, supplierId, supplierAmount]
-          );
-        }
-        const customerCode = await makeUniqueCode(client, technicianId, 'customer_authorization');
-        await client.query(
-          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [order.id, hashCode(customerCode), technicianId, user.id]
-        );
-        await client.query(
-          `UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=$3,technician_amount=$4,delivery_driver_amount=$5,status='assigned',updated_at=now() WHERE id=$1`,
-          [order.id, technicianId, supplierId, technicianAmount, deliveryDriverAmount]
-        );
-        await event(client, order.id, user, 'repair_order_assigned', { technicianAssigned: true, supplierAssigned: Boolean(supplierId), technicianAmount, supplierAmount: supplierId ? supplierAmount : 0, deliveryDriverAmount, partRequestId });
-        await event(client, order.id, user, 'customer_authorization_issued', { expiresInHours: 24 });
-        return { customerCode, orderNumber: order.order_number };
-      });
-      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
-      if ('advanceRequired' in result && result.advanceRequired) {
-        send(res, 200, { advanceRequired:true, advanceAmount:result.advanceAmount, assignmentId:result.assignmentId, orderNumber:result.orderNumber,
-          message:'Orden preparada. Publica la solicitud en el grupo de WhatsApp y registra al mandadito que adelante el importe acordado.' });
+    const assignOrderMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]{36})\/assign$/i);
+    if (assignOrderMatch && req.method === 'POST') {
+      const admin = await requireRole(req,res,['admin']);
+      if (!admin) return;
+      const technicianId = cleanString(body.technicianId,80);
+      const technicianAmount = amount(body.technicianAmount);
+      if (!technicianId || technicianAmount === null || technicianAmount <= 0) {
+        fail(res,400,'Selecciona un técnico activo y define su pago.');
         return;
       }
-      send(res, 200, { customerCodeA: result.customerCode, orderNumber: result.orderNumber, message: 'Orden asignada. Entrega el código A al cliente; caduca en 24 horas.' });
+      const result = await withTransaction(async(client) => {
+        const locked = await client.query('SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE',[assignOrderMatch[1]]);
+        if (!locked.rowCount) return {error:'Orden no encontrada.'};
+        const order = locked.rows[0];
+        const paymentReady = order.payment_mode === 'prepaid'
+          ? order.payment_status === 'paid' && order.status === 'paid'
+          : order.payment_mode === 'cash_on_delivery' && order.payment_status === 'unpaid' &&
+            order.status === 'customer_approved' && Boolean(order.customer_approved_at);
+        if (!paymentReady) return {error:'La cotización debe estar aceptada y el pago debe cumplir el método elegido antes de asignar.'};
+        if (order.assigned_technician_id) return {error:'Esta orden ya tiene un técnico asignado.'};
+        const technician = await client.query(
+          "SELECT id FROM app_users WHERE id=$1 AND role='technician' AND is_active=true",
+          [technicianId]
+        );
+        if (!technician.rowCount) return {error:'El técnico seleccionado no es válido o está suspendido.'};
+        await client.query(
+          "INSERT INTO payment_obligations(repair_order_id,payee_user_id,payee_role,amount) VALUES($1,$2,'technician',$3)",
+          [order.id,technicianId,technicianAmount]
+        );
+        const customerCode = await makeUniqueCode(client,technicianId,'customer_authorization');
+        await client.query(
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,code_ciphertext,intended_user_id,created_by,expires_at)
+           VALUES($1,'customer_authorization',$2,$3,$4,$5,now()+interval '24 hours')`,
+          [order.id,hashCode(customerCode),encryptCode(customerCode),technicianId,admin.id]
+        );
+        await client.query(
+          "UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=NULL,technician_amount=$3,delivery_driver_amount=0,status='assigned',updated_at=now() WHERE id=$1",
+          [order.id,technicianId,technicianAmount]
+        );
+        await event(client,order.id,admin,'repair_order_assigned',{technicianAssigned:true,supplierAssigned:false,technicianAmount});
+        await event(client,order.id,admin,'customer_authorization_issued',{expiresInHours:24});
+        return {customerCode,orderNumber:order.order_number};
+      });
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
+      send(res,200,{customerCodeA:result.customerCode,orderNumber:result.orderNumber,
+        message:'Técnico asignado. Comparte el código A con el cliente para que pueda entregarle el equipo.'});
       return;
     }
 
@@ -3401,15 +3524,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
       const result = await withTransaction(async (client) => {
-        const order = await client.query(`SELECT r.status,r.payment_status,r.payment_mode,r.assigned_technician_id,r.order_number,
+        const order = await client.query(`SELECT r.status,r.payment_status,r.payment_mode,r.assigned_technician_id,r.order_number,r.customer_approved_at,
           EXISTS(SELECT 1 FROM repair_delivery_assignments da WHERE da.repair_order_id=r.id AND da.advance_verified_at IS NOT NULL AND da.status NOT IN ('cancelled','settled')) AS cod_advance_verified
           FROM repair_orders r WHERE r.id=$1 FOR UPDATE`, [rotateCustomerCodeMatch[1]]);
         if (!order.rowCount) return { error: 'Orden no encontrada.' };
         const row = order.rows[0];
         const paidOrderReady = row.payment_status === 'paid';
-        const cashOnDeliveryReady = row.payment_mode === 'cash_on_delivery' && row.cod_advance_verified === true;
+        const cashOnDeliveryReady = row.payment_mode === 'cash_on_delivery' && Boolean(row.customer_approved_at);
         if (row.status !== 'assigned' || !row.assigned_technician_id || (!paidOrderReady && !cashOnDeliveryReady)) {
-          return { error: 'La orden debe estar pagada o tener el adelanto COD verificado, y permanecer asignada para emitir el código A.' };
+          return { error: 'La orden debe estar pagada por STP o aceptada para pago contra entrega, y permanecer asignada para emitir el código A.' };
         }
         await client.query(
           `UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type='customer_authorization' AND used_at IS NULL AND revoked_at IS NULL`,
@@ -3417,8 +3540,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         const code = await makeUniqueCode(client, row.assigned_technician_id, 'customer_authorization');
         await client.query(
-          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [rotateCustomerCodeMatch[1], hashCode(code), row.assigned_technician_id, user.id]
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,code_ciphertext,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,$5,now()+interval '24 hours')`,
+          [rotateCustomerCodeMatch[1], hashCode(code), encryptCode(code), row.assigned_technician_id, user.id]
         );
         await event(client, rotateCustomerCodeMatch[1], user, 'customer_authorization_reissued', { expiresInHours: 24 });
         return { code, orderNumber: row.order_number };
@@ -3438,9 +3561,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (!(await checkCodeRateLimit(client, user.id, 'customer_authorization'))) return { error: 'Demasiados intentos. Intenta más tarde.' };
         const verified = await client.query(
           `SELECT ac.id,ac.repair_order_id FROM authorization_codes ac JOIN repair_orders r ON r.id=ac.repair_order_id WHERE ac.repair_order_id=$1 AND ac.code_type='customer_authorization' AND ac.code_hash=$2 AND ac.intended_user_id=$3 AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now() AND r.assigned_technician_id=$3 AND r.status='assigned'
-             AND (r.payment_status='paid' OR (r.payment_mode='cash_on_delivery' AND EXISTS(
-               SELECT 1 FROM repair_delivery_assignments da WHERE da.repair_order_id=r.id AND da.status='at_technician' AND da.advance_verified_at IS NOT NULL
-             ))) FOR UPDATE`,
+             AND (r.payment_status='paid' OR (r.payment_mode='cash_on_delivery' AND r.customer_approved_at IS NOT NULL)) FOR UPDATE`,
           [verifyACodeMatch[1], hashCode(suppliedCode), user.id]
         );
         if (!verified.rowCount) return { error: 'Código incorrecto, vencido o no asignado a tu orden.' };
@@ -3535,15 +3656,6 @@ export default async function handler(req: any, res: any): Promise<void> {
           if (locked.rows[0].status !== 'repairing') return { error: 'Primero valida el código A del cliente para iniciar la reparación.' };
           const pending = await client.query(`SELECT id FROM part_requests WHERE repair_order_id=$1 AND status NOT IN ('delivered','payment_pending','paid') LIMIT 1`, [techStatusMatch[1]]);
           if (pending.rowCount) return { error: 'La pieza aún no está confirmada como entregada.' };
-          if (locked.rows[0].payment_mode === 'cash_on_delivery') {
-            const assignment = await client.query(`SELECT id FROM repair_delivery_assignments WHERE repair_order_id=$1 AND status='repairing' LIMIT 1`,[techStatusMatch[1]]);
-            if (!assignment.rowCount) return { error: 'No encontramos la cadena de custodia del repartidor.' };
-            const proof = await client.query(
-              `SELECT id FROM delivery_evidence WHERE assignment_id=$1 AND evidence_type='ready_device_pickup' AND actor_role='technician' AND actor_user_id=$2 LIMIT 1`,
-              [assignment.rows[0].id,user.id]
-            );
-            if (!proof.rowCount) return { error: 'Documenta con fotografías el equipo reparado antes de entregarlo al repartidor.' };
-          }
         }
         await client.query(`UPDATE repair_orders SET status=$2,updated_at=now() WHERE id=$1`, [techStatusMatch[1], nextStatus]);
         await client.query(`UPDATE repair_delivery_assignments SET status='ready_for_return',updated_at=now() WHERE repair_order_id=$1 AND status='repairing'`,[techStatusMatch[1]]);
@@ -3578,42 +3690,52 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
-    const customerDeliveryMatch = pathname.match(/^\/api\/customer\/repair-orders\/([a-f0-9-]+)\/confirm-delivery$/i);
+
+    const customerDeliveryMatch = pathname.match(/^\/api\/customer\/repair-orders\/([a-f0-9-]{36})\/confirm-delivery$/i);
     if (customerDeliveryMatch && req.method === 'POST') {
-      const user = await requireRole(req, res, ['customer']);
-      if (!user) return;
-      const result = await withTransaction(async (client) => {
+      const customer = await requireRole(req,res,['customer']);
+      if (!customer) return;
+      const result = await withTransaction(async(client) => {
         const row = await client.query(
-          "SELECT r.id,r.status,r.payment_status,r.payment_mode,r.total_amount,da.id AS assignment_id,da.status AS delivery_status,da.advance_amount_mxn FROM repair_orders r LEFT JOIN repair_delivery_assignments da ON da.repair_order_id=r.id WHERE r.id=$1 AND r.customer_user_id=$2 FOR UPDATE OF r",
-          [customerDeliveryMatch[1], user.id]
+          `SELECT id,order_number,status,payment_status,payment_mode,total_amount,customer_user_id,
+             assigned_technician_id,device_model,service_description,technician_amount
+           FROM repair_orders WHERE id=$1 AND customer_user_id=$2 FOR UPDATE`,
+          [customerDeliveryMatch[1],customer.id]
         );
         if (!row.rowCount) return {error:'Orden no encontrada.'};
-        const order=row.rows[0];
-        if(order.payment_mode==='cash_on_delivery') {
-          if(order.delivery_status!=='delivered_pending_customer') return {error:'Tapachula Store todavía no ha registrado la entrega y el cobro de esta orden.'};
-          await client.query(
-            "UPDATE repair_orders SET status='delivered',payment_status='paid',paid_at=now(),payment_reference=$2,delivered_at=now(),updated_at=now() WHERE id=$1",
-            [order.id,'COD-'+new Date().toISOString()]
-          );
-          await client.query("UPDATE repair_delivery_assignments SET status='awaiting_settlement',updated_at=now() WHERE id=$1",[order.assignment_id]);
-        } else {
-          if (order.status !== 'ready') return {error:'La orden todavía no está marcada como lista para entrega.'};
-          await client.query("UPDATE repair_orders SET status='delivered',delivered_at=now(),updated_at=now() WHERE id=$1", [customerDeliveryMatch[1]]);
+        const order = row.rows[0];
+        if (order.status !== 'ready') return {error:'El técnico todavía no ha marcado tu equipo como listo.'};
+        if (order.payment_mode === 'prepaid' && order.payment_status !== 'paid') {
+          return {error:'El pago STP debe estar confirmado antes de cerrar la entrega.'};
         }
-        await event(client, customerDeliveryMatch[1], user, 'customer_confirmed_delivery', {cashOnDelivery:order.payment_mode==='cash_on_delivery'});
-        const historyOrder = await client.query("SELECT id,customer_user_id,assigned_technician_id,device_model,service_description,total_amount,technician_amount FROM repair_orders WHERE id=$1", [customerDeliveryMatch[1]]);
-        const completed = historyOrder.rows[0];
-        await recordAccountHistory(client, { subjectUserId: completed.customer_user_id, subjectRole: 'customer', historyType: 'repair',
-          sourceType: 'repair_order', sourceId: completed.id, itemLabel: completed.device_model + ' · ' + completed.service_description,
-          amount: Number(completed.total_amount), verificationType: order.payment_mode==='cash_on_delivery' ? 'cash_on_delivery_customer_confirmed' : 'customer_delivery_confirmed', verifiedBy: user.id });
-        if (completed.assigned_technician_id) await recordAccountHistory(client, {
-          subjectUserId: completed.assigned_technician_id, subjectRole: 'technician', historyType: 'repair',
-          sourceType: 'repair_order', sourceId: completed.id, itemLabel: completed.device_model + ' · ' + completed.service_description,
-          amount: Number(completed.technician_amount), verificationType: 'customer_delivery_confirmed', verifiedBy: user.id });
-        return { delivered: true, cashOnDelivery:order.payment_mode==='cash_on_delivery' };
+        await client.query(
+          `UPDATE repair_orders SET status='delivered',delivered_at=now(),
+             payment_status=CASE WHEN payment_mode='cash_on_delivery' THEN 'paid' ELSE payment_status END,
+             paid_at=CASE WHEN payment_mode='cash_on_delivery' THEN now() ELSE paid_at END,
+             payment_reference=CASE WHEN payment_mode='cash_on_delivery' THEN COALESCE(payment_reference,'CASH-ON-DELIVERY') ELSE payment_reference END,
+             updated_at=now() WHERE id=$1`,
+          [order.id]
+        );
+        await event(client,order.id,customer,'customer_confirmed_delivery',{
+          paymentMethod:order.payment_mode,paidOnDelivery:order.payment_mode==='cash_on_delivery'
+        });
+        await recordAccountHistory(client,{
+          subjectUserId:order.customer_user_id,subjectRole:'customer',historyType:'repair',
+          sourceType:'repair_order',sourceId:order.id,
+          itemLabel:order.device_model+' · '+order.service_description,amount:Number(order.total_amount),
+          verificationType:order.payment_mode==='cash_on_delivery'?'cash_on_delivery_customer_confirmed':'customer_delivery_confirmed',
+          verifiedBy:customer.id
+        });
+        if (order.assigned_technician_id) await recordAccountHistory(client,{
+          subjectUserId:order.assigned_technician_id,subjectRole:'technician',historyType:'repair',
+          sourceType:'repair_order',sourceId:order.id,
+          itemLabel:order.device_model+' · '+order.service_description,amount:Number(order.technician_amount),
+          verificationType:'customer_delivery_confirmed',verifiedBy:customer.id
+        });
+        return {delivered:true,paidOnDelivery:order.payment_mode==='cash_on_delivery',orderNumber:order.order_number};
       });
-      if ('error' in result && result.error) { fail(res, 409, result.error); return; }
-      send(res, 200, result);
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
+      send(res,200,result);
       return;
     }
 

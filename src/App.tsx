@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AccountView } from './components/AccountView';
-import { AdminView } from './components/AdminView';
 import { AppShell } from './components/AppShell';
 import { CartView } from './components/CartView';
 import { StorefrontView } from './components/StorefrontView';
@@ -10,8 +9,8 @@ import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
 import { ConektaPaymentReturnView } from './components/ConektaPaymentReturnView';
 import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
-import { RepairServicesView } from './components/RepairServicesView';
-import { OperationsPortalView } from './components/OperationsPortalView';
+import { MvpLandingView } from './components/MvpLandingView';
+import { MvpOperationsPortalView } from './components/MvpOperationsPortalView';
 import {
   INITIAL_CART,
   INITIAL_ORDERS,
@@ -109,7 +108,7 @@ function parseLocation(
 
   if (!segment || segment === 'catalogo') {
     return {
-      route: 'catalog',
+      route: 'repairs',
       productId: fallbackProductId,
       orderId: fallbackOrderId,
       initialQuery,
@@ -122,6 +121,10 @@ function parseLocation(
       orderId: fallbackOrderId,
       initialQuery: '',
     };
+  }
+  if (segment === 'carrito' || segment === 'envio' || segment === 'pago-conekta' ||
+      segment.startsWith('pago-stp/') || segment.startsWith('repuesto/') || segment.startsWith('producto/')) {
+    return { route: 'repairs', productId: fallbackProductId, orderId: fallbackOrderId, initialQuery: '' };
   }
   if (segment === 'carrito') {
     return {
@@ -1112,14 +1115,7 @@ export default function App() {
           >
             {route === 'legal' && <LegalPageView storeConfig={storeConfig} />}
 
-            {route === 'repairs' && (
-              <RepairServicesView
-                products={products}
-                storeConfig={storeConfig}
-                onAddToCart={handleAddToCart}
-                onGoToCart={() => navigate('cart')}
-              />
-            )}
+            {route === 'repairs' && <MvpLandingView onOpenAccount={() => navigate('account')} />}
 
             {route === 'catalog' && (
               <StorefrontView
@@ -1233,33 +1229,11 @@ export default function App() {
             )}
 
             {route === 'account' && authSession?.role === 'admin' && (
-              <>
-                <AdminView
-                  session={authSession}
-                  products={products}
-                  orders={orders}
-                  cartItems={cart}
-                  storeConfig={storeConfig}
-                  onUpdateStoreConfig={setStoreConfig}
-                  onPublishProduct={handlePublishProduct}
-                  onTogglePublish={handleTogglePublish}
-                  onUpdateProduct={handleUpdateProduct}
-                  onDeleteProduct={handleDeleteProduct}
-                  onUpdateOrderStatus={handleUpdateOrderStatus}
-                  onUpdateRepairPickupStatus={handleUpdateRepairPickupStatus}
-                  onVerifyStpPayment={(orderId) => handleVerifyStpPayment(orderId)}
-                  onViewProduct={handleSelectProduct}
-                  onResetDemoData={handleResetDemoData}
-                  onSignOut={handleSignOut}
-                />
-                <div className="mt-10 border-t border-[#E5E5EA] pt-8">
-                  <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
-                </div>
-              </>
+              <MvpOperationsPortalView session={authSession} onSignOut={handleSignOut} />
             )}
 
-            {route === 'account' && (authSession?.role === 'technician' || authSession?.role === 'supplier') && (
-              <OperationsPortalView session={authSession} onSignOut={handleSignOut} />
+            {route === 'account' && authSession?.role === 'technician' && (
+              <MvpOperationsPortalView session={authSession} onSignOut={handleSignOut} />
             )}
 
             {route === 'account' && (authSession?.role === 'customer' || !authSession) && (

@@ -47,23 +47,13 @@ export function AppShell({
 
   const navItems: { id: AppRoute; label: string; icon: React.ReactNode }[] = [
     {
-      id: 'catalog',
-      label: 'Tienda',
-      icon: <Store className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
-    },
-    {
       id: 'repairs',
       label: 'Reparaciones',
       icon: <Wrench className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
     },
     {
-      id: 'cart',
-      label: 'Bolsa',
-      icon: <ShoppingBag className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
-    },
-    {
       id: 'account',
-      label: 'Cuenta',
+      label: 'Mi cuenta',
       icon: <User className="w-5 h-5" strokeWidth={1.5} aria-hidden="true" />,
     },
   ];
@@ -124,7 +114,7 @@ export function AppShell({
                 {headerSubtitle && <span className="text-[12px] font-medium text-[#55555B] tabular-nums">{headerSubtitle}</span>}
               </div>
             </div>
-            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="inline-flex items-center justify-center w-10 h-10 text-[#111111] shrink-0">
+            <button type="button" onClick={() => onNavigate('repairs')} aria-label="Inicio Tapachula Store" className="inline-flex items-center justify-center w-10 h-10 text-[#111111] shrink-0">
               <span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-7 h-7">TS</span>
             </button>
           </div>
@@ -133,13 +123,13 @@ export function AppShell({
               <button type="button" onClick={() => onNavigate(backRoute)} aria-label={backLabel} className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white text-[#111111] shrink-0"><ArrowLeft className="w-5 h-5" aria-hidden="true" /></button>
               <div className="min-w-0"><h1 className="font-headline text-[22px] font-semibold">{headerTitle}</h1>{headerSubtitle && <span className="text-[13px] text-[#55555B]">{headerSubtitle}</span>}</div>
             </div>
-            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-9 h-9">TS</span></button>
+            <button type="button" onClick={() => onNavigate('repairs')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-9 h-9">TS</span></button>
           </div>
           </>
         ) : (
           <>
             <div className="flex items-center justify-between gap-6 px-[5%] py-5 md:py-7">
-              <a href="/" onClick={(e) => handleLinkClick(e, 'catalog')} aria-label="Tapachula Store, inicio" className="font-headline text-[clamp(34px,6.2vw,76px)] font-semibold tracking-[-.055em] leading-none text-[#800B3B] whitespace-nowrap">
+              <a href="/" onClick={(e) => handleLinkClick(e, 'repairs')} aria-label="Tapachula Store, inicio" className="font-headline text-[clamp(34px,6.2vw,76px)] font-semibold tracking-[-.055em] leading-none text-[#800B3B] whitespace-nowrap">
                 Tapachula Store
               </a>
               <a href="/" onClick={(e) => handleLinkClick(e, 'catalog')} aria-label="Tapachula Store, inicio" className="inline-flex items-center justify-center text-[#111111] shrink-0">
@@ -172,7 +162,7 @@ export function AppShell({
       </header>
 
       {!hideBottomNav && (
-        <nav aria-label="Navegación principal móvil" className="md:hidden sticky bottom-0 z-30 bg-white/85 backdrop-blur-[20px] border-t border-black/[0.08] px-2 py-1 grid grid-cols-4 gap-1">
+        <nav aria-label="Navegación principal móvil" className="md:hidden sticky bottom-0 z-30 bg-white/85 backdrop-blur-[20px] border-t border-black/[0.08] px-2 py-1 grid grid-cols-2 gap-1">
           {navItems.map((item) => {
             const active = isNavActive(item.id);
             return <a key={item.id} href={routeHref(item.id)} rel={item.id !== 'catalog' ? 'nofollow' : undefined} onClick={(e) => handleLinkClick(e, item.id)} aria-current={active ? 'page' : undefined} className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-xl ${active ? 'text-[#0071E3] font-semibold' : 'text-[#6E6E73] font-medium'}`}>
@@ -195,7 +185,7 @@ export function AppShell({
               <span className="font-headline text-[23px] font-semibold tracking-[-.045em] text-[#17212B]">Tapachula<span className="text-[#A66B22]">.</span></span>
               <span className="mt-1 text-[9px] font-semibold tracking-[.25em] text-[#6B7077]">STORE · CHIAPAS</span>
             </a>
-            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Tienda en línea de refacciones y servicio técnico independiente con atención en Tapachula, Chiapas.</p>
+            <p className="mt-4 text-[13px] leading-6 text-[#626269]">Servicio de reparación de iPhone con atención local en Tapachula, Chiapas.</p>
             <p className="mt-3 text-[11px] leading-5 text-[#777780]">No somos Apple Inc., una Apple Store ni un Proveedor de Servicios Autorizado por Apple. Las marcas se mencionan únicamente para identificar compatibilidad.</p>
             {storePhone && <p className="mt-2 text-[13px] font-medium text-[#34343A]">Atención: {storePhone}</p>}
           </div>

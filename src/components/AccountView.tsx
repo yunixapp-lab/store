@@ -17,10 +17,7 @@ import {
 } from 'lucide-react';
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
-import { CustomerRepairOrders } from './CustomerRepairOrders';
-import { AccountHistoryPanel } from './AccountHistoryPanel';
-import { SupportCenter } from './SupportCenter';
-import { CustomerStoreOrders } from './CustomerStoreOrders';
+import { MvpCustomerRepairOrders } from './MvpCustomerRepairOrders';
 
 interface AccountViewProps {
   session: AuthSession | null;
@@ -285,7 +282,7 @@ export function AccountView({
                 : authMode === 'admin-claim'
                   ? 'Usa el correo de propietario y el código privado de configuración para activar tu panel.'
                   : authMode === 'staff-login'
-                    ? 'Propietario, técnicos y proveedores: entra con el correo y contraseña que te asignaron. El sistema abrirá tu panel automáticamente.'
+                    ? 'Propietario y técnicos: entra con el correo y contraseña que te asignaron. El sistema abrirá tu panel automáticamente.'
                     : 'Accede con tu correo y contraseña para consultar tus pedidos y reparaciones.'}
             </p>
           </div>
@@ -635,6 +632,8 @@ export function AccountView({
     );
   }
 
+  if (session.role === 'customer') return <MvpCustomerRepairOrders session={session} onSignOut={onSignOut} />;
+
   const displayName = session.name || user.name;
   const displayEmail = session.email || user.email;
   const initials = displayName
@@ -952,10 +951,6 @@ export function AccountView({
           )}
         </section>
       </div>
-      {session?.role === 'customer' && <SupportCenter session={session} orders={orders} defaultPhone={user.phone} />}
-      {session?.role === 'customer' && <CustomerStoreOrders session={session} storeConfig={storeConfig} />}
-      <CustomerRepairOrders session={session} />
-      {session?.role === 'customer' && <AccountHistoryPanel session={session} />}
     </div>
   );
 }
