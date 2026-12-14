@@ -696,6 +696,28 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+
+    const customerCodeMatch = pathname.match(/^\\/api\\/customer\\/repair-orders\\/([a-f0-9-]{36})\\/customer-code$/i);
+    if (customerCodeMatch && req.method === 'GET') {
+      const customer = await requireRole(req,res,['customer']);
+      if (!customer) return;
+      const result = await pool.query(
+        `SELECT ac.code_ciphertext,ac.expires_at
+         FROM repair_orders r JOIN authorization_codes ac ON ac.repair_order_id=r.id
+         WHERE r.id=$1 AND r.customer_user_id=$2 AND r.status='assigned'
+           AND ac.code_type='customer_authorization' AND ac.intended_user_id=r.assigned_technician_id
+           AND ac.used_at IS NULL AND ac.revoked_at IS NULL AND ac.expires_at>now()
+         ORDER BY ac.created_at DESC LIMIT 1`,
+        [customerCodeMatch[1],customer.id]
+      );
+      if (!result.rowCount || !result.rows[0].code_ciphertext) {
+        fail(res,404,'El código de recepción no está disponible. Contacta al administrador para reemitirlo.');
+        return;
+      }
+      send(res,200,{customerCodeA:decryptCode(result.rows[0].code_ciphertext),expiresAt:result.rows[0].expires_at});
+      return;
+    }
+
     const acceptRepairQuoteMatch = pathname.match(/^\/api\/customer\/repair-orders\/([a-f0-9-]{36})\/accept-quote$/i);
     if (acceptRepairQuoteMatch && req.method === 'POST') {
       const customer = await requireRole(req, res, ['customer']);
@@ -3431,9 +3453,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         const customerCode = await makeUniqueCode(client,technicianId,'customer_authorization');
         await client.query(
-          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at)
-           VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [order.id,hashCode(customerCode),technicianId,admin.id]
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,code_ciphertext,intended_user_id,created_by,expires_at)
+           VALUES($1,'customer_authorization',$2,$3,$4,$5,now()+interval '24 hours')`,
+          [order.id,hashCode(customerCode),encryptCode(customerCode),technicianId,admin.id]
         );
         await client.query(
           "UPDATE repair_orders SET assigned_technician_id=$2,assigned_supplier_id=NULL,technician_amount=$3,delivery_driver_amount=0,status='assigned',updated_at=now() WHERE id=$1",
@@ -3491,7 +3513,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const user = await requireRole(req, res, ['admin']);
       if (!user) return;
       const result = await withTransaction(async (client) => {
-        const order = await client.query(`SELECT r.status,r.payment_status,r.payment_mode,r.assigned_technician_id,r.order_number,
+        const order = await client.query(`SELECT r.status,r.payment_status,r.payment_mode,r.assigned_technician_id,r.order_number,r.customer_approved_at,
           EXISTS(SELECT 1 FROM repair_delivery_assignments da WHERE da.repair_order_id=r.id AND da.advance_verified_at IS NOT NULL AND da.status NOT IN ('cancelled','settled')) AS cod_advance_verified
           FROM repair_orders r WHERE r.id=$1 FOR UPDATE`, [rotateCustomerCodeMatch[1]]);
         if (!order.rowCount) return { error: 'Orden no encontrada.' };
@@ -3507,8 +3529,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         );
         const code = await makeUniqueCode(client, row.assigned_technician_id, 'customer_authorization');
         await client.query(
-          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,now()+interval '24 hours')`,
-          [rotateCustomerCodeMatch[1], hashCode(code), row.assigned_technician_id, user.id]
+          `INSERT INTO authorization_codes(repair_order_id,code_type,code_hash,code_ciphertext,intended_user_id,created_by,expires_at) VALUES($1,'customer_authorization',$2,$3,$4,$5,now()+interval '24 hours')`,
+          [rotateCustomerCodeMatch[1], hashCode(code), encryptCode(code), row.assigned_technician_id, user.id]
         );
         await event(client, rotateCustomerCodeMatch[1], user, 'customer_authorization_reissued', { expiresInHours: 24 });
         return { code, orderNumber: row.order_number };
