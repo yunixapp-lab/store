@@ -708,7 +708,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
 
-    const customerCodeMatch = pathname.match(/^\\/api\\/customer\\/repair-orders\\/([a-f0-9-]{36})\\/customer-code$/i);
+    const customerCodeMatch = pathname.match(new RegExp('^/api/customer/repair-orders/([a-f0-9-]{36})/customer-code$', 'i'));
     if (customerCodeMatch && req.method === 'GET') {
       const customer = await requireRole(req,res,['customer']);
       if (!customer) return;
