@@ -581,9 +581,20 @@ export default async function handler(req: any, res: any): Promise<void> {
   const body = bodyOf(req);
   // MVP Tapachula local: supplier, third-party inventory and marketplace flows are paused.
   if (pathname.startsWith('/api/supplier/') || pathname.startsWith('/api/integrations/v1/') ||
+      pathname.startsWith('/api/admin/delivery/') || pathname.startsWith('/api/delivery/assignments/') ||
+      pathname.startsWith('/api/admin/payment-obligations/') ||
       pathname === '/api/admin/integrations' || pathname === '/api/admin/integration-events' ||
-      pathname === '/api/store/orders' || pathname.startsWith('/api/admin/store-pricing') ||
-      pathname === '/api/admin/store-catalog/sync') {
+      pathname === '/api/admin/repair-orders' ||
+      pathname === '/api/store/orders' || pathname === '/api/admin/store/orders' ||
+      pathname === '/api/customer/store/orders' || pathname.startsWith('/api/admin/store-pricing') ||
+      pathname === '/api/admin/store-catalog/sync' ||
+      pathname === '/api/storefront/catalog' || pathname === '/api/storefront/screen-models' ||
+      pathname.startsWith('/api/storefront/screen-options') ||
+      pathname.startsWith('/api/storefront/battery-options') ||
+      pathname.startsWith('/api/storefront/backglass-options') ||
+      pathname === '/api/agents/v1/catalog' || pathname === '/api/agents/v1/manifest' ||
+      pathname.startsWith('/api/customer/repair-orders/') && pathname.endsWith('/approve-cash-on-delivery') ||
+      pathname.startsWith('/api/technician/orders/') && pathname.endsWith('/confirm-receipt')) {
     fail(res, 410, 'Esta función está pausada durante el MVP local de reparaciones.');
     return;
   }
@@ -3389,7 +3400,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           await event(client, order.id, user, 'repair_order_created', { orderNumber, totalAmount: order.total_amount, technicianAssigned: false, supplierAssigned: false });
           return order;
         });
-        send(res, 201, { order: created, message: paymentMode === 'cash_on_delivery' ? 'Cotización creada. El cliente podrá autorizarla para pagar al recibir.' : 'Cotización guardada. El técnico y el proveedor se asignarán después de confirmar el pago.' });
+        send(res, 201, { order: created, message: paymentMode === 'cash_on_delivery' ? 'Cotización creada. El cliente podrá autorizarla para pagar al recibir.' : 'Cotización guardada. El técnico se asignará después de confirmar el pago.' });
       } catch (error: any) {
         if (error?.publicStatus) { fail(res, error.publicStatus, error.message); return; }
         if (error?.code === '23503') { fail(res, 400, 'Una de las cuentas seleccionadas ya no está disponible.'); return; }
@@ -3417,7 +3428,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         return { paid: true, orderNumber: order.order_number };
       });
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
-      send(res, 200, { ...result, message: 'Cobro confirmado. Ahora asigna el técnico y el proveedor para emitir el código A.' });
+      send(res, 200, { ...result, message: 'Depósito STP confirmado. Ahora asigna al técnico para generar el código A.' });
       return;
     }
 
@@ -3521,7 +3532,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const paidOrderReady = row.payment_status === 'paid';
         const cashOnDeliveryReady = row.payment_mode === 'cash_on_delivery' && Boolean(row.customer_approved_at);
         if (row.status !== 'assigned' || !row.assigned_technician_id || (!paidOrderReady && !cashOnDeliveryReady)) {
-          return { error: 'La orden debe estar pagada o tener el adelanto COD verificado, y permanecer asignada para emitir el código A.' };
+          return { error: 'La orden debe estar pagada por STP o aceptada para pago contra entrega, y permanecer asignada para emitir el código A.' };
         }
         await client.query(
           `UPDATE authorization_codes SET revoked_at=now() WHERE repair_order_id=$1 AND code_type='customer_authorization' AND used_at IS NULL AND revoked_at IS NULL`,
