@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, BatteryFull, CalendarClock, MonitorSmartphone, ShoppingBag, Smartphone, Wrench } from 'lucide-react';
-import { RepairServiceId, REPAIR_SERVICE_OPTIONS } from './MvpRepairBookingView';
+import { REPAIR_SERVICE_OPTIONS } from './MvpRepairBookingView';
+import type { RepairServiceId } from './MvpRepairBookingView';
 import { INITIAL_STORE_CONFIG } from '../data/initialStore';
 
 const iconFor = (icon: string) => {
