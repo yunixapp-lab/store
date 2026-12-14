@@ -325,9 +325,11 @@ export const INITIAL_STORE_CONFIG: StoreConfig = {
   tapachulaMaxAutoKm: 10,
   tapachulaOverLimitMessage:
     'Para entregas mayores a 10 km en Tapachula y alrededores la tarifa se cotiza directamente con el vendedor.',
-  storeOriginLatitude: 14.9042,
-  storeOriginLongitude: -92.2618,
-  storeOriginAddress: 'Centro Histórico, Tapachula, Chiapas',
+  // C.P. 30705 confirmado por la señalización física del gobierno en la calle.
+  // La referencia cartográfica puede mostrar 30707; para atención y entregas prevalece la señalización local.
+  storeOriginLatitude: 14.893683342531526,
+  storeOriginLongitude: -92.25968225100445,
+  storeOriginAddress: 'Quinceava Avenida Sur, Los Naranjos, colonia 16 de Septiembre, C.P. 30705, Tapachula de Córdova y Ordóñez, Chiapas, México',
   distanceTiers: [
     {
       id: 'tier-3km',
@@ -350,7 +352,7 @@ export const INITIAL_STORE_CONFIG: StoreConfig = {
   ],
   repairServiceEnabled: true,
   repairServiceTitle: 'Servicio de reparación e instalación profesional',
-  repairWorkshopLocation: 'Tapachula, Chiapas',
+  repairWorkshopLocation: 'Quinceava Avenida Sur, Los Naranjos, colonia 16 de Septiembre, C.P. 30705, Tapachula de Córdova y Ordóñez, Chiapas, México',
   repairPricesByCategory: {
     'Pantalla OLED': 450,
     'Tapa trasera': 550,
