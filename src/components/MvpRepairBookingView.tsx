@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, BatteryFull, CalendarClock, CheckCircle2, ClipboardList, MonitorSmartphone, Plus, Smartphone, Trash2, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BatteryFull, CalendarClock, ClipboardList, MonitorSmartphone, Plus, Smartphone, Trash2, Wrench } from 'lucide-react';
 
 export type RepairServiceId = 'screen' | 'backglass' | 'battery' | 'diagnosis';
 
