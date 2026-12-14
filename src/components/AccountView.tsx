@@ -636,7 +636,7 @@ export function AccountView({
     );
   }
 
-  if (session.role === 'customer') return <MvpCustomerRepairOrders session={session} />;
+  if (session.role === 'customer') return <MvpCustomerRepairOrders session={session} onSignOut={onSignOut} />;
 
   const displayName = session.name || user.name;
   const displayEmail = session.email || user.email;
