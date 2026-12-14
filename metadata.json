@@ -1,5 +1,8 @@
 {
   "name": "Tapachula Store",
   "description": "Tienda independiente de refacciones, accesorios y reparación de iPhone en Tapachula, Chiapas.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
