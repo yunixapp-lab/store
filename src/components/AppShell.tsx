@@ -114,7 +114,7 @@ export function AppShell({
                 {headerSubtitle && <span className="text-[12px] font-medium text-[#55555B] tabular-nums">{headerSubtitle}</span>}
               </div>
             </div>
-            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="inline-flex items-center justify-center w-10 h-10 text-[#111111] shrink-0">
+            <button type="button" onClick={() => onNavigate('repairs')} aria-label="Inicio Tapachula Store" className="inline-flex items-center justify-center w-10 h-10 text-[#111111] shrink-0">
               <span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-7 h-7">TS</span>
             </button>
           </div>
@@ -123,13 +123,13 @@ export function AppShell({
               <button type="button" onClick={() => onNavigate(backRoute)} aria-label={backLabel} className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white text-[#111111] shrink-0"><ArrowLeft className="w-5 h-5" aria-hidden="true" /></button>
               <div className="min-w-0"><h1 className="font-headline text-[22px] font-semibold">{headerTitle}</h1>{headerSubtitle && <span className="text-[13px] text-[#55555B]">{headerSubtitle}</span>}</div>
             </div>
-            <button type="button" onClick={() => onNavigate('catalog')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-9 h-9">TS</span></button>
+            <button type="button" onClick={() => onNavigate('repairs')} aria-label="Inicio Tapachula Store" className="text-[#111111]"><span aria-hidden="true" className="inline-flex items-center justify-center rounded-[10px] bg-[#800B3B] font-bold tracking-[-.08em] text-white w-9 h-9">TS</span></button>
           </div>
           </>
         ) : (
           <>
             <div className="flex items-center justify-between gap-6 px-[5%] py-5 md:py-7">
-              <a href="/" onClick={(e) => handleLinkClick(e, 'catalog')} aria-label="Tapachula Store, inicio" className="font-headline text-[clamp(34px,6.2vw,76px)] font-semibold tracking-[-.055em] leading-none text-[#800B3B] whitespace-nowrap">
+              <a href="/" onClick={(e) => handleLinkClick(e, 'repairs')} aria-label="Tapachula Store, inicio" className="font-headline text-[clamp(34px,6.2vw,76px)] font-semibold tracking-[-.055em] leading-none text-[#800B3B] whitespace-nowrap">
                 Tapachula Store
               </a>
               <a href="/" onClick={(e) => handleLinkClick(e, 'catalog')} aria-label="Tapachula Store, inicio" className="inline-flex items-center justify-center text-[#111111] shrink-0">
