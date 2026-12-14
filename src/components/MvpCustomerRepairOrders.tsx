@@ -13,6 +13,8 @@ type RepairOrder = {
   total_amount: number | string;
   status: string;
   payment_status: string;
+  payment_mode: 'prepaid' | 'cash_on_delivery';
+  payment_reference?: string | null;
   created_at: string;
   delivered_at?: string | null;
   has_technician?: boolean;
@@ -56,6 +58,7 @@ export function MvpCustomerRepairOrders({ session }: { session: AuthSession }) {
   const [issue, setIssue] = useState('');
   const [serviceDescription, setServiceDescription] = useState('');
   const [phone, setPhone] = useState('');
+  const [paymentMode, setPaymentMode] = useState<'prepaid' | 'cash_on_delivery'>('prepaid');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -85,13 +88,14 @@ export function MvpCustomerRepairOrders({ session }: { session: AuthSession }) {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceModel, issue, serviceDescription, phone }),
+        body: JSON.stringify({ deviceModel, issue, serviceDescription, phone, paymentMode }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudo enviar tu solicitud.');
       setDeviceModel('');
       setIssue('');
       setServiceDescription('');
+      setPaymentMode('prepaid');
       setNotice('Solicitud enviada. El equipo de Tapachula Store preparará tu cotización.');
       await load();
     } catch (reason) {
@@ -182,6 +186,13 @@ export function MvpCustomerRepairOrders({ session }: { session: AuthSession }) {
           <label className={label + ' sm:col-span-2'}>¿Qué servicio necesitas?
             <input className={field} value={serviceDescription} onChange={e => setServiceDescription(e.target.value)} placeholder="Ej. Cambio de pantalla, batería o diagnóstico" minLength={3} maxLength={300} required />
           </label>
+          <label className={label + ' sm:col-span-2'}>¿Cómo prefieres pagar?
+            <select className={field} value={paymentMode} onChange={e => setPaymentMode(e.target.value as 'prepaid' | 'cash_on_delivery')}>
+              <option value="prepaid">Transferencia SPEI por STP</option>
+              <option value="cash_on_delivery">Pago contra entrega del equipo reparado</option>
+            </select>
+          </label>
+          <p className="rounded-xl bg-[#F5F7FA] px-3 py-2 text-xs leading-5 text-[#626269] sm:col-span-2">El pago no se cobra al enviar la solicitud. STP se marca pagado cuando el administrador verifica el depósito. Contra entrega permanece pendiente hasta que confirmes la recepción.</p>
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
             <p className="max-w-xl text-xs leading-5 text-[#777780]">Tu solicitud queda asociada a {session.email}. No necesitas elegir una pieza o proveedor.</p>
             <button className={button} type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Enviar solicitud'}</button>
@@ -223,8 +234,14 @@ export function MvpCustomerRepairOrders({ session }: { session: AuthSession }) {
                     <button type="button" className={button + ' mt-3 w-full'} disabled={busy} onClick={() => void acceptQuote(order)}>Aceptar cotización</button>
                   </div>
                 )}
-                {order.status === 'customer_approved' && <p className="mt-3 rounded-xl bg-[#FFF8E8] px-3 py-2 text-sm text-[#76572C]">Cotización aceptada. Coordina el pago con Tapachula Store; el trabajo comenzará después de confirmar el pago.</p>}
-                {order.status === 'assigned' && <p className="mt-3 rounded-xl bg-[#F5F7FA] px-3 py-2 text-sm text-[#55555D]">Tu técnico ya está asignado. Te compartiremos el código de recepción para entregar el equipo.</p>}
+                {order.status === 'customer_approved' && (
+                  <p className="mt-3 rounded-xl bg-[#FFF8E8] px-3 py-3 text-sm leading-5 text-[#76572C]">
+                    {order.payment_mode === 'cash_on_delivery'
+                      ? 'Cotización aceptada. El pago seguirá pendiente y lo realizarás cuando recibas el equipo reparado. Tapachula Store asignará al técnico.'
+                      : 'Cotización aceptada. Elige la transferencia SPEI por STP y coordina con Tapachula Store los datos vigentes para pagar. No deposites a una cuenta que no te hayan confirmado. La orden no avanzará hasta que el administrador verifique el pago.'}
+                  </p>
+                )}
+                {order.status === 'assigned' && <p className="mt-3 rounded-xl bg-[#F5F7FA] px-3 py-2 text-sm text-[#55555D]">Tu técnico ya está asignado. Comparte con él el código de recepción que te entregó Tapachula Store. {order.payment_mode === 'cash_on_delivery' && order.payment_status !== 'paid' ? 'El pago sigue pendiente y será contra entrega.' : 'El pago STP ya fue verificado.'}</p>}
                 {order.status === 'repairing' && <p className="mt-3 rounded-xl bg-[#F5F7FA] px-3 py-2 text-sm text-[#55555D]">El técnico confirmó la recepción y está trabajando en tu equipo.</p>}
                 {order.status === 'ready' && (
                   <div className="mt-3 rounded-xl bg-[#F0FDF4] p-3">
