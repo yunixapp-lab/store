@@ -17,11 +17,7 @@ import {
 } from 'lucide-react';
 import { AuthSession, OrderRecord, StoreConfig, UserProfile } from '../types';
 import { formatMxn } from '../utils/currency';
-import { CustomerRepairOrders } from './CustomerRepairOrders';
 import { MvpCustomerRepairOrders } from './MvpCustomerRepairOrders';
-import { AccountHistoryPanel } from './AccountHistoryPanel';
-import { SupportCenter } from './SupportCenter';
-import { CustomerStoreOrders } from './CustomerStoreOrders';
 
 interface AccountViewProps {
   session: AuthSession | null;
@@ -955,10 +951,6 @@ export function AccountView({
           )}
         </section>
       </div>
-      {session?.role === 'customer' && <SupportCenter session={session} orders={orders} defaultPhone={user.phone} />}
-      {session?.role === 'customer' && <CustomerStoreOrders session={session} storeConfig={storeConfig} />}
-      <CustomerRepairOrders session={session} />
-      {session?.role === 'customer' && <AccountHistoryPanel session={session} />}
     </div>
   );
 }
