@@ -50,6 +50,7 @@ function statusLabel(status: string): string {
 
 export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthSession; onSignOut: () => void }) {
   const [orders, setOrders] = useState<RepairOrder[]>([]);
+  const [customerCodes, setCustomerCodes] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -103,6 +104,20 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
     } finally {
       setBusy(false);
     }
+  };
+
+  const revealCustomerCode = async (order: RepairOrder) => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const response = await fetch('/api/customer/repair-orders/' + order.id + '/customer-code', {
+        credentials: 'same-origin',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo consultar el código de recepción.');
+      setCustomerCodes(current => ({ ...current, [order.id]: data.customerCodeA }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'No se pudo consultar el código de recepción.');
+    } finally { setBusy(false); }
   };
 
   const acceptQuote = async (order: RepairOrder) => {
@@ -245,7 +260,13 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
                       : 'Cotización aceptada. Elige la transferencia SPEI por STP y coordina con Tapachula Store los datos vigentes para pagar. No deposites a una cuenta que no te hayan confirmado. La orden no avanzará hasta que el administrador verifique el pago.'}
                   </p>
                 )}
-                {order.status === 'assigned' && <p className="mt-3 rounded-xl bg-[#F5F7FA] px-3 py-2 text-sm text-[#55555D]">Tu técnico ya está asignado. Comparte con él el código de recepción que te entregó Tapachula Store. {order.payment_mode === 'cash_on_delivery' && order.payment_status !== 'paid' ? 'El pago sigue pendiente y será contra entrega.' : 'El pago STP ya fue verificado.'}</p>}
+                {order.status === 'assigned' && (
+                  <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
+                    <p className="text-sm text-[#55555D]">Tu técnico ya está asignado. Muéstrale este código cuando entregues el equipo. {order.payment_mode === 'cash_on_delivery' && order.payment_status !== 'paid' ? 'El pago sigue pendiente y será contra entrega.' : 'El pago STP ya fue verificado.'}</p>
+                    <button type="button" className={secondary + ' mt-3 w-full'} disabled={busy} onClick={() => void revealCustomerCode(order)}>{customerCodes[order.id] ? 'Actualizar código de recepción' : 'Mostrar código de recepción'}</button>
+                    {customerCodes[order.id] && <div className="mt-3 rounded-xl border border-[#E8D6B0] bg-[#FFF9EF] px-4 py-3 text-center"><p className="text-[11px] font-semibold uppercase tracking-[.12em] text-[#76572C]">Código A · entrégalo al técnico</p><p className="mt-1 font-mono text-3xl font-bold tracking-[.28em] text-[#1D1D1F]">{customerCodes[order.id]}</p><p className="mt-1 text-[11px] text-[#76572C]">No lo compartas antes de entregar físicamente tu equipo.</p></div>}
+                  </div>
+                )}
                 {order.status === 'repairing' && <p className="mt-3 rounded-xl bg-[#F5F7FA] px-3 py-2 text-sm text-[#55555D]">El técnico confirmó la recepción y está trabajando en tu equipo.</p>}
                 {order.status === 'ready' && (
                   <div className="mt-3 rounded-xl bg-[#F0FDF4] p-3">
