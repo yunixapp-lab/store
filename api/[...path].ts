@@ -270,7 +270,7 @@ async function authenticate(req: any): Promise<SessionUser | null> {
             s.id AS session_id,s.admin_step_up_until,s.admin_last_totp_step
      FROM app_sessions s JOIN app_users u ON u.id=s.user_id
      WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
-       AND u.is_active=true AND u.role<>'delivery_partner'
+       AND u.is_active=true AND u.role IN ('admin','customer','technician')
      LIMIT 1`,
     [hash(token)]
   );
@@ -719,7 +719,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         });
         return saved.rows[0];
       });
-      if ('error' in result && result.error) { fail(res, result.status || 409, result.error); return; }
+      if ('error' in result && result.error) { fail(res, (result as any).status || 409, result.error); return; }
       const message = result.payment_mode === 'cash_on_delivery'
         ? 'Cotización aceptada. El pago seguirá pendiente hasta que confirmes que recibiste el equipo reparado.'
         : 'Cotización aceptada. Coordina tu transferencia SPEI (STP); el pago seguirá pendiente hasta que el administrador verifique el depósito.';
@@ -3497,7 +3497,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (!order.rowCount) return { error: 'Orden no encontrada.' };
         const row = order.rows[0];
         const paidOrderReady = row.payment_status === 'paid';
-        const cashOnDeliveryReady = row.payment_mode === 'cash_on_delivery' && row.cod_advance_verified === true;
+        const cashOnDeliveryReady = row.payment_mode === 'cash_on_delivery' && Boolean(row.customer_approved_at);
         if (row.status !== 'assigned' || !row.assigned_technician_id || (!paidOrderReady && !cashOnDeliveryReady)) {
           return { error: 'La orden debe estar pagada o tener el adelanto COD verificado, y permanecer asignada para emitir el código A.' };
         }
