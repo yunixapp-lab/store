@@ -29,6 +29,7 @@ interface AccountViewProps {
   onUpdateAddress: (address: string, city: string, postalCode: string) => void;
   onQuickSearch: (term: string) => void;
   onOpenStpGateway: (orderId: string) => void;
+  onOpenRepairs: () => void;
 }
 
 export function AccountView({
@@ -41,6 +42,7 @@ export function AccountView({
   onUpdateAddress,
   onQuickSearch,
   onOpenStpGateway,
+  onOpenRepairs,
 }: AccountViewProps) {
   const [authMode, setAuthMode] = useState<'login' | 'staff-login' | 'register' | 'admin-claim'>('login');
   const [emailInput, setEmailInput] = useState('');
@@ -632,7 +634,7 @@ export function AccountView({
     );
   }
 
-  if (session.role === 'customer') return <MvpCustomerRepairOrders session={session} onSignOut={onSignOut} />;
+  if (session.role === 'customer') return <MvpCustomerRepairOrders session={session} onSignOut={onSignOut} onOpenRepairs={onOpenRepairs} />;
 
   const displayName = session.name || user.name;
   const displayEmail = session.email || user.email;
