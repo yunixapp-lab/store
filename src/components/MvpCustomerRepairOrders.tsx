@@ -21,6 +21,11 @@ type RepairOrder = {
   technician_name?: string | null;
   rating_id?: string | null;
   overall_score?: number | null;
+  requested_appointment_at?: string | null;
+  confirmed_appointment_at?: string | null;
+  appointment_status?: 'not_requested' | 'requested' | 'confirmed' | 'cancelled' | 'no_show';
+  reservation_fee_amount?: number | string;
+  reservation_fee_status?: 'not_required' | 'pending' | 'paid' | 'refunded';
 };
 
 const field = 'w-full min-h-11 rounded-xl border border-[#D2D2D7] bg-white px-3.5 text-sm text-[#1D1D1F] outline-none focus:border-[#8A1738] focus:ring-2 focus:ring-[#8A1738]/10';
@@ -48,18 +53,13 @@ function statusLabel(status: string): string {
   return labels[status] || status;
 }
 
-export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthSession; onSignOut: () => void }) {
+export function MvpCustomerRepairOrders({ session, onSignOut, onOpenRepairs }: { session: AuthSession; onSignOut: () => void; onOpenRepairs: () => void }) {
   const [orders, setOrders] = useState<RepairOrder[]>([]);
   const [customerCodes, setCustomerCodes] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [deviceModel, setDeviceModel] = useState('');
-  const [issue, setIssue] = useState('');
-  const [serviceDescription, setServiceDescription] = useState('');
-  const [phone, setPhone] = useState('');
-  const [paymentMode, setPaymentMode] = useState<'prepaid' | 'cash_on_delivery'>('prepaid');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,34 +77,6 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-
-  const submitRequest = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
-    try {
-      const response = await fetch('/api/customer/repair-orders', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceModel, issue, serviceDescription, phone, paymentMode }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'No se pudo enviar tu solicitud.');
-      setDeviceModel('');
-      setIssue('');
-      setServiceDescription('');
-      setPaymentMode('prepaid');
-      setNotice('Solicitud enviada. El equipo de Tapachula Store preparará tu cotización.');
-      await load();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'No se pudo enviar tu solicitud.');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const revealCustomerCode = async (order: RepairOrder) => {
     setBusy(true); setError(''); setNotice('');
@@ -179,7 +151,7 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5EA] pb-4">
         <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#777780]">Mi cuenta · Tapachula Store</p><p className="mt-1 text-sm font-semibold text-[#1D1D1F]">{session.name}</p><p className="text-xs text-[#6E6E73]">{session.email}</p></div>
-        <button type="button" onClick={onSignOut} className={secondary}>Cerrar sesión</button>
+        <div className="flex items-center gap-2"><button type="button" onClick={onOpenRepairs} className={secondary}>Nueva reserva</button><button type="button" onClick={onSignOut} className={secondary}>Cerrar sesión</button></div>
       </header>
       <section className="rounded-3xl bg-[#17212B] p-6 text-white sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[.16em] text-white/65">Atención local · Tapachula</p>
@@ -188,35 +160,10 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
       </section>
 
       <section className="rounded-2xl border border-[#E5E5EA] bg-white p-5 sm:p-6">
-        <div className="mb-4">
-          <h2 className="text-xl font-semibold text-[#1D1D1F]">Solicitar una reparación</h2>
-          <p className="mt-1 text-sm text-[#6E6E73]">No se genera ningún cobro al enviar la solicitud. Primero recibirás una cotización.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-xl font-semibold text-[#1D1D1F]">Programar otra reparación</h2><p className="mt-1 text-sm leading-6 text-[#6E6E73]">Agrega los servicios a tu bolsa, selecciona fecha y hora, y solicita la visita con el anticipo de reserva.</p></div>
+          <button type="button" onClick={onOpenRepairs} className={button}>Elegir servicios</button>
         </div>
-        <form onSubmit={submitRequest} className="grid gap-3 sm:grid-cols-2">
-          <label className={label}>Modelo del iPhone
-            <input className={field} value={deviceModel} onChange={e => setDeviceModel(e.target.value)} placeholder="Ej. iPhone 13 Pro" minLength={3} maxLength={100} required />
-          </label>
-          <label className={label}>Teléfono de contacto
-            <input className={field} value={phone} onChange={e => setPhone(e.target.value)} placeholder="Número para coordinar contigo" maxLength={30} />
-          </label>
-          <label className={label + ' sm:col-span-2'}>¿Qué le sucede a tu equipo?
-            <textarea className={field + ' min-h-24 py-3'} value={issue} onChange={e => setIssue(e.target.value)} placeholder="Ej. La pantalla se quebró y el touch dejó de responder." minLength={5} maxLength={1000} required />
-          </label>
-          <label className={label + ' sm:col-span-2'}>¿Qué servicio necesitas?
-            <input className={field} value={serviceDescription} onChange={e => setServiceDescription(e.target.value)} placeholder="Ej. Cambio de pantalla, batería o diagnóstico" minLength={3} maxLength={300} required />
-          </label>
-          <label className={label + ' sm:col-span-2'}>¿Cómo prefieres pagar?
-            <select className={field} value={paymentMode} onChange={e => setPaymentMode(e.target.value as 'prepaid' | 'cash_on_delivery')}>
-              <option value="prepaid">Transferencia SPEI por STP</option>
-              <option value="cash_on_delivery">Pago contra entrega del equipo reparado</option>
-            </select>
-          </label>
-          <p className="rounded-xl bg-[#F5F7FA] px-3 py-2 text-xs leading-5 text-[#626269] sm:col-span-2">El pago no se cobra al enviar la solicitud. STP se marca pagado cuando el administrador verifica el depósito. Contra entrega permanece pendiente hasta que confirmes la recepción.</p>
-          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-            <p className="max-w-xl text-xs leading-5 text-[#777780]">Tu solicitud queda asociada a {session.email}. No necesitas elegir una pieza o proveedor.</p>
-            <button className={button} type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Enviar solicitud'}</button>
-          </div>
-        </form>
       </section>
 
       <section className="rounded-2xl border border-[#E5E5EA] bg-white p-5 sm:p-6">
@@ -227,7 +174,7 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
         {error && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {notice && <p role="status" className="mb-3 rounded-xl bg-[#F0FDF4] px-3 py-2 text-sm text-[#166534]">{notice}</p>}
         {loading ? <p className="text-sm text-[#6E6E73]">Consultando tus reparaciones…</p>
-          : orders.length === 0 ? <p className="text-sm text-[#6E6E73]">Todavía no tienes solicitudes. Envía la primera desde el formulario.</p>
+          : orders.length === 0 ? <p className="text-sm text-[#6E6E73]">Todavía no tienes reparaciones. Puedes iniciar una reserva desde los servicios disponibles.</p>
           : <div className="flex flex-col gap-3">
             {orders.map(order => (
               <article key={order.id} className="rounded-xl border border-[#E5E5EA] p-4">
@@ -238,26 +185,33 @@ export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthS
                 <h3 className="mt-3 font-semibold text-[#1D1D1F]">{order.device_model}</h3>
                 <p className="mt-1 text-sm text-[#6E6E73]">{order.reported_issue}</p>
                 <p className="mt-1 text-sm text-[#55555D]">{order.service_description}</p>
+                {order.requested_appointment_at && <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
+                  <p className="text-xs font-semibold uppercase tracking-[.1em] text-[#55555D]">Visita solicitada</p>
+                  <p className="mt-1 text-sm font-semibold text-[#1D1D1F]">{new Date(order.requested_appointment_at).toLocaleString('es-MX',{dateStyle:'full',timeStyle:'short'})}</p>
+                  <p className="mt-1 text-xs leading-5 text-[#626269]">{order.appointment_status === 'confirmed' ? 'Horario confirmado por Tapachula Store.' : order.appointment_status === 'cancelled' ? 'La cita fue cancelada. Contacta a Tapachula Store para reprogramar.' : order.appointment_status === 'no_show' ? 'La visita quedó registrada como inasistencia.' : 'Horario pendiente de confirmación y sujeto a disponibilidad.'}</p>
+                  {Number(order.reservation_fee_amount || 0) > 0 && <p className="mt-2 text-xs font-medium text-[#55555D]">Anticipo {money(Number(order.reservation_fee_amount))} · {order.reservation_fee_status === 'paid' ? 'transferencia verificada y abonada' : order.reservation_fee_status === 'refunded' ? 'anticipo reembolsado' : 'pendiente de verificar'}</p>}
+                </div>}
                 {order.status !== 'quote_pending' && (
                   <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E5E5EA] pt-3 sm:grid-cols-3">
                     <div><p className="text-xs text-[#777780]">Pieza</p><p className="font-semibold">{money(order.parts_amount)}</p></div>
                     <div><p className="text-xs text-[#777780]">Mano de obra</p><p className="font-semibold">{money(order.labor_amount)}</p></div>
-                    <div className="col-span-2 sm:col-span-1"><p className="text-xs text-[#777780]">Total</p><p className="text-lg font-bold">{money(order.total_amount)}</p></div>
+                    <div className="col-span-2 sm:col-span-1"><p className="text-xs text-[#777780]">Total reparación</p><p className="text-lg font-bold">{money(order.total_amount)}</p></div>
+                    {order.reservation_fee_status === 'paid' && Number(order.reservation_fee_amount || 0) > 0 && <div className="col-span-2 sm:col-span-3 rounded-lg bg-[#F0FDF4] px-3 py-2"><p className="text-xs text-[#166534]">Anticipo aplicado: −{money(Number(order.reservation_fee_amount))} · Saldo restante: {money(Math.max(0,Number(order.total_amount)-Number(order.reservation_fee_amount)))}</p></div>}
                   </div>
                 )}
                 {order.status === 'quote_pending' && <p className="mt-3 rounded-xl bg-[#F5F7FA] px-3 py-2 text-sm text-[#55555D]">Recibimos tu solicitud. Estamos preparando una cotización.</p>}
                 {order.status === 'awaiting_payment' && (
                   <div className="mt-3 rounded-xl bg-[#F5F7FA] p-3">
                     <p className="text-sm font-semibold">Tu cotización está lista</p>
-                    <p className="mt-1 text-xs leading-5 text-[#626269]">Revisa el importe. Al aceptar, podrás coordinar el pago con Tapachula Store.</p>
+                    <p className="mt-1 text-xs leading-5 text-[#626269]">Revisa el importe. El anticipo de reserva verificado se descuenta del total; el saldo se paga por transferencia o contra entrega, según tu elección.</p>
                     <button type="button" className={button + ' mt-3 w-full'} disabled={busy} onClick={() => void acceptQuote(order)}>Aceptar cotización</button>
                   </div>
                 )}
                 {order.status === 'customer_approved' && (
                   <p className="mt-3 rounded-xl bg-[#FFF8E8] px-3 py-3 text-sm leading-5 text-[#76572C]">
                     {order.payment_mode === 'cash_on_delivery'
-                      ? 'Cotización aceptada. El pago seguirá pendiente y lo realizarás cuando recibas el equipo reparado. Tapachula Store asignará al técnico.'
-                      : 'Cotización aceptada. Elige la transferencia SPEI por STP y coordina con Tapachula Store los datos vigentes para pagar. No deposites a una cuenta que no te hayan confirmado. La orden no avanzará hasta que el administrador verifique el pago.'}
+                      ? 'Cotización aceptada. El anticipo ya se descontó del total. El saldo restante se paga cuando recibas el equipo reparado.'
+                      : 'Cotización aceptada. El anticipo ya se descontó del total. Coordina la transferencia del saldo restante y espera la verificación del administrador; no deposites a una cuenta que no te hayan confirmado.'}
                   </p>
                 )}
                 {order.status === 'assigned' && (
