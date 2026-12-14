@@ -54,7 +54,7 @@
     />
 
     <!-- Schema.org Base Structured Data -->
-    <script type="application/ld+json" id="repumovil-base-schema">
+    <script type="application/ld+json" id="tapachula-store-schema">
       {
         "@context": "https://schema.org",
         "@graph": [
@@ -62,24 +62,23 @@
             "@type": "Store",
             "@id": "#store",
             "name": "Tapachula Store",
-            "url": "https://reparacelstore.vercel.app/",
-            "description": "Tienda local en Tapachula, Chiapas, con refacciones y accesorios para iPhone.",
+            "description": "Tienda independiente de refacciones y servicio técnico para iPhone en Tapachula, Chiapas, México.",
             "currenciesAccepted": "MXN",
-            "hasOfferCatalog": { "@type": "OfferCatalog", "name": "Refacciones para iPhone", "url": "https://reparacelstore.vercel.app/catalogo" },
-            "areaServed": { "@type": "City", "name": "Tapachula, Chiapas, México" },
-            "priceRange": "$$",
-            "currenciesAccepted": "MXN"
+            "hasOfferCatalog": {
+              "@type": "OfferCatalog",
+              "name": "Refacciones y accesorios para iPhone"
+            },
+            "areaServed": {
+              "@type": "City",
+              "name": "Tapachula, Chiapas, México"
+            },
+            "priceRange": "$"
           },
           {
             "@type": "WebSite",
             "@id": "#website",
             "name": "Tapachula Store",
-            "inLanguage": "es-MX",
-            "potentialAction": {
-              "@type": "SearchAction",
-              "target": "/catalogo?q={search_term_string}",
-              "query-input": "required name=search_term_string"
-            }
+            "inLanguage": "es-MX"
           }
         ]
       }
