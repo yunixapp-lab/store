@@ -91,6 +91,14 @@ export function MvpOperationsPortalView({session,onSignOut}:{session:AuthSession
     });
   };
 
+  const rotateCode=async(order:RepairOrder)=>{
+    await run(async()=>{
+      const result=await request('/api/admin/repair-orders/'+order.id+'/rotate-code-a','POST',{});
+      setCodes(current=>({...current,[order.id]:result.customerCodeA}));
+      setNotice('Se generó un nuevo código A. El anterior quedó invalidado.');
+    });
+  };
+
   const assignTechnician=async(order:RepairOrder)=>{
     const assignment=assignments[order.id]||{technicianId:'',amount:'0'};
     await run(async()=>{
@@ -186,6 +194,7 @@ export function MvpOperationsPortalView({session,onSignOut}:{session:AuthSession
         {order.status==='customer_approved'&&order.payment_mode==='prepaid'&&<div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><label className={label}>Referencia STP verificada<input className={field} value={paymentRefs[order.id]||''} onChange={e=>setPaymentRefs(current=>({...current,[order.id]:e.target.value}))} placeholder="Clave de rastreo o folio" maxLength={120}/></label><button className={button+' self-end'} disabled={busy} onClick={()=>void confirmPayment(order)}>Confirmar depósito STP</button></div>}
         {order.status==='customer_approved'&&order.payment_mode==='cash_on_delivery'&&<p className="mt-3 rounded-xl bg-[#FFF8E8] p-3 text-sm text-[#76572C]">Pago contra entrega. Mantener payment_status pendiente; puedes asignar al técnico ahora.</p>}
         {(order.status==='paid'||(order.status==='customer_approved'&&order.payment_mode==='cash_on_delivery'))&&<div className="mt-4 grid gap-2 sm:grid-cols-[1fr_170px_auto]"><label className={label}>Asignar técnico<select className={field} value={assignments[order.id]?.technicianId||''} onChange={e=>setAssignments(current=>({...current,[order.id]:{technicianId:e.target.value,amount:current[order.id]?.amount||'0'}}))}><option value="">Selecciona técnico</option>{staff.filter(s=>s.is_active).map(s=><option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label><label className={label}>Pago del técnico (MXN)<input className={field} type="number" min="0.01" step="0.01" value={assignments[order.id]?.amount||'0'} onChange={e=>setAssignments(current=>({...current,[order.id]:{technicianId:current[order.id]?.technicianId||'',amount:e.target.value}}))}/></label><button className={button+' self-end'} disabled={busy} onClick={()=>void assignTechnician(order)}>Asignar trabajo</button></div>}
+        {order.status==='assigned'&&<button type="button" className={secondary+' mt-3 w-full'} disabled={busy} onClick={()=>void rotateCode(order)}>{codes[order.id]?'Reemitir código de recepción':'Generar código de recepción'}</button>}
         {codes[order.id]&&<div className="mt-3 rounded-xl border border-[#E8D6B0] bg-[#FFF9EF] p-3"><p className="text-xs font-semibold text-[#76572C]">Código de recepción · compártelo con el cliente</p><div className="mt-1 flex items-center justify-between gap-3"><strong className="font-mono text-2xl tracking-[.3em]">{codes[order.id]}</strong><button className={secondary} onClick={()=>void copyCode(codes[order.id])}>Copiar</button></div><p className="mt-1 text-xs text-[#76572C]">El técnico deberá validarlo antes de iniciar el trabajo. Si recargas, este código deja de mostrarse; compártelo ahora.</p></div>}
         {order.status==='assigned'&&<p className="mt-3 text-sm text-[#55555D]">Técnico asignado: {order.technician_name||'Asignado'} · esperando recepción y validación del código.</p>}
         {order.status==='repairing'&&<p className="mt-3 text-sm text-[#55555D]">El técnico confirmó el código y comenzó la reparación.</p>}
