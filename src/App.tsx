@@ -1250,6 +1250,8 @@ export default function App() {
               onAddMore={() => navigate('repairs')}
               onOpenAccount={() => navigate('account')}
               onCreated={handleRepairBookingCreated}
+              onGoToCheckout={() => navigate('checkout')}
+              onBackToCart={() => navigate('cart')}
             />}
 
             {route === 'checkout' && <MvpRepairBookingView
@@ -1260,6 +1262,8 @@ export default function App() {
               onAddMore={() => navigate('repairs')}
               onOpenAccount={() => navigate('account')}
               onCreated={handleRepairBookingCreated}
+              onGoToCheckout={() => navigate('checkout')}
+              onBackToCart={() => navigate('cart')}
             />}
 
             {route === 'conekta-return' && (
