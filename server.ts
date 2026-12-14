@@ -12,6 +12,35 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+function assertProductionConfiguration(): void {
+  const missing: string[] = [];
+  const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
+  const sessionSecret = process.env.SESSION_SECRET ?? '';
+  const publicUrl = process.env.APP_URL?.trim() ?? '';
+
+  if (!databaseUrl) missing.push('DATABASE_URL');
+  if (sessionSecret.length < 32) missing.push('SESSION_SECRET (mínimo 32 caracteres)');
+
+  let parsedPublicUrl: URL | null = null;
+  try {
+    parsedPublicUrl = new URL(publicUrl);
+  } catch {
+    // Se informa como configuración inválida más abajo.
+  }
+  if (
+    !parsedPublicUrl ||
+    parsedPublicUrl.protocol !== 'https:' ||
+    !parsedPublicUrl.hostname ||
+    parsedPublicUrl.hostname === 'localhost'
+  ) {
+    missing.push('APP_URL (dominio público HTTPS)');
+  }
+
+  if (missing.length > 0) {
+    throw new Error(`Configuración de producción incompleta: ${missing.join(', ')}. El servidor no se iniciará en modo público.`);
+  }
+}
 async function startServer(): Promise<void> {
   // Neon CLI writes to .env when it exists, or .env.local otherwise.
   // Load both safely; the first file wins and no secret is ever bundled into Vite.
@@ -21,6 +50,10 @@ async function startServer(): Promise<void> {
       path.resolve(process.cwd(), '.env'),
     ],
   });
+
+  if (process.env.NODE_ENV === 'production') {
+    assertProductionConfiguration();
+  }
 
   // Import only after dotenv has loaded: the shared API module creates its
   // PostgreSQL pool when it is evaluated.
