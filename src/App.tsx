@@ -1294,6 +1294,7 @@ export default function App() {
                 onUpdateAddress={handleUpdateAddress}
                 onQuickSearch={handleQuickSearchFromAccount}
                 onOpenStpGateway={handleOpenStpGateway}
+                onOpenRepairs={() => navigate('repairs')}
               />
             )}
 
