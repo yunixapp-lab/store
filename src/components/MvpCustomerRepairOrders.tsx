@@ -48,7 +48,7 @@ function statusLabel(status: string): string {
   return labels[status] || status;
 }
 
-export function MvpCustomerRepairOrders({ session }: { session: AuthSession }) {
+export function MvpCustomerRepairOrders({ session, onSignOut }: { session: AuthSession; onSignOut: () => void }) {
   const [orders, setOrders] = useState<RepairOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -162,6 +162,10 @@ export function MvpCustomerRepairOrders({ session }: { session: AuthSession }) {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5EA] pb-4">
+        <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-[#777780]">Mi cuenta · Tapachula Store</p><p className="mt-1 text-sm font-semibold text-[#1D1D1F]">{session.name}</p><p className="text-xs text-[#6E6E73]">{session.email}</p></div>
+        <button type="button" onClick={onSignOut} className={secondary}>Cerrar sesión</button>
+      </header>
       <section className="rounded-3xl bg-[#17212B] p-6 text-white sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[.16em] text-white/65">Atención local · Tapachula</p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Repara tu iPhone, con seguimiento claro.</h1>
