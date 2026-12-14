@@ -637,17 +637,101 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
 
-    // MVP: el cliente crea una solicitud de reparación; no se crean pedidos de tienda ni solicitudes a proveedores.
+    // MVP repair booking: the customer selects services, requests an appointment and pays a verified reservation advance.
+    if (pathname === '/api/repair-booking/config' && req.method === 'GET') {
+      const result = await pool.query(
+        `SELECT enabled,reservation_fee_mxn,min_notice_hours,max_advance_days
+         FROM repair_booking_settings WHERE setting_key='default' LIMIT 1`
+      );
+      const setting = result.rows[0];
+      const reservationFeeMxn = Number(setting?.reservation_fee_mxn || 0);
+      send(res,200,{
+        enabled:Boolean(setting?.enabled) && reservationFeeMxn > 0,
+        reservationFeeMxn,
+        minNoticeHours:Number(setting?.min_notice_hours || 24),
+        maxAdvanceDays:Number(setting?.max_advance_days || 30),
+        reservationFeeCredit:true,
+      });
+      return;
+    }
+
+    if (pathname === '/api/admin/repair-booking/settings' && req.method === 'GET') {
+      const admin = await requireRole(req,res,['admin']);
+      if (!admin) return;
+      const result = await pool.query(
+        `SELECT enabled,reservation_fee_mxn,min_notice_hours,max_advance_days,updated_at
+         FROM repair_booking_settings WHERE setting_key='default' LIMIT 1`
+      );
+      send(res,200,{settings:result.rows[0] || {enabled:false,reservation_fee_mxn:0,min_notice_hours:24,max_advance_days:30}});
+      return;
+    }
+
+    if (pathname === '/api/admin/repair-booking/settings' && req.method === 'PUT') {
+      const admin = await requireRole(req,res,['admin']);
+      if (!admin) return;
+      const fee = amount(body.reservationFeeMxn);
+      const enabled = body.enabled === true;
+      const minNoticeHours = Number(body.minNoticeHours ?? 24);
+      const maxAdvanceDays = Number(body.maxAdvanceDays ?? 30);
+      if (fee === null || fee > 5000 || (enabled && fee <= 0) ||
+          !Number.isInteger(minNoticeHours) || minNoticeHours < 1 || minNoticeHours > 168 ||
+          !Number.isInteger(maxAdvanceDays) || maxAdvanceDays < 1 || maxAdvanceDays > 180) {
+        fail(res,400,'Configura una cuota válida y un plazo de agenda entre 1 y 168 horas y entre 1 y 180 días.');
+        return;
+      }
+      const saved = await pool.query(
+        `INSERT INTO repair_booking_settings(setting_key,enabled,reservation_fee_mxn,min_notice_hours,max_advance_days,updated_by,updated_at)
+         VALUES('default',$1,$2,$3,$4,$5,now())
+         ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled,reservation_fee_mxn=EXCLUDED.reservation_fee_mxn,
+           min_notice_hours=EXCLUDED.min_notice_hours,max_advance_days=EXCLUDED.max_advance_days,
+           updated_by=EXCLUDED.updated_by,updated_at=now()
+         RETURNING enabled,reservation_fee_mxn,min_notice_hours,max_advance_days,updated_at`,
+        [enabled,fee,minNoticeHours,maxAdvanceDays,admin.id]
+      );
+      send(res,200,{settings:saved.rows[0],message:enabled?'Agenda con anticipo habilitada.':'Agenda con anticipo pausada.'});
+      return;
+    }
+
     if (pathname === '/api/customer/repair-orders' && req.method === 'POST') {
       const customer = await requireRole(req, res, ['customer']);
       if (!customer) return;
       const deviceModel = cleanString(body.deviceModel, 100);
       const issue = cleanString(body.issue, 1000);
-      const serviceDescription = cleanString(body.serviceDescription, 300);
       const phone = cleanString(body.phone, 30);
       const paymentMode = body.paymentMode === 'cash_on_delivery' ? 'cash_on_delivery' : 'prepaid';
-      if (deviceModel.length < 3 || issue.length < 5 || serviceDescription.length < 3) {
-        fail(res, 400, 'Completa el modelo, la falla y el servicio que necesitas.');
+      const allowedServices: Record<string,string> = {
+        screen:'Cambio de pantalla',
+        backglass:'Cambio de tapa trasera',
+        battery:'Cambio de batería',
+        diagnosis:'Diagnóstico general',
+      };
+      const selectedServices = Array.isArray(body.services)
+        ? [...new Set(body.services.map((value:any)=>cleanString(value,30)).filter((value:string)=>Object.prototype.hasOwnProperty.call(allowedServices,value)))]
+        : [];
+      const serviceDescription = selectedServices.map((key:string)=>allowedServices[key]).join(', ');
+      const requestedAtText = cleanString(body.requestedAppointmentAt,80);
+      const requestedAt = requestedAtText ? new Date(requestedAtText) : null;
+      if (deviceModel.length < 3 || issue.length < 5 || selectedServices.length === 0 ||
+          !requestedAt || !Number.isFinite(requestedAt.getTime())) {
+        fail(res,400,'Completa el modelo, la falla, los servicios y la fecha de visita.');
+        return;
+      }
+      const settingResult = await pool.query(
+        `SELECT enabled,reservation_fee_mxn,min_notice_hours,max_advance_days
+         FROM repair_booking_settings WHERE setting_key='default' LIMIT 1`
+      );
+      const setting = settingResult.rows[0];
+      const reservationFee = Number(setting?.reservation_fee_mxn || 0);
+      if (!setting?.enabled || reservationFee <= 0) {
+        fail(res,409,'La agenda con anticipo todavía no está habilitada. Contacta a Tapachula Store.');
+        return;
+      }
+      const now = Date.now();
+      const requestedTime = requestedAt.getTime();
+      const minTime = now + Number(setting.min_notice_hours || 24) * 60 * 60 * 1000;
+      const maxTime = now + Number(setting.max_advance_days || 30) * 24 * 60 * 60 * 1000;
+      if (requestedTime < minTime || requestedTime > maxTime) {
+        fail(res,400,'La fecha debe respetar el tiempo mínimo de anticipación y el periodo de agenda disponible.');
         return;
       }
       const created = await withTransaction(async (client) => {
@@ -656,17 +740,80 @@ export default async function handler(req: any, res: any): Promise<void> {
         const result = await client.query(
           `INSERT INTO repair_orders(
              order_number,customer_user_id,device_model,reported_issue,service_description,part_quality,
-             parts_amount,labor_amount,total_amount,status,payment_status,payment_mode
-           ) VALUES($1,$2,$3,$4,$5,'Por definir',0,0,0,'quote_pending','unpaid',$6)
-           RETURNING id,order_number,device_model,reported_issue,service_description,status,payment_status,payment_mode,total_amount,created_at`,
-          [orderNumber, customer.id, deviceModel, issue, serviceDescription, paymentMode]
+             parts_amount,labor_amount,total_amount,status,payment_status,payment_mode,
+             requested_appointment_at,appointment_status,reservation_fee_amount,reservation_fee_status
+           ) VALUES($1,$2,$3,$4,$5,'Por definir',0,0,0,'quote_pending','unpaid',$6,$7,'requested',$8,'pending')
+           RETURNING id,order_number,device_model,reported_issue,service_description,status,payment_status,payment_mode,
+             total_amount,created_at,requested_appointment_at,appointment_status,reservation_fee_amount,reservation_fee_status`,
+          [orderNumber,customer.id,deviceModel,issue,serviceDescription,paymentMode,requestedAt.toISOString(),reservationFee]
         );
-        await event(client, result.rows[0].id, customer, 'customer_repair_requested', {
-          orderNumber, paymentMode, source: 'local_repair_mvp'
+        await event(client,result.rows[0].id,customer,'customer_repair_booking_requested',{
+          orderNumber,paymentMode,services:selectedServices,requestedAppointmentAt:requestedAt.toISOString(),
+          reservationFeeMxn:reservationFee,reservationFeeMustBeVerified:true,source:'local_repair_booking_mvp'
         });
         return result.rows[0];
       });
-      send(res, 201, { order: created, message: 'Solicitud recibida. Prepararemos tu cotización.' });
+      send(res,201,{
+        order:created,
+        message:'Solicitud de cita recibida. La fecha se confirma cuando Tapachula Store verifique el anticipo y la disponibilidad. El anticipo se descuenta del total de reparación.'
+      });
+      return;
+    }
+
+    const confirmReservationMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]{36})\/confirm-reservation-payment$/i);
+    if (confirmReservationMatch && req.method === 'POST') {
+      const admin = await requireRole(req,res,['admin']);
+      if (!admin) return;
+      const reference = cleanString(body.paymentReference,120);
+      if (!reference) { fail(res,400,'Registra la referencia de la transferencia del anticipo.'); return; }
+      const result = await withTransaction(async(client)=>{
+        const locked = await client.query(
+          `SELECT id,order_number,reservation_fee_amount,reservation_fee_status,appointment_status
+           FROM repair_orders WHERE id=$1 FOR UPDATE`,[confirmReservationMatch[1]]);
+        if (!locked.rowCount) return {error:'Reserva no encontrada.'};
+        const order = locked.rows[0];
+        if (order.appointment_status !== 'requested' || order.reservation_fee_status !== 'pending' || Number(order.reservation_fee_amount) <= 0) {
+          return {error:'La reserva no tiene un anticipo pendiente de verificación.'};
+        }
+        const duplicate = await client.query(
+          `SELECT id FROM repair_orders WHERE reservation_fee_reference=$1 AND id<>$2 LIMIT 1`,[reference,order.id]);
+        if (duplicate.rowCount) return {error:'Esta referencia ya fue utilizada en otra reserva.'};
+        await client.query(
+          `UPDATE repair_orders SET reservation_fee_status='paid',reservation_fee_reference=$2,
+             reservation_fee_paid_at=now(),updated_at=now() WHERE id=$1`,[order.id,reference]);
+        await event(client,order.id,admin,'repair_reservation_fee_verified',{
+          orderNumber:order.order_number,reservationFeeMxn:Number(order.reservation_fee_amount),paymentReference:reference
+        });
+        return {verified:true,orderNumber:order.order_number,reservationFeeMxn:Number(order.reservation_fee_amount)};
+      });
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
+      send(res,200,{...result,message:'Anticipo verificado. Ahora puedes confirmar el horario solicitado.'});
+      return;
+    }
+
+    const confirmAppointmentMatch = pathname.match(/^\/api\/admin\/repair-orders\/([a-f0-9-]{36})\/confirm-appointment$/i);
+    if (confirmAppointmentMatch && req.method === 'POST') {
+      const admin = await requireRole(req,res,['admin']);
+      if (!admin) return;
+      const result = await withTransaction(async(client)=>{
+        const locked = await client.query(
+          `SELECT id,order_number,requested_appointment_at,appointment_status,reservation_fee_status
+           FROM repair_orders WHERE id=$1 FOR UPDATE`,[confirmAppointmentMatch[1]]);
+        if (!locked.rowCount) return {error:'Reserva no encontrada.'};
+        const order = locked.rows[0];
+        if (order.appointment_status !== 'requested' || order.reservation_fee_status !== 'paid' || !order.requested_appointment_at) {
+          return {error:'Primero verifica el anticipo y confirma que el horario esté disponible.'};
+        }
+        await client.query(
+          `UPDATE repair_orders SET appointment_status='confirmed',confirmed_appointment_at=requested_appointment_at,updated_at=now()
+           WHERE id=$1`,[order.id]);
+        await event(client,order.id,admin,'repair_appointment_confirmed',{
+          orderNumber:order.order_number,appointmentAt:order.requested_appointment_at
+        });
+        return {confirmed:true,orderNumber:order.order_number,appointmentAt:order.requested_appointment_at};
+      });
+      if ('error' in result && result.error) { fail(res,409,result.error); return; }
+      send(res,200,{...result,message:'Visita confirmada. El cliente ya puede acudir en el horario acordado.'});
       return;
     }
 
@@ -735,27 +882,37 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (!customer) return;
       const result = await withTransaction(async (client) => {
         const locked = await client.query(
-          'SELECT id,order_number,status,payment_mode,total_amount FROM repair_orders WHERE id=$1 AND customer_user_id=$2 FOR UPDATE',
+          'SELECT id,order_number,status,payment_mode,total_amount,reservation_fee_amount,reservation_fee_status FROM repair_orders WHERE id=$1 AND customer_user_id=$2 FOR UPDATE',
           [acceptRepairQuoteMatch[1],customer.id]
         );
         if (!locked.rowCount) return { error: 'Cotización no encontrada.', status: 404 };
         if (locked.rows[0].status !== 'awaiting_payment' || Number(locked.rows[0].total_amount) <= 0) {
           return { error: 'La cotización no está disponible para aceptación.', status: 409 };
         }
+        const reservationCredit = locked.rows[0].reservation_fee_status === 'paid'
+          ? Number(locked.rows[0].reservation_fee_amount || 0) : 0;
+        const balanceDue = Math.max(0,Number(locked.rows[0].total_amount)-reservationCredit);
+        const fullyCovered = reservationCredit > 0 && balanceDue <= 0;
         const saved = await client.query(
-          `UPDATE repair_orders SET status='customer_approved',customer_approved_at=now(),updated_at=now()
-           WHERE id=$1 RETURNING id,order_number,status,payment_mode,total_amount`,
-          [locked.rows[0].id]
+          `UPDATE repair_orders SET status=$2,payment_status=CASE WHEN $2='paid' THEN 'paid' ELSE payment_status END,
+             payment_reference=CASE WHEN $2='paid' THEN 'RESERVATION-CREDIT' ELSE payment_reference END,
+             paid_at=CASE WHEN $2='paid' THEN now() ELSE paid_at END,
+             customer_approved_at=now(),updated_at=now()
+           WHERE id=$1 RETURNING id,order_number,status,payment_mode,total_amount,reservation_fee_amount,reservation_fee_status`,
+          [locked.rows[0].id,fullyCovered?'paid':'customer_approved']
         );
+        (saved.rows[0] as any).balance_due = balanceDue;
         await event(client, locked.rows[0].id, customer, 'customer_accepted_repair_quote', {
           orderNumber: locked.rows[0].order_number, paymentMode: locked.rows[0].payment_mode
         });
         return saved.rows[0];
       });
       if ('error' in result && result.error) { fail(res, (result as any).status || 409, result.error); return; }
-      const message = result.payment_mode === 'cash_on_delivery'
-        ? 'Cotización aceptada. El pago seguirá pendiente hasta que confirmes que recibiste el equipo reparado.'
-        : 'Cotización aceptada. Coordina tu transferencia SPEI (STP); el pago seguirá pendiente hasta que el administrador verifique el depósito.';
+      const message = result.status === 'paid'
+        ? 'Cotización aceptada. Tu anticipo cubre el total; no queda saldo de reparación.'
+        : result.payment_mode === 'cash_on_delivery'
+          ? 'Cotización aceptada. El anticipo de reserva se descuenta del total y el saldo se paga al recibir el equipo reparado.'
+          : 'Cotización aceptada. El anticipo de reserva se descuenta del total; coordina la transferencia del saldo restante y espera la verificación del administrador.';
       send(res, 200, { order: result, message });
       return;
     }
@@ -780,6 +937,8 @@ export default async function handler(req: any, res: any): Promise<void> {
             `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,
               r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.payment_mode,
               r.payment_reference,r.customer_approved_at,r.technician_amount,r.created_at,
+              r.requested_appointment_at,r.confirmed_appointment_at,r.appointment_status,
+              r.reservation_fee_amount,r.reservation_fee_status,r.reservation_fee_reference,r.reservation_fee_paid_at,
               c.full_name AS customer_name,c.email AS customer_email,c.phone AS customer_phone,
               t.full_name AS technician_name
              FROM repair_orders r JOIN app_users c ON c.id=r.customer_user_id
@@ -805,6 +964,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         `SELECT r.id,r.order_number,r.device_model,r.reported_issue,r.service_description,r.part_quality,
           r.parts_amount,r.labor_amount,r.total_amount,r.status,r.payment_status,r.payment_mode,
           r.payment_reference,r.customer_approved_at,r.created_at,r.delivered_at,
+          r.requested_appointment_at,r.confirmed_appointment_at,r.appointment_status,
+          r.reservation_fee_amount,r.reservation_fee_status,r.reservation_fee_reference,r.reservation_fee_paid_at,
           (r.assigned_technician_id IS NOT NULL) AS has_technician,
           t.full_name AS technician_name,rt.id AS rating_id,rt.overall_score
          FROM repair_orders r LEFT JOIN app_users t ON t.id=r.assigned_technician_id
@@ -3420,12 +3581,24 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (!locked.rowCount) return { error: 'Orden no encontrada.' };
         const order = locked.rows[0];
         if (order.payment_mode !== 'prepaid' || order.payment_status !== 'unpaid' || order.status !== 'customer_approved') return { error: 'La orden STP debe estar aceptada por el cliente y pendiente de verificación.' };
+        if (order.requested_appointment_at && (order.appointment_status !== 'confirmed' || order.reservation_fee_status !== 'paid')) {
+          return {error:'La visita debe estar confirmada y el anticipo de reserva verificado antes de liquidar el saldo.'};
+        }
+        const reservationCredit = order.reservation_fee_status === 'paid'
+          ? Number(order.reservation_fee_amount || 0) : 0;
+        const balanceDue = Math.max(0,Number(order.total_amount || 0)-reservationCredit);
+        const receivedAmount = amount(body.paymentAmount);
+        if (balanceDue <= 0 || receivedAmount === null || Math.abs(receivedAmount-balanceDue) > 0.01) {
+          return {error:'El importe recibido debe coincidir con el saldo pendiente después de aplicar el anticipo.'};
+        }
         await client.query(
           `UPDATE repair_orders SET payment_status='paid',status='paid',payment_reference=$2,paid_at=now(),updated_at=now() WHERE id=$1`,
           [order.id, reference]
         );
-        await event(client, order.id, user, 'customer_payment_confirmed_by_owner', { paymentReference: reference });
-        return { paid: true, orderNumber: order.order_number };
+        await event(client, order.id, user, 'customer_payment_confirmed_by_owner', {
+          paymentReference: reference,receivedAmount,reservationCredit,balanceDue
+        });
+        return { paid: true, orderNumber: order.order_number, balanceDue };
       });
       if ('error' in result && result.error) { fail(res, 409, result.error); return; }
       send(res, 200, { ...result, message: 'Depósito STP confirmado. Ahora asigna al técnico para generar el código A.' });
@@ -3447,6 +3620,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         const locked = await client.query('SELECT * FROM repair_orders WHERE id=$1 FOR UPDATE',[assignOrderMatch[1]]);
         if (!locked.rowCount) return {error:'Orden no encontrada.'};
         const order = locked.rows[0];
+        if (order.requested_appointment_at && (order.appointment_status !== 'confirmed' || order.reservation_fee_status !== 'paid')) {
+          return {error:'Confirma la visita y verifica el anticipo de reserva antes de asignar al técnico.'};
+        }
         const paymentReady = order.payment_mode === 'prepaid'
           ? order.payment_status === 'paid' && order.status === 'paid'
           : order.payment_mode === 'cash_on_delivery' && order.payment_status === 'unpaid' &&
