@@ -9,7 +9,6 @@ import { ProductDetailView } from './components/ProductDetailView';
 import { StpGatewayView } from './components/StpGatewayView';
 import { ConektaPaymentReturnView } from './components/ConektaPaymentReturnView';
 import { LegalPageView, getLegalPageFromPath } from './components/LegalPageView';
-import { RepairServicesView } from './components/RepairServicesView';
 import { MvpLandingView } from './components/MvpLandingView';
 import { MvpOperationsPortalView } from './components/MvpOperationsPortalView';
 import {
