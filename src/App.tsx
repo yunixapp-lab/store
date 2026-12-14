@@ -1137,16 +1137,20 @@ export default function App() {
         backRoute={
           route === 'checkout'
             ? 'cart'
-            : route === 'stp-gateway' || route === 'conekta-return'
-              ? 'account'
-              : 'catalog'
+            : route === 'cart'
+              ? 'repairs'
+              : route === 'stp-gateway' || route === 'conekta-return'
+                ? 'account'
+                : 'repairs'
         }
         backLabel={
           route === 'checkout'
             ? 'Volver a tu bolsa'
-            : route === 'stp-gateway' || route === 'conekta-return'
-              ? 'Ver mis pedidos'
-              : 'Volver al catálogo'
+            : route === 'cart'
+              ? 'Volver a servicios'
+              : route === 'stp-gateway' || route === 'conekta-return'
+                ? 'Ver mis pedidos'
+                : 'Volver a servicios'
         }
       >
         <AnimatePresence mode="wait" initial={false}>
